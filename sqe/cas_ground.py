@@ -537,7 +537,7 @@ class CasGround:
         return targets
 
     def _front_platoons_for(self, i, red_xy, blue_xy, brg_rb, red_force, blue_force, red_may_pull_back, company_entry, targets, show):
-        """S233b: note each side's second platoon for battle i: beside its first group along the line, dug in, when the side's sector strength is at least
+        """S233b: note each side's second platoon for battle i: a dug-in reserve SECOND_PLATOON_BACK_M behind its first group and SECOND_PLATOON_SIDE_M to one side, when the side's sector strength is at least
         `front_show.SECOND_PLATOON_MIN_FORCE`. Red's only when its column may pull back (a column that is this package's own target keeps the battle as it was).
         Placed by `_place_front_platoon` at the build's end from the room left over."""
         from . import front_show
@@ -550,8 +550,9 @@ class CasGround:
         for side, first_xy, facing, away, comp, country, force in sides:
             spot = None
             # along the line, whichever side of the first group is on land with a dry way to it
+            behind = offset(first_xy[0], first_xy[1], away, front_show.SECOND_PLATOON_BACK_M)      # a reserve, behind its first group
             for side_turn in (90, -90):
-                wanted = offset(first_xy[0], first_xy[1], brg_rb + side_turn, front_show.SECOND_PLATOON_SIDE_M)
+                wanted = offset(behind[0], behind[1], brg_rb + side_turn, front_show.SECOND_PLATOON_SIDE_M)
                 land_spot = self._cas_land(wanted)
                 if math.hypot(land_spot[0] - wanted[0], land_spot[1] - wanted[1]) > self.CAS_STOP_SLIP_M:
                     continue

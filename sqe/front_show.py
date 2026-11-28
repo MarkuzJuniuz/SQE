@@ -31,7 +31,8 @@ FALLBACK_M = 800.0            # how far a broken group pulls back (S233 probe)
 # SECOND_PLATOON_MIN_FORCE (of ground.MAX_FORCE 100; judgment call: a sector under 40 shows only its first group, so a weak side looks weak). Fixed kinds, no dice:
 # a mechanised infantry platoon a side (blue M113s and a Humvee, red BMP-1s and a BTR; judgment call: lighter than the company and the column, the targets the guns can hurt).
 SECOND_PLATOON_MIN_FORCE = 40.0
-SECOND_PLATOON_SIDE_M = 600.0     # along the line from the first group (judgment call: a platoon front is a few hundred metres)
+SECOND_PLATOON_SIDE_M = 400.0     # along the line from the first group (judgment call: a platoon front is a few hundred metres)
+SECOND_PLATOON_BACK_M = 800.0     # ...and this far behind it, a dug-in reserve (server runs S233d 2026-11-28: beside the line, 2 km from red on the open Senaki plain, red's T-72s killed the M113s 3 and 4 of 4 within a minute)
 BLUE_SECOND_PLATOON = [("M_113", 3), ("M1043_HMMWV_Armament", 1)]
 RED_SECOND_PLATOON = [("BMP_1", 3), ("BTR_80", 1)]
 SMOKE_BEHIND_M = 250.0        # smoke columns this far behind each line, where the other side's shells fall (judgment call)
