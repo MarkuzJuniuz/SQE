@@ -1,6 +1,6 @@
 """F-14 RIO "Setup Bombs" (experimental, S242; XO 2026-11-28, the air-to-ground calls that replace Hunt Bandit).
 
-Once the player's jet is airborne and he has pressed the HUD A/G mode button and the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
+Once the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
 set commands (DCS `Mods/aircraft/F14/Cockpit/command_defs.lua`, Heatblur manual "Jester / Iceman set commands"), sent from the player's PC by the RIO export script
 (`data/sqe_f14_radar_export.lua`, the same one Hunt Bandit used):
 - the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode CMPTR TGT (10028),
@@ -17,7 +17,7 @@ from __future__ import annotations
 from .rio_nav import MENU_LUA, MENU_TITLE
 
 REQUEST_FILE = "SQE_bombs.req"
-READY_FILE = "SQE_bombs.res"            # the RIO export script writes SQEBOMBREADY here once the A/G HUD button was pressed and the LANTIRN is on
+READY_FILE = "SQE_bombs.res"            # the RIO export script writes SQEBOMBREADY here once the LANTIRN is on
 SETUP_TITLE = "Setup Bombs"
 SINGLES_TITLE = "Arm Singles"
 PAIRS_TITLE = "Arm Pairs"
@@ -123,8 +123,8 @@ local function add_menu()
   missionCommands.addCommandForGroup(GROUP, "__SINGLES__", bombs_menu, function() ask(__SINGLES_ORDERS__, __SINGLES_WORDS__) end)
   missionCommands.addCommandForGroup(GROUP, "__PAIRS__", bombs_menu, function() ask(__PAIRS_ORDERS__, __PAIRS_WORDS__) end)
 end
--- XO 2026-11-28: the menu waits for the cockpit: the RIO export script on the player's PC writes SQEBOMBREADY into Logs\__READY__ once it has seen the A/G
--- HUD button pressed and then the LANTIRN on. What the file holds when the mission starts is old (an earlier flight): only a change counts.
+-- XO 2026-11-28: the menu waits for the cockpit: the RIO export script on the player's PC writes SQEBOMBREADY into Logs\__READY__ once the LANTIRN is on.
+-- What the file holds when the mission starts is old (an earlier flight): only a change counts.
 local ready_path = lfs.writedir() .. [[Logs\__READY__]]
 local function read_ready()
   local file = io.open(ready_path, "r")
@@ -134,23 +134,10 @@ local function read_ready()
   return text
 end
 local old_ready = read_ready()
-local airborne = false
-local cockpit_ready = false
--- XO 2026-11-28: "no more mshl test. As long as i took off already": the menu comes once the jet has been airborne and the cockpit is ready, in either order
+-- XO 2026-11-28: "How about just waiting for the lantirn to be on? No more waypoint and my button tests?": the LANTIRN on is the only condition
 local function watch_ready()
-  if not airborne then
-    local unit = Unit.getByName(PLAYER)
-    if unit and unit:isExist() and unit:inAir() then
-      airborne = true
-    end
-  end
-  if not cockpit_ready then
-    local text = read_ready()
-    if text ~= old_ready and string.find(text, "SQEBOMBREADY", 1, true) then
-      cockpit_ready = true
-    end
-  end
-  if airborne and cockpit_ready then
+  local text = read_ready()
+  if text ~= old_ready and string.find(text, "SQEBOMBREADY", 1, true) then
     add_menu()
     trigger.action.outTextForGroup(GROUP, "RIO: pod's up. Setup Bombs is in the RIO menu.", 10)
     return nil
@@ -162,7 +149,7 @@ timer.scheduleFunction(watch_ready, nil, timer.getTime() + 1)
 
 
 def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: bool, tgt_waypoint) -> str:
-    """The mission's DoScript text for the player's F-14 group: the Setup Bombs menu once the jet is airborne and the cockpit is ready."""
+    """The mission's DoScript text for the player's F-14 group: the Setup Bombs menu once the LANTIRN is on."""
     singles = orders(stations, wheel, jdam, False, tgt_waypoint)
     pairs = orders(stations, wheel, jdam, True, tgt_waypoint)
     kind = "JDAMs, target coordinates sent to the bombs" if jdam else "bombs on the wheel, CMPTR TGT"

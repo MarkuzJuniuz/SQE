@@ -20,7 +20,7 @@ local previous_stop = LuaExportStop
 local previous_after_frame = LuaExportAfterNextFrame
 
 local function reset()
-  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false, ag_pressed = false, bombs_ready = false }
+  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false, bombs_ready = false }
 end
 
 
@@ -48,10 +48,9 @@ end
 -- S242: the set commands a Setup Bombs request may carry (stations, wheel, attack and delivery mode, LANTIRN zone track and zoom, JDAM waypoint select and transfer)
 local BOMB_ORDERS = { [10013] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
 
--- S242 (XO 2026-11-28: "watch my cockpit buttons and wait for the A/G button press. The lantirn will be turned on then. Wait for the lantirn to be on before
--- showing the setup menu"): the cockpit arguments read (Heatblur Cockpit/draw_args.lua): the HUD A/G mode button 1012, the LANTIRN power knob 667 (three
--- positions 0, 0.5, 1) and its OPER light 673. Which knob position is "on" is a flight-check question: either the top position or the OPER light counts.
-local HUD_AG_BUTTON, LANTIRN_POWER, LANTIRN_OPER = 1012, 667, 673
+-- S242 (XO 2026-11-28): the Setup Bombs menu waits for the LANTIRN to be on. The cockpit arguments read (Heatblur Cockpit/draw_args.lua): the LANTIRN power
+-- knob 667 (three positions 0, 0.5, 1) and its OPER light 673. Which knob position is "on" is a flight-check question: the top position or the OPER light counts.
+local LANTIRN_POWER, LANTIRN_OPER = 667, 673
 
 local function argument(number)
   local ok, value = pcall(function() return GetDevice(0):get_argument_value(number) end)
@@ -64,17 +63,9 @@ local function ready_paths()
   return { own .. [[Logs\SQE_bombs.res]], parent_folder(own) .. [[DCS_Server\Logs\SQE_bombs.res]] }
 end
 
--- every frame: the A/G button is a push button (a poll every 0.2 s could miss a short press); then the LANTIRN; once both: tell the mission once
+-- XO 2026-11-28 "How about just waiting for the lantirn to be on? No more waypoint and my button tests?": the LANTIRN on is the only condition; tell the mission once
 local function watch_bombs(now)
   if state.bombs_ready then return end
-  if not state.ag_pressed then
-    local button = argument(HUD_AG_BUTTON)
-    if button and button > 0.5 then
-      state.ag_pressed = true
-      log("A/G HUD button pressed")
-    end
-    return
-  end
   local power = argument(LANTIRN_POWER)
   local oper = argument(LANTIRN_OPER)
   if (power and power > 0.75) or (oper and oper > 0.5) then
@@ -158,9 +149,6 @@ local function poll(now)
       local bomb_count = tonumber(string.match(text, "^SQEBOMB (%d+) "))
       if bomb_count then
         log("bombs request: " .. text)
-        -- S242 probe: does the A/G HUD button's argument show the mode it is in? (the flight check reads this line)
-        local hud_ok, hud_value = pcall(function() return GetDevice(0):get_argument_value(1012) end)
-        log("HUD A/G button argument 1012: " .. tostring(hud_ok and hud_value))
         state.queue = {}
         for command, value in string.gmatch(text, "(%d+):(%-?[%d%.]+)") do
           local number = tonumber(command)

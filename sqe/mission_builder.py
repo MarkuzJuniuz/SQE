@@ -1316,7 +1316,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         rule = triggers.TriggerStart(comment="SQE F-14 RIO setup bombs")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
-        return "Setup Bombs (once airborne, A/G mode and the LANTIRN on): Arm Singles / Arm Pairs, Jester sets the stations, CMPTR TGT and the LANTIRN on TGT; the fuze is yours."
+        return "Setup Bombs (once the LANTIRN is on): Arm Singles / Arm Pairs, Jester sets the stations, CMPTR TGT and the LANTIRN on TGT; the fuze is yours."
 
     def _note_jam(self, u) -> None:
         """Remember what jamming equipment this unit has (ecm.py) for the hook's missile roll."""
