@@ -449,6 +449,13 @@ class CasGround:
         for platoon in show["platoons"]:
             self._place_front_platoon(platoon, show, manifest)
         for battery in show["batteries"]:
+            # S233d: red's real gun battery (the rty_N asset) is in this mission, as a target: it is the red guns of the show, the scenery 2S1s stay out
+            asset_guns = None
+            if battery["side"] == "red" and battery["kind"] == "guns":
+                asset_guns = self.groups_by_asset.get(ground.arty_id(battery["sector"]))
+            if asset_guns is not None:
+                show["guns"].append(front_show.gun_plan(asset_guns.name, battery["targets"], battery["side"], battery["kind"]))
+                continue
             if self._units_room() < battery["count"]:
                 continue
             group = self._platoon(battery["country"], battery["name"], [(battery["type"], battery["count"])], battery["x"], battery["y"], battery["facing"], F.Rectangle)
@@ -518,7 +525,7 @@ class CasGround:
                 continue
             label = "Guns" if kind == "guns" else "Rockets"
             show["batteries"].append({"side": side, "kind": kind, "type": unit_type, "count": count, "x": spot[0], "y": spot[1], "facing": facing,
-                                      "country": country, "targets": aim, "name": f"Front {label} {'Blue' if side == 'blue' else 'Red'} {i + 1}"})
+                                      "country": country, "targets": aim, "sector": i, "name": f"Front {label} {'Blue' if side == 'blue' else 'Red'} {i + 1}"})
         # smoke where the other side's shells fall: behind each line, to both sides
         for x, y, behind in ((bx, by, brg_rb), (rx, ry, brg_rb + 180)):
             back_x, back_y = offset(x, y, behind, front_show.SMOKE_BEHIND_M)

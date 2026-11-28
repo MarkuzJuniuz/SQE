@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.728, strikes on red's artillery
+Red's gun battery behind each ground sector is now a real target. Where our troops are in contact, blue plans a strike on it: a plain bombing strike, or a Standoff Strike with F-16C or F/A-18C JSOW-As when a radar SAM covers the guns (under an SA-10 or SA-11 it waits for the DEAD job). With its guns gone, red fights that sector's nightly battle at 80% strength until the battery is rebuilt (a quarter a day). When the sector's battle is on the map, the guns firing at our line are the battery you bomb.
+
 ## v0.41.727, a second platoon on each side of the front
 A side with 40 or more strength in a front battle's sector now has a second, dug-in platoon in reserve, 800 m behind its first group: M113s and a Humvee for blue, BMP-1s and a BTR for red. The guns fire at both of the other side's groups, and a platoon that loses half its vehicles pulls back too. Its losses cost its side's strength in that sector, sharing the cap a front battle already had. Like the guns, the platoons go in only where the unit limit still has room.
 
