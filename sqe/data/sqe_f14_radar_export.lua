@@ -40,8 +40,12 @@ end
 
 local function request_paths()
   local own = lfs.writedir()
-  return { own .. [[Logs\SQE_radar.req]], parent_folder(own) .. [[DCS_Server\Logs\SQE_radar.req]] }
+  -- S242: the Setup Bombs calls come in their own file (SQE_bombs.req)
+  return { own .. [[Logs\SQE_radar.req]], parent_folder(own) .. [[DCS_Server\Logs\SQE_radar.req]], own .. [[Logs\SQE_bombs.req]], parent_folder(own) .. [[DCS_Server\Logs\SQE_bombs.req]] }
 end
+
+-- S242: the set commands a Setup Bombs request may carry (stations, wheel, attack and delivery mode, LANTIRN zone track and zoom, JDAM waypoint select and transfer)
+local BOMB_ORDERS = { [10013] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
 
 local function read_text(path)
   local file = io.open(path, "r")
@@ -108,6 +112,20 @@ local function poll(now)
       state.seen[path] = text
     elseif state.seen[path] ~= text then
       state.seen[path] = text
+      local bomb_count = tonumber(string.match(text, "^SQEBOMB (%d+) "))
+      if bomb_count then
+        log("bombs request: " .. text)
+        -- S242 probe: does the A/G HUD button's argument show the mode it is in? (the flight check reads this line)
+        local hud_ok, hud_value = pcall(function() return GetDevice(0):get_argument_value(1012) end)
+        log("HUD A/G button argument 1012: " .. tostring(hud_ok and hud_value))
+        state.queue = {}
+        for command, value in string.gmatch(text, "(%d+):(%-?[%d%.]+)") do
+          local number = tonumber(command)
+          if BOMB_ORDERS[number] then
+            state.queue[#state.queue + 1] = { command = number, value = tonumber(value), watch = false, path = path, count = bomb_count }
+          end
+        end
+      end
       local count = tonumber(string.match(text, "^SQERAD (%d+) "))
       if count then
         log("request: " .. text)
