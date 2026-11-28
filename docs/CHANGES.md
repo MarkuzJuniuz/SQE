@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.729, loss details no longer crowded out by buildings
+The mission's record of why each aircraft or vehicle was lost (last hit, fuel, height) keeps up to 200 entries. Destroyed buildings no longer take those places, so a busy Syria mission keeps the detail for every unit lost. Scoring was never affected.
+
 ## v0.41.728, strikes on red's artillery
 Red's gun battery behind each ground sector is now a real target. Where our troops are in contact, blue plans a strike on it: a plain bombing strike, or a Standoff Strike with F-16C or F/A-18C JSOW-As when a radar SAM covers the guns (under an SA-10 or SA-11 it waits for the DEAD job). With its guns gone, red fights that sector's nightly battle at 80% strength until the battery is rebuilt (a quarter a day). When the sector's battle is on the map, the guns firing at our line are the battery you bomb.
 
