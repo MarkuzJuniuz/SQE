@@ -20,8 +20,9 @@ local previous_stop = LuaExportStop
 local previous_after_frame = LuaExportAfterNextFrame
 
 local function reset()
-  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false }
+  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false, bombs_ready = false }
 end
+
 
 local function log(text)
   local mode = "a"
@@ -40,7 +41,46 @@ end
 
 local function request_paths()
   local own = lfs.writedir()
-  return { own .. [[Logs\SQE_radar.req]], parent_folder(own) .. [[DCS_Server\Logs\SQE_radar.req]] }
+  -- S242: the Setup Bombs calls come in their own file (SQE_bombs.req)
+  return { own .. [[Logs\SQE_radar.req]], parent_folder(own) .. [[DCS_Server\Logs\SQE_radar.req]], own .. [[Logs\SQE_bombs.req]], parent_folder(own) .. [[DCS_Server\Logs\SQE_bombs.req]] }
+end
+
+-- S242: the set commands a Setup Bombs request may carry (stations, wheel, attack and delivery mode, LANTIRN zone track and zoom, JDAM waypoint select and transfer)
+local BOMB_ORDERS = { [10013] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
+-- ...and the cockpit switches it may turn, as Jester's wheel does (written "device/command:value"): the RIO Elec Fuse (3152) and Mech Fuse (3155) on the weapons device (55)
+local BOMB_SWITCHES = { [55] = { [3152] = true, [3155] = true } }
+
+-- S242 (XO 2026-11-28): the Setup Bombs menu waits for the LANTIRN to be on. The cockpit arguments read (Heatblur Cockpit/draw_args.lua): the LANTIRN power
+-- knob 667 (three positions 0, 0.5, 1) and its OPER light 673. Which knob position is "on" is a flight-check question: the top position or the OPER light counts.
+local LANTIRN_POWER, LANTIRN_OPER = 667, 673
+
+local function argument(number)
+  local ok, value = pcall(function() return GetDevice(0):get_argument_value(number) end)
+  if ok and type(value) == "number" then return value end
+  return nil
+end
+
+local function ready_paths()
+  local own = lfs.writedir()
+  return { own .. [[Logs\SQE_bombs.res]], parent_folder(own) .. [[DCS_Server\Logs\SQE_bombs.res]] }
+end
+
+-- XO 2026-11-28 "How about just waiting for the lantirn to be on? No more waypoint and my button tests?": the LANTIRN on is the only condition; tell the mission once
+local function watch_bombs(now)
+  if state.bombs_ready then return end
+  local power = argument(LANTIRN_POWER)
+  local oper = argument(LANTIRN_OPER)
+  if (power and power > 0.75) or (oper and oper > 0.5) then
+    state.bombs_ready = true
+    log(string.format("LANTIRN on (power %s, OPER light %s): Setup Bombs ready", tostring(power), tostring(oper)))
+    for _, path in ipairs(ready_paths()) do
+      local file = io.open(path, "w")
+      if file then
+        file:write(string.format("SQEBOMBREADY %d", math.floor(now)))
+        file:close()
+      end
+    end
+  end
 end
 
 local function read_text(path)
@@ -87,9 +127,10 @@ local function send_next(now)
   local order = state.queue[1]
   if not order or now < state.next_send then return end
   table.remove(state.queue, 1)
-  local ok, problem = pcall(function() GetDevice(COMMAND_DEVICE):performClickableAction(order.command, order.value) end)
+  local device = order.device or COMMAND_DEVICE
+  local ok, problem = pcall(function() GetDevice(device):performClickableAction(order.command, order.value) end)
   if ok then
-    log(string.format("sent %d %.2f", order.command, order.value))
+    log(string.format("sent %d/%d %.2f", device, order.command, order.value))
   else
     log("send failed: " .. tostring(problem))
   end
@@ -108,6 +149,23 @@ local function poll(now)
       state.seen[path] = text
     elseif state.seen[path] ~= text then
       state.seen[path] = text
+      local bomb_count = tonumber(string.match(text, "^SQEBOMB (%d+) "))
+      if bomb_count then
+        log("bombs request: " .. text)
+        state.queue = {}
+        for word in string.gmatch(text, "%S+") do
+          local device, switch, switch_value = string.match(word, "^(%d+)/(%d+):(%-?[%d%.]+)$")
+          local command, value = string.match(word, "^(%d+):(%-?[%d%.]+)$")
+          if device then
+            local allowed = BOMB_SWITCHES[tonumber(device)]
+            if allowed and allowed[tonumber(switch)] then
+              state.queue[#state.queue + 1] = { device = tonumber(device), command = tonumber(switch), value = tonumber(switch_value), watch = false, path = path, count = bomb_count }
+            end
+          elseif command and BOMB_ORDERS[tonumber(command)] then
+            state.queue[#state.queue + 1] = { command = tonumber(command), value = tonumber(value), watch = false, path = path, count = bomb_count }
+          end
+        end
+      end
       local count = tonumber(string.match(text, "^SQERAD (%d+) "))
       if count then
         log("request: " .. text)
@@ -157,6 +215,7 @@ local function tick()
   if not now then return end
   local me = LoGetSelfData()
   if not me or string.sub(tostring(me.Name), 1, 4) ~= "F-14" then return end
+  watch_bombs(now)
   send_next(now)
   if now < state.next_poll then return end
   state.next_poll = now + POLL_S

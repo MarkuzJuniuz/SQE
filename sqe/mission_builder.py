@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import rio_nav, rio_radar, turnpoints
+from . import rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -840,6 +840,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             radar_line = self._add_rio_radar(pf)
             if self.o.f14_radar_old:
                 self.warns.append("RIO Enhancements: the installed radar script is an older copy. Update it in Settings > DCS integration.")
+        # S242: the Setup Bombs calls (the same export script as the radar calls): the player's F-14 on a bombing job
+        if self.o.f14_radar and pf is not None and pf.is_player and not self.o.player_is_ai and pf.aircraft in ("F-14B", "F-14BU") and pf.role == Role.STRIKE:
+            bombs_line = self._add_rio_bombs(pf, package)
+            if bombs_line:
+                radar_line = (radar_line + " " + bombs_line).strip()
+                if self.o.f14_radar_old:
+                    self.warns.append("RIO Enhancements: the installed RIO script is an older copy and will not set up your bombs. Update it in Settings > DCS integration.")
 
         # ---- codes, fuel, text, hook, kneeboard -----------------------------------------------------------------------------
         mode3 = self._mode3(package, pf)
@@ -1278,6 +1285,47 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self.m.triggerrules.triggers.append(rule)
         return "F10 > Other > RIO Enhancements: Hunt Bandit locks a bandit, Hunt Next another, Hunt Off lets go."
 
+    def _add_rio_bombs(self, pf, package=None) -> str:
+        """S242: F10 > Other > RIO Enhancements > Setup Bombs for the player's F-14 (`rio_bombs`): the trigger zone LantirnZone01 on the TGT point and the mission script.
+        -> the line for the kneeboard, or "" when the jet carries no bombs or the route has no TGT point."""
+        from dcs import weapons_data
+        group = None
+        for flight, flight_group in self.flight_groups:
+            if flight is pf:
+                group = flight_group
+        if group is None or not group.units:
+            return ""
+        pylon_weapons = {}
+        for pylon, value in (group.units[0].pylons or {}).items():
+            clsid = value.get("CLSID", "") if isinstance(value, dict) else ""
+            entry = weapons_data.weapon_ids.get(clsid) or {}
+            pylon_weapons[int(pylon)] = str(entry.get("name", clsid))
+        stations, wheel, jdam = rio_bombs.bomb_stations(pylon_weapons)
+        if not stations:
+            return ""
+        tgt_index = None
+        for index, point in enumerate(group.points):
+            name = str(getattr(point, "name", "") or "")
+            if name == "TGT" and tgt_index is None:
+                tgt_index = index
+        if tgt_index is None:
+            return ""
+        tgt = group.points[tgt_index]
+        self.m.triggers.add_triggerzone(self._pt(tgt.position.x, tgt.position.y), radius=150, hidden=True, name=rio_bombs.LANTIRN_ZONE)
+        # the fuze follows the bombs and the target (rio_bombs.fuze_orders): the target asset's kind, a runway strike's aim
+        target_kind = ""
+        runway = False
+        if package is not None:
+            target = self.state.assets.get(package.objective.target_id)
+            if target is not None:
+                target_kind = target.kind.value
+            runway = package.objective.aim == "RUNWAY"
+        script = rio_bombs.mission_script(group.id, group.units[0].name, stations, wheel, jdam, tgt_index, list(pylon_weapons.values()), target_kind, runway)
+        rule = triggers.TriggerStart(comment="SQE F-14 RIO setup bombs")
+        rule.add_action(action.DoScript(String(script)))
+        self.m.triggerrules.triggers.append(rule)
+        return "Setup Bombs (once the LANTIRN is on): Arm Singles / Arm Pairs, Jester sets the stations, CMPTR TGT and the LANTIRN on TGT; the fuze is yours."
+
     def _note_jam(self, u) -> None:
         """Remember what jamming equipment this unit has (ecm.py) for the hook's missile roll."""
         from . import ecm
@@ -1445,6 +1493,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
     def _laser(self, package, pf) -> str:
         if pf.role == Role.CAS:
             return str(package.jtac_laser_code)
+        # S242 (XO 2026-11-28: "he makes sure that the laser and bomb has the same code"): an F-14's LANTIRN code cannot be set from the mission and its bombs keep DCS's default,
+        # 1688 (pydcs weapon settings `laser_code`, defValue 1688), so its card says 1688 and pod, bombs and card agree
+        if pf.aircraft in ("F-14B", "F-14BU") and pf.role == Role.STRIKE:
+            return "1688"
         return LASER[package.flights.index(pf) % 8]
 
     # ---- bases -------------------------------------------------------------------------------------------------------
