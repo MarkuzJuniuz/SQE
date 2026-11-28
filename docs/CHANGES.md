@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.733, bomb fuzes set for the target
+Blue's bombs, AI and yours, now have their fuze delay set for what the package attacks: no delay against vehicles, SAM sites, artillery and fuel, a short delay against buildings so the bomb goes off inside, and a longer one against runways. It applies to every bomb DCS gives fuze settings (laser-guided bombs, JDAMs, Mk-80 series); cluster bombs and stand-off weapons are unchanged.
+
 ## v0.41.732, F-14 RIO "Setup Bombs" (experimental)
 With the F-14 RIO Enhancements installed, a strike job's F10 > Other > RIO Enhancements menu now has Setup Bombs once the LANTIRN is on: Arm Singles or Arm Pairs. Jester selects the bomb stations, the bomb type, computer-target attack and single or pairs delivery, points the LANTIRN at the target point and zooms in; in the F-14B(U) he sends the target coordinates to the JDAMs. He also sets the fuze for the bombs and the target (nose for Mk-80s, nose/tail for Snakeyes, the electrical fuze instant against vehicles and sites, delayed against buildings and runways). An F-14 strike flight's kneeboard now shows laser code 1688, the code its LANTIRN and bombs use. Update the installed RIO script in Settings > DCS Integration.
 
