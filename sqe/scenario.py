@@ -335,8 +335,9 @@ def new_campaign(name: str, player_aircraft: str, level: int = 2, theatre: str =
             host.sqns.append(tu_sq)
             host.types = list(dict.fromkeys([*host.types, "Tu_22M3"]))
         if d.bomber_escort_wing > 0 and share(d.bomber_escort_wing) > 0:  # v0.41.106: a dedicated Su-27 escort squadron on the same field, escort-only
-            host.sqns.append(RedSquadron(f"{bb_}_2" if fresh else f"{bb_}_tuesc", f"{bname} escorts", "Su_27", share(d.bomber_escort_wing), role="escort"))
-            host.types = list(dict.fromkeys([*host.types, "Su_27"]))
+            escort_type = (th.get("bomber_escort_type") or {}).get(str(d.level), "Su_27")      # S241: a pack may name another escort type for a level (Caucasus Level 3: the Su-30)
+            host.sqns.append(RedSquadron(f"{bb_}_2" if fresh else f"{bb_}_tuesc", f"{bname} escorts", escort_type, share(d.bomber_escort_wing), role="escort"))
+            host.types = list(dict.fromkeys([*host.types, escort_type]))
         host.squadrons = len(host.sqns)
 
     # ---- air defence clusters ----------------------------------------------------------------------

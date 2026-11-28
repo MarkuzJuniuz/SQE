@@ -85,7 +85,7 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
         # S181 P3b: the AWACS dash that rides with this raid (`raids.plan_awacs_dash`) is named, so the flight knows what the fast high pair is after
         dash = e.get("awacs_dash")
         if dash:
-            dash_names = {"MiG_31": "MiG-31s", "MiG_25PD": "MiG-25PDs", "Su_27": "Su-27s"}
+            dash_names = {"MiG_31": "MiG-31s", "MiG_25PD": "MiG-25PDs", "Su_27": "Su-27s", "Su_30": "Su-30s"}
             dash_name = dash_names.get(dash.get("type", ""), "fighters")
             sit += ["", f"Ahead of the raid, {dash.get('n', 2)} {dash_name} are going for the AWACS: high and fast, straight at its orbit, "
                         "firing long-range missiles from about 60 nm, then turning for home. Any you can reach, shoot."]

@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.731, the Su-30 joins red at Level 3
+At Level 3 red flies the Su-30, armed with six R-77 active-radar missiles and four R-73s: on the Caucasus it replaces every Su-27, bomber escorts included, and in Syria two thirds of them. In DCS tests its missiles keep homing after it is shot down, so it trades about one for one with blue's fighters. Blue's F-117As now return to a target two days after striking it (was seven), so they fly more of their night jobs. Levels 1 and 2 are unchanged.
+
 ## v0.41.730, AI bombers stick to their targets
 AI JSOW flights on a Standoff DEAD and the AI air strikes over a front battle now attack only their own targets, like every other AI strike. A JSOW flight had been spending spare weapons on whatever it saw on the way, once on an armour column 30 km from its SAM site.
 

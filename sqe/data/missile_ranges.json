@@ -9,6 +9,7 @@
   "FA-18C":    {"missile": "AIM-120C", "max_nm": {"low": 16.5, "med": 17.4, "high": 32.1}, "optimal_nm": {"low": 4.7, "med": 9.0, "high": 11.4}, "run": "S231-caucasus 2026-11-28"},
   "F_4E":      {"missile": "AIM-7E", "max_nm": {"low": 5.6, "med": 10.5, "high": 14.3}, "optimal_nm": null, "run": "S231-caucasus 2026-11-28"},
   "Su_27":     {"missile": "R-27ER", "max_nm": {"low": 16.9, "med": 25.6, "high": 13.4}, "optimal_nm": {"low": 7.6, "med": 11.0, "high": 13.9}, "run": "S231-caucasus 2026-11-28"},
+  "Su_30":     {"missile": "R-77", "max_nm": {"low": 9.8, "med": 16.9, "high": 19.0}, "optimal_nm": {"low": 4.7, "med": 7.0, "high": 9.9}, "note": "S241: the all-R-77 kit", "run": "S236-su30-ranges 2026-11-28"},
   "MiG_29S":   {"missile": "R-27ER", "max_nm": {"low": 26.7, "med": 26.4, "high": 29.3}, "optimal_nm": {"low": 5.1, "med": 7.8, "high": 9.9}, "note": "optimal: the R-77, which it fired first at NEZ", "run": "S231-caucasus 2026-11-28"},
   "MiG_29A":   {"missile": "R-27ER", "max_nm": {"low": 7.7, "med": 16.0, "high": 23.1}, "optimal_nm": {"low": 6.0, "med": 9.6, "high": 13.7}, "run": "S231-caucasus 2026-11-28"},
   "MiG_31":    {"missile": "R-33", "max_nm": {"low": 13.2, "med": 19.0, "high": 22.2}, "optimal_nm": {"low": 3.1, "med": 5.3, "high": 6.2}, "note": "optimal: the R-40R, which it fired first at NEZ", "run": "S231-caucasus 2026-11-28"},

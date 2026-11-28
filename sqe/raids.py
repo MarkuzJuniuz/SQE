@@ -1362,7 +1362,7 @@ def turn_raids(state, d, rng: random.Random, turn: int, planned: bool = True) ->
 # S181 P3b (XO 2026-11-24, red goes after blue's AWACS; Crew Chief's option 1 under XO's autonomy 2026-11-27): ahead of a big raid, at Levels 2 and 3, a pair (L2) or a four-ship (L3) of
 # MiG-31s / MiG-25PDs dashes high and fast at the E-3 on orbit, fires its long-range missiles (R-33 / R-40) and turns home. Soviet planning of the 1980s had MiG-25 / MiG-31 dashes against AWACS
 # (ausairpower.net "Counter ISR Programs"; secondary, firmness low to medium). At most one a day; it rides with the biggest raid of the turn (its intercept mission), so no new kind of job.
-AWACS_DASH_TYPES = ("MiG_31", "MiG_25PD", "Su_27")    # in this order: the first type a wing can field flies (the Caucasus Level 3 roster has no MiG-31: its Su-27s go, as the Su-27 sweeps at high-value air assets of the plan doc)
+AWACS_DASH_TYPES = ("MiG_31", "MiG_25PD", "Su_27", "Su_30")    # in this order: the first type a wing can field flies (the Caucasus Level 3 roster has no MiG-31: its Su-27s go, as the Su-27 sweeps at high-value air assets of the plan doc)
 AWACS_DASH_JETS = {2: 2, 3: 4}           # judgment call (plan doc `s181-red-awacs-shot-plan.md`)
 AWACS_DASH_MIN_BOMBERS = 4               # the SEAD raid it rides with must have at least this many bombers (a big raid; judgment call)
 AWACS_DASH_SEAD_NM = 150                 # ...and its target must be this close to the E-3's station: the blue fighters drawn to that fight are the ones on the AWACS's side (judgment call, XO 2026-11-27)
@@ -1375,7 +1375,7 @@ AWACS_DASH_SHIP_SAM_NM = 70              # the carrier group's SM-2ER reach agai
 AWACS_DASH_SAMPLE_NM = 10                # the line is tested at a point every this many nm
 # ...out to where the type can fire at the E-3 (the line is tested from the field to this far from the station). MiG-31 R-33 and MiG-25PD R-40: from memory (public data sheets), firmness low;
 # Su-27 R-27ER: measured (server run 2026-11-27: first shot at the E-3 at 36 km). Round 4 of that run: a Su-27 pair whose launch point was clear died to the Tbilisi Patriots closing in.
-AWACS_DASH_SHOT_NM = {"MiG_31": 60, "MiG_25PD": 25, "Su_27": 20}
+AWACS_DASH_SHOT_NM = {"MiG_31": 60, "MiG_25PD": 25, "Su_27": 20, "Su_30": 17}      # S241: the Su-30's R-77 at 20,000 ft, 16.9 nm (S236c duels; it dashes in the Caucasus Level 3 roster, which is all Su-30)
 
 
 def dash_way_defended(state, field_x: float, field_y: float, launch_x: float, launch_y: float) -> bool:
