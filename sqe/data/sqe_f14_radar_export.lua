@@ -47,6 +47,8 @@ end
 
 -- S242: the set commands a Setup Bombs request may carry (stations, wheel, attack and delivery mode, LANTIRN zone track and zoom, JDAM waypoint select and transfer)
 local BOMB_ORDERS = { [10013] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
+-- ...and the cockpit switches it may turn, as Jester's wheel does (written "device/command:value"): the RIO Elec Fuse (3152) and Mech Fuse (3155) on the weapons device (55)
+local BOMB_SWITCHES = { [55] = { [3152] = true, [3155] = true } }
 
 -- S242 (XO 2026-11-28): the Setup Bombs menu waits for the LANTIRN to be on. The cockpit arguments read (Heatblur Cockpit/draw_args.lua): the LANTIRN power
 -- knob 667 (three positions 0, 0.5, 1) and its OPER light 673. Which knob position is "on" is a flight-check question: the top position or the OPER light counts.
@@ -125,9 +127,10 @@ local function send_next(now)
   local order = state.queue[1]
   if not order or now < state.next_send then return end
   table.remove(state.queue, 1)
-  local ok, problem = pcall(function() GetDevice(COMMAND_DEVICE):performClickableAction(order.command, order.value) end)
+  local device = order.device or COMMAND_DEVICE
+  local ok, problem = pcall(function() GetDevice(device):performClickableAction(order.command, order.value) end)
   if ok then
-    log(string.format("sent %d %.2f", order.command, order.value))
+    log(string.format("sent %d/%d %.2f", device, order.command, order.value))
   else
     log("send failed: " .. tostring(problem))
   end
@@ -150,10 +153,16 @@ local function poll(now)
       if bomb_count then
         log("bombs request: " .. text)
         state.queue = {}
-        for command, value in string.gmatch(text, "(%d+):(%-?[%d%.]+)") do
-          local number = tonumber(command)
-          if BOMB_ORDERS[number] then
-            state.queue[#state.queue + 1] = { command = number, value = tonumber(value), watch = false, path = path, count = bomb_count }
+        for word in string.gmatch(text, "%S+") do
+          local device, switch, switch_value = string.match(word, "^(%d+)/(%d+):(%-?[%d%.]+)$")
+          local command, value = string.match(word, "^(%d+):(%-?[%d%.]+)$")
+          if device then
+            local allowed = BOMB_SWITCHES[tonumber(device)]
+            if allowed and allowed[tonumber(switch)] then
+              state.queue[#state.queue + 1] = { device = tonumber(device), command = tonumber(switch), value = tonumber(switch_value), watch = false, path = path, count = bomb_count }
+            end
+          elseif command and BOMB_ORDERS[tonumber(command)] then
+            state.queue[#state.queue + 1] = { command = tonumber(command), value = tonumber(value), watch = false, path = path, count = bomb_count }
           end
         end
       end

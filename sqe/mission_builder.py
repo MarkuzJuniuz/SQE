@@ -842,7 +842,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 self.warns.append("RIO Enhancements: the installed radar script is an older copy. Update it in Settings > DCS integration.")
         # S242: the Setup Bombs calls (the same export script as the radar calls): the player's F-14 on a bombing job
         if self.o.f14_radar and pf is not None and pf.is_player and not self.o.player_is_ai and pf.aircraft in ("F-14B", "F-14BU") and pf.role == Role.STRIKE:
-            bombs_line = self._add_rio_bombs(pf)
+            bombs_line = self._add_rio_bombs(pf, package)
             if bombs_line:
                 radar_line = (radar_line + " " + bombs_line).strip()
                 if self.o.f14_radar_old:
@@ -1285,7 +1285,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self.m.triggerrules.triggers.append(rule)
         return "F10 > Other > RIO Enhancements: Hunt Bandit locks a bandit, Hunt Next another, Hunt Off lets go."
 
-    def _add_rio_bombs(self, pf) -> str:
+    def _add_rio_bombs(self, pf, package=None) -> str:
         """S242: F10 > Other > RIO Enhancements > Setup Bombs for the player's F-14 (`rio_bombs`): the trigger zone LantirnZone01 on the TGT point and the mission script.
         -> the line for the kneeboard, or "" when the jet carries no bombs or the route has no TGT point."""
         from dcs import weapons_data
@@ -1312,7 +1312,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             return ""
         tgt = group.points[tgt_index]
         self.m.triggers.add_triggerzone(self._pt(tgt.position.x, tgt.position.y), radius=150, hidden=True, name=rio_bombs.LANTIRN_ZONE)
-        script = rio_bombs.mission_script(group.id, group.units[0].name, stations, wheel, jdam, tgt_index)
+        # the fuze follows the bombs and the target (rio_bombs.fuze_orders): the target asset's kind, a runway strike's aim
+        target_kind = ""
+        runway = False
+        if package is not None:
+            target = self.state.assets.get(package.objective.target_id)
+            if target is not None:
+                target_kind = target.kind.value
+            runway = package.objective.aim == "RUNWAY"
+        script = rio_bombs.mission_script(group.id, group.units[0].name, stations, wheel, jdam, tgt_index, list(pylon_weapons.values()), target_kind, runway)
         rule = triggers.TriggerStart(comment="SQE F-14 RIO setup bombs")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
