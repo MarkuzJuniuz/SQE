@@ -32,6 +32,7 @@ class AssetKind(str, Enum):
     C2 = "C2"
     DEPOT = "DEPOT"
     FUEL = "FUEL"
+    ARTILLERY = "ARTILLERY"    # S233d: red's guns behind a ground sector (ground.ensure_artillery)
 
 
 class ObjectiveType(str, Enum):

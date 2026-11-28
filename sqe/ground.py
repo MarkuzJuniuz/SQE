@@ -181,6 +181,7 @@ def build(state, th, d, rng, ap) -> None:
     push(state)
     build_blue_assets(state, rng, ap)
     ensure_forward_garrisons(state)
+    ensure_artillery(state)                              # S233d: red's guns behind each sector
 
 
 def _col_letter(i: int) -> str:
@@ -265,6 +266,66 @@ def fwd_pos(g, i: int, side: str, state=None) -> tuple:
     x, y = seacheck.snap_to_land(cx + vx * k, cy + vy * k)
     sp = sites.free_spot(state, "ground", x, y, FWD_SPOT_REACH_M) if state is not None else None     # v0.41.199: a condensed site spot when there is one
     return sp if sp is not None else (x, y)
+
+
+# S233d (XO 2026-11-27: "if there's constant artillery bombardment going on the opposing side will be pinned so a CAS job will be sent against those artillery units"):
+# red's gun battery behind each sector is a real asset, `arty_N`, at ARTY_BACK_M behind the sector centre on red's side (the scenery battery's 10 km, `front_show.GUNS_BACK_M`).
+# Its health is how much of red's fire the sector has: in the daily fight red's power there is multiplied by ARTY_FLOOR + (1 - ARTY_FLOOR) x health (judgment call: artillery causes
+# most battlefield casualties, `queue/next.md` doctrine notes, medium firmness, but a sector's force is more than its guns: with its guns gone red fights at 80 %).
+# A battery comes back by ARTY_REPAIR a day (judgment call: replaced in about four days). Only an engaged sector's guns are a job (war.py).
+ARTY_BACK_M = 10000.0
+ARTY_FLOOR = 0.8
+ARTY_REPAIR = 0.25
+ARTY_VALUE = 5
+
+
+def arty_id(i: int) -> str:
+    return f"arty_{i + 1}"
+
+
+def ensure_artillery(state) -> bool:
+    """S233d: every sector gets red's gun battery asset (new campaigns and older saves). Returns True when it added any."""
+    from . import seacheck
+    g = getattr(state, "ground", None)
+    if not g or not g.get("centers"):
+        return False
+    added = False
+    for i in range(n_zones(g)):
+        aid = arty_id(i)
+        if aid in state.assets:
+            continue
+        cx, cy = g["centers"][i]
+        rx, ry = fwd_pos(g, i, "red", state)
+        away = math.hypot(rx - cx, ry - cy)
+        if away < 1.0:
+            continue
+        x = cx + (rx - cx) / away * ARTY_BACK_M
+        y = cy + (ry - cy) / away * ARTY_BACK_M
+        x, y = seacheck.snap_to_land(x, y)
+        state.assets[aid] = EnemyAsset(aid, f"Artillery, {g['names'][i]}", AssetKind.ARTILLERY, x, y, 1.0, ARTY_VALUE, [], None, "ARTILLERY", 1)
+        added = True
+    return added
+
+
+def artillery_factor(state, i: int) -> float:
+    """S233d: the share of red's fighting power in sector i its guns leave it: 1.0 with the battery whole (or none known), ARTY_FLOOR with it gone."""
+    a = state.assets.get(arty_id(i))
+    if a is None:
+        return 1.0
+    health = max(0.0, min(1.0, a.health))
+    return ARTY_FLOOR + (1.0 - ARTY_FLOOR) * health
+
+
+def repair_artillery(state) -> None:
+    """S233d: red's batteries come back ARTY_REPAIR a day."""
+    g = getattr(state, "ground", None)
+    if not g:
+        return
+    for i in range(n_zones(g)):
+        a = state.assets.get(arty_id(i))
+        if a is None:
+            continue
+        a.health = min(1.0, max(0.0, a.health) + ARTY_REPAIR)
 
 
 def ensure_forward_garrisons(state) -> bool:
@@ -761,7 +822,8 @@ def resolve_day(state, d, rng) -> list:
         if R < MIN_FORCE or B < MIN_FORCE:                                              # an earlier fight today moved them
             continue
         quiet = ri != bi                                                                # across the line: nothing happens unless one side attacks
-        pR, pB = R * sr, B * sb
+        guns = artillery_factor(state, ri)                                              # S233d: red's power here is what its guns leave it
+        pR, pB = R * sr * guns, B * sb
         att = None
         if forced == ri and not quiet:                                                  # the enemy's last counter-force presses every day
             att = "red"
@@ -780,9 +842,9 @@ def resolve_day(state, d, rng) -> list:
         name = g["names"][ri]
         if att:
             a_is_red = att == "red"
-            pa = (red[ri] * sr) if a_is_red else (blue[bi] * sb)
+            pa = (red[ri] * sr * guns) if a_is_red else (blue[bi] * sb)
             dh = fwd_health(state, "blue", bi) if a_is_red else fwd_health(state, "red", ri)       # a standing forward garrison strengthens the defence (v0.41.102)
-            pd = (DEFENDER + FWD_EXTRA * dh) * ((blue[bi] * sb) if a_is_red else (red[ri] * sr))
+            pd = (DEFENDER + FWD_EXTRA * dh) * ((blue[bi] * sb) if a_is_red else (red[ri] * sr * guns))
             if pa > DECISIVE * pd:
                 if a_is_red:
                     _rout(g, bi, "blue"); _advance(g, ri, "red")
@@ -842,6 +904,7 @@ def resolve_day(state, d, rng) -> list:
     lines += road_sites.flip(state)                      # v0.41.258: the road sites the front has passed change hands
     lines += _update_win(state)
     push(state)
+    repair_artillery(state)                              # S233d: after tonight's fight, which the guns' health already shaped
     return lines
 
 

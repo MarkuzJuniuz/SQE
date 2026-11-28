@@ -99,6 +99,8 @@ SAM_WAVE = {1: (1, 0, 0), 2: (2, 2, 1), 3: (2, 1, 1)}
 # S207a (XO 2026-11-25: "letting go of variety"): troops in contact get their air support before the score order fills the list: the best CAS job of each engaged ground sector,
 # the hardest pressed first, at most this many a turn. Judgment call (no public figure; the share of CAS against interdiction is the commander's apportionment decision, JP 3-30).
 CAS_FLOOR_MAX = 2
+ARTY_FLOOR_MAX = 1      # S233d: strikes on red's guns taken ahead of the score order a turn (judgment call: one, the hardest-pressed sector's)
+ARTY_FLOOR_PRESSURE = 0.5   # S233d: ...only where red presses at least as hard as blue (`ground.info` pressure = red / (red + blue)): our troops pinned. Elsewhere the job waits in the score order. Simulated wars: a floor in every engaged sector cost blue Syria L3 (wins 48 -> 33 of 60)
 RUNWAY_BELT_FACTOR = 1.5   # v0.41.375 (S20 Phase 5, XO 2026-11-11): a mountain SAM-DEAD job whose site blocks a northern runway crater ranks x1.5 in the mountain quota, so the single L3 slot goes to the belt guarding a runway first (judgment call; only reorders, the quota numbers stay)
 WAVE_NEAR_NM = 150.0       # a wave target scores up to x3 when it sits next to blue's airfields or an already dead / blind site (Phase 1 probe 2026-11-11, S20 probe 1's "B" formula; judgment call)
 # XO's list of the northern (MOUNTAIN front) fields, 2026-11-11: NOT `field_tier` (that puts Sochi, tier 3, with the north; Krymsk, Gelendzhik and Maykop are on the Kuban side, kept as XO listed them: judgment call).
@@ -140,7 +142,10 @@ def is_plain_supply_strike(state, obj) -> bool:
         return False
     if obj.aim or after_sites(obj):
         return False
-    return ground.is_supply(state.assets[obj.target_id])
+    target = state.assets[obj.target_id]
+    if target.kind == AssetKind.ARTILLERY:
+        return True              # S233d: a plain bombing strike on red's guns is the same kind of job (server run 2026-11-28, `test-runs/S233d-plain`: 4 F-16C GBU-31s killed 6 of 6, no jet lost; n 1, judgment call)
+    return ground.is_supply(target)
 
 
 def follow_split(cov: list) -> tuple:
@@ -340,6 +345,10 @@ class ObjectivePlanner:
                     o_.aim = "SEAD"
                     o_.description += " (with a SEAD escort)"
                 cand.append((pr, o_, bl))
+            elif a.kind == AssetKind.ARTILLERY:
+                row = arty_candidate(state, a)
+                if row is not None:
+                    cand.append(row)
             elif a.kind == AssetKind.AIRFIELD:
                 w = state.enemy_air_at(a.id)
                 # v0.41.333 (XO 2026-11-07, "remove all counter-air / standoff versions of it"): no Counter-Air strike (CBU on the ramp) and no Standoff Counter-Air (JSOW)
@@ -415,6 +424,7 @@ class ObjectivePlanner:
                         and axis_of(state.assets[o_.target_id]) == "MOUNTAIN" for x in bl_}      # v0.41.375: the sites that stand in front of a northern runway job
             limit += self._wave_pass(state, scored, take, rwy_belt)
         floor = self._cas_floor(state, scored, take, picked, limit)       # S207a: the engaged sectors' CAS first
+        floor |= self._arty_floor(state, scored, take, picked, limit)     # S233d: then the guns shelling the hardest-pressed sector
         while len(picked) < limit:                             # then the score order, which is the doctrine order
             k = best()
             if k is None:
@@ -437,6 +447,35 @@ class ObjectivePlanner:
                 o.id = f"obj-t{state.turn}-f{k}"
                 out.append(o)
         return out
+
+    def _arty_floor(self, state, scored: list, take, picked: list, limit: int) -> set:
+        """S233d: after the CAS floor, the strike on the guns behind the hardest-pressed engaged sector, at most ARTY_FLOOR_MAX a turn, inside `limit` (troops under
+        bombardment get air support against the guns: Warsaw Pact and NATO practice alike, `queue/next.md` doctrine notes; the share is a judgment call)."""
+        taken_here: set = set()
+        if not ground.active(state):
+            return taken_here
+        sectors = []
+        for index in range(ground.n_zones(state.ground)):
+            info = ground.info(state, index)
+            if info["engaged"] and info["pressure"] >= ARTY_FLOOR_PRESSURE:
+                sectors.append((-info["pressure"], index))
+        for _pressure, sector in sorted(sectors):
+            if len(taken_here) >= ARTY_FLOOR_MAX or len(picked) >= limit:
+                break
+            for k, (_score, objective) in enumerate(scored):
+                target = state.assets.get(objective.target_id)
+                if target is None or target.kind != AssetKind.ARTILLERY or arty_sector(target) != sector:
+                    continue
+                already = False
+                for _s, other in picked:
+                    if other is objective:
+                        already = True
+                if already:
+                    break
+                if take(k):
+                    taken_here.add(id(objective))
+                    break
+        return taken_here
 
     def _cas_floor(self, state, scored: list, take, picked: list, limit: int) -> set:
         """S207a: the best CAS job of each engaged ground sector (`ground.info`: troops in contact), the sector red presses hardest first, at most
@@ -557,6 +596,63 @@ class ObjectivePlanner:
         return out
 
 
+# S233d: the radar SAMs that make a strike on red's guns a stand-off job (queue/next.md 3b, "rule by THREAT, not by jet"): the short-range radar systems that travel with
+# the army (SA-8, SA-15, SA-19) within their own ring, besides the gate sites of `covering_sams`. Without one, the guns get a plain strike from medium altitude, above MANPADS and guns.
+ARTY_RADAR_SHORT = ("SA-8", "SA-15", "SA-19")
+ARTY_KIT_ORDER = (("F-16C", "JSOW"), ("FA-18C", "JSOW"))      # S233d: JSOW-A (BLU-97 bomblets) on guns that stand still to fire; the F-15E's AGM-154A kit is a later step
+
+
+def arty_sector(a):
+    """S233d: the sector index of an `arty_N` asset, or None."""
+    if not a.id.startswith("arty_"):
+        return None
+    try:
+        return int(a.id[5:]) - 1
+    except ValueError:
+        return None
+
+
+def arty_radar_cover(state, a) -> list:
+    """S233d: live short-range radar SAM sites whose own ring covers red's guns at `a`."""
+    from . import threatmap as tm
+    out = []
+    for x in state.assets.values():
+        if x.kind != AssetKind.SAM or x.variant not in ARTY_RADAR_SHORT or x.destroyed or x.health <= ground.DOWN_HEALTH or getattr(x, "suppressed", False):
+            continue
+        if math.hypot(x.x - a.x, x.y - a.y) <= tm.RANGE_NM.get(x.variant, 0) * 1852:
+            out.append(x)
+    return out
+
+
+def arty_candidate(state, a):
+    """S233d: (score, objective, blockers) for a strike on red's guns behind an engaged sector (troops in contact are under their fire), or None. Scored like that sector's
+    CAS (value x health x pressure). Under an SA-11 / SA-10 it is blocked as a CAS target is (DEAD first); under SA-2/3/6 or a short-range radar SAM it is a Standoff Strike
+    (JSOW-A from F-16C / F/A-18C, ARTY_KIT_ORDER) when such a squadron has two jets; else a plain strike."""
+    i = arty_sector(a)
+    if i is None or not ground.active(state) or a.health <= ground.DOWN_HEALTH:
+        return None
+    info = ground.info(state, i)
+    if not info["engaged"] or ground.red_strength(state, i) < ground.MIN_FORCE:
+        return None
+    pr = a.value * a.health * (0.7 + 0.6 * info["pressure"])
+    cov, hard = cas_cover(state, a)
+    radar = arty_radar_cover(state, a)
+    o_ = Objective("", ObjectiveType.STRIKE, a.id, pr, f"Strike: artillery behind {info['name']} (its guns shell our line)")
+    if hard:
+        return (pr, o_, list(hard))
+    if cov or radar:
+        has_kit = False
+        for aircraft, _kit in ARTY_KIT_ORDER:
+            for q in state.squadrons.values():
+                if q.aircraft == aircraft and q.available >= 2:
+                    has_kit = True
+        if not has_kit:
+            return None                                  # under a radar SAM with no stand-off jets: no job today (the rule is by threat; no low bombing run under it)
+        o_.aim = "STANDOFF"
+        o_.description = f"Standoff Strike: artillery behind {info['name']} (its guns shell our line)"
+    return (pr, o_, [])
+
+
 def cas_sector(state, o):
     """The ground sector a CAS job supports: its front column's (`ground.zone_of`) or its forward garrison's (`ground.sector_of`); None for neither."""
     sector = ground.zone_of(state, o.target_id)
@@ -574,6 +670,8 @@ def job_sector(state, o):
     a = state.assets.get(o.target_id)
     if not cs or a is None:
         return None
+    if a.kind == AssetKind.ARTILLERY:
+        return arty_sector(a)                         # S233d: the guns belong to the sector they shell (they stand 10 km behind it, often nearer the next sector's centre)
     def distance_to_centre(i):
         return math.hypot(a.x - cs[i][0], a.y - cs[i][1])
     return min(range(len(cs)), key=distance_to_centre)

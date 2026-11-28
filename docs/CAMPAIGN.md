@@ -110,6 +110,7 @@ A package is a set of flights with one target. The basic shapes (from `sqe/packa
 | CAS | 4 CAS, 2 SEAD if the target is under a SAM, TARCAP when red has fighters that can reach it |
 | Standoff DEAD | one HARM flight (2 jets, 4 near a big cluster), 4 JSOW jets, and a second HARM flight (2 or 4) |
 | EWR strike (stand-off) | 4 strikers with stand-off weapons, 2 TARCAP |
+| Strike on red's artillery | a plain strike (4 strikers, bombs from medium altitude); a **Standoff Strike** with 4 F-16C or F/A-18C JSOW-A jets and 2 TARCAP when a radar SAM (SA-6, SA-8, Tor, Tunguska and the like) covers the guns |
 | Fighter Sweep | 4-jet sweep flights, one more for every 4 bandits beyond what the other packages' own cover can take |
 | Night F-117A job (AI) | a pair or a four-ship of F-117A, no escort, no SEAD |
 | Intercept (raid) | the fighters that cover what red is raiding |
@@ -155,6 +156,13 @@ group (blue M113s and a Humvee, red BMP-1s and a BTR), and the guns fire at both
 pulls back 800 m instead of fighting to the last one. A battle you see costs strength like the daily fight: each side's losses there take up to
 20 points off its sector strength. The second platoons and the guns fill whatever room the unit limit has left after every flight (platoons first),
 so in a crowded mission some or all of them are left out.
+
+**Red's artillery.** Red's gun battery behind each sector (three 2S1s with a Shilka and two Igla teams, 10 km behind the sector centre) is a real
+target. Where our troops are in contact, blue plans a strike on it: one a turn takes its place right after the CAS jobs when red presses at least
+as hard as we do, otherwise it waits its turn like any job. Under an SA-10 or SA-11 it waits for the DEAD job first; under a shorter radar SAM it is a
+stand-off JSOW job; otherwise a plain bombing strike. A battery's health shapes the sector's nightly fight: with its guns gone red fights there at 80%
+of its strength. A battery is rebuilt by a quarter a day. When you fly the strike and the battle in that sector is on the map, the guns you see
+firing at our line are the ones you are bombing.
 
 Blue's CAS and strike work lowers red's force in a sector and lowers its Force Index; red's raids do the same to blue. When
 blue holds a sector in front of a red airfield and red has nothing organised there, **the airfield falls**: it and its

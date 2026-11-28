@@ -304,6 +304,9 @@ SOFT = {
     AssetKind.DEPOT: [("ZSU_23_4_Shilka", 2)],
     AssetKind.AIRFIELD: [("ZSU_23_4_Shilka", 2), ("Ural_375", 3)],
     AssetKind.ARMOR: [("T_72B", 4), ("BMP_2", 3), ("BTR_80", 2), ("ZSU_23_4_Shilka", 1)],
+    # S233d: red's gun battery behind a sector (the scenery battery's 3 x 2S1) with its own air defence: a Shilka and two Igla teams (judgment call; ED's own CAS mission puts
+    # Shilka / Igla / Strela by its rocket batteries, `probes/s233/read_ed_battle.py`)
+    AssetKind.ARTILLERY: [("SAU_Gvozdika", 3), ("ZSU_23_4_Shilka", 1), ("SA_18_Igla_manpad", 2)],
 }
 
 

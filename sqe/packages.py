@@ -81,6 +81,7 @@ _KIT_TASK = {"CBU": "Counter-air strike: CBU-103 on the jets parked on the ramp"
 _EWR_KIT_TASK = {"PEN": "EWR strike: AGM-154C JSOW on the radar from stand-off range, released outside the fighters' reach; then home",         # S60: the kit texts of an EWR strike (not a SAM site, not a runway)
                  "JSOW": "EWR strike: AGM-154A JSOW on the radar from stand-off range, released outside the fighters' reach; then home",
                  "SLAM": "EWR strike: AGM-84H SLAM-ER on the radar from far out, released outside the fighters' reach; then home"}
+_ARTY_KIT_TASK = {"JSOW": "Standoff Strike: AGM-154A JSOW on the enemy guns from stand-off range, released outside their air defence; then home"}      # S233d
 _CA_JSOW_TASK = "Standoff Counter-Air: AGM-154A JSOW on the jets parked on the ramp, released from stand-off range; then home"
 _SO_SEAD_TASK = "SEAD: HARMs on the site's radars and its Tors, in the same salvo as the Standoff DEAD JSOWs"
 _ESC_TASK = "Escort: hold your station with the package, shoot what comes in range, do not chase; leave when the strikers are off target"
@@ -467,6 +468,11 @@ class PackageBuilder:
                 if x.kind == AssetKind.SAM and x.variant == "SA-15" and not x.id.startswith("fsam_") and not x.destroyed and not getattr(x, "suppressed", False)
                 and x.health > ground.DOWN_HEALTH and math.hypot(x.x - a.x, x.y - a.y) <= r]
 
+    def _is_arty(self, obj) -> bool:
+        """S233d: the objective's target is red's guns behind a sector."""
+        a_ = self.state.assets.get(obj.target_id) if obj.type != ObjectiveType.FLEET_DEFENSE else None
+        return a_ is not None and a_.kind == AssetKind.ARTILLERY
+
     def _is_ewr(self, obj) -> bool:
         """S60: the objective's target is an early-warning radar."""
         a_ = self.state.assets.get(obj.target_id) if obj.type != ObjectiveType.FLEET_DEFENSE else None
@@ -505,7 +511,7 @@ class PackageBuilder:
                     Slot(Role.SEAD, 4 if nb >= SALVO_8_NEIGHBOURS else 2)]     # the JSOW flight is picked before the second HARM flight: without it nothing is destroyed
         elif obj.type == ObjectiveType.COUNTER_AIR and obj.aim == "STANDOFF":   # v0.41.313: counter-air under air cover: the sweep flight as cover, JSOW-A Vipers or Hornets on the ramp from far out
             tmpl = [Slot(Role.SWEEP, 4), Slot(Role.STRIKE, 4, kit="JSOW")]
-        elif obj.type == ObjectiveType.STRIKE and obj.aim == "STANDOFF" and self._is_ewr(obj):      # S60: an EWR strike: the kit is chosen in `build` (EWR_KIT_ORDER; a player's own airframe first, S68)
+        elif obj.type == ObjectiveType.STRIKE and obj.aim == "STANDOFF" and (self._is_ewr(obj) or self._is_arty(obj)):      # S60: an EWR strike: the kit is chosen in `build` (EWR_KIT_ORDER; a player's own airframe first, S68)
             tmpl = [Slot(Role.STRIKE, 4), Slot(Role.TARCAP, 2)]
         elif obj.type == ObjectiveType.STRIKE and obj.aim == "STANDOFF":    # v0.41.298: a supply strike under heavy fighter cover: SLAM-ER Hornets, the TARCAP / escort added below
             tmpl = [Slot(Role.STRIKE, 4, kit="SLAM"), Slot(Role.TARCAP, 2)]
@@ -570,7 +576,8 @@ class PackageBuilder:
             if any(s_.role == Role.STRIKE and not s_.kit for s_ in slots) and any(
                     sq_.aircraft in PEN_PER_JET and ledger.free[sq_.id] >= 2 and self._in_range(sq_.id, tx, ty, "PEN") for sq_ in st.squadrons.values()):
                 next(s_ for s_ in slots if s_.role == Role.STRIKE and not s_.kit).kit = "PEN"
-        ewr_so_ = obj.type == ObjectiveType.STRIKE and obj.aim == "STANDOFF" and self._is_ewr(obj)
+        arty_so_ = obj.type == ObjectiveType.STRIKE and obj.aim == "STANDOFF" and self._is_arty(obj)          # S233d: a Standoff Strike on red's guns picks its kit the same way (ARTY_KIT_ORDER)
+        ewr_so_ = obj.type == ObjectiveType.STRIKE and obj.aim == "STANDOFF" and (self._is_ewr(obj) or arty_so_)
         if ewr_so_:
             # S60 (XO 2026-11-12: EWR strikes are stand-off only): the strike slot takes the kit of the first airframe in EWR_KIT_ORDER that has a squadron with 2+ free jets in range for it (the PEN kit's
             # reach is shorter). None: the package cannot be built, the EWR waits (no GBU fallback). S68: a player's build gets the kit of his own airframe (F-16C JSOW-A, Hornet SLAM-ER); an airframe with no kit gets no EWR strike (NoPlayerSlot below).
@@ -579,12 +586,18 @@ class PackageBuilder:
             def not_players_airframe(entry):
                 return entry[0] != pac_
 
-            for ac_, kit_ in sorted(EWR_KIT_ORDER, key=not_players_airframe):
+            kit_order_ = EWR_KIT_ORDER
+            if arty_so_:
+                from .war import ARTY_KIT_ORDER
+                kit_order_ = ARTY_KIT_ORDER
+            for ac_, kit_ in sorted(kit_order_, key=not_players_airframe):
                 if any(sq_.aircraft == ac_ and ledger.free[sq_.id] >= 2 and self._in_range(sq_.id, tx, ty, kit_) for sq_ in st.squadrons.values()):
                     s_ = next(s_ for s_ in slots if s_.role == Role.STRIKE)
                     s_.kit, s_.only = kit_, ac_
                     break
             else:
+                if arty_so_:
+                    raise NoPlayerSlot("no JSOW-capable squadron (F-16C, F/A-18C) free for the stand-off strike on the guns today")
                 raise NoPlayerSlot("no stand-off-capable squadron (F-15E, F-16C, F/A-18C) free for the EWR strike today")
         tor_esc_ = False
         if (obj.type == ObjectiveType.STRIKE and obj.aim in ("", "RUNWAY", "SEAD") and not f117.is_job(obj)
@@ -672,7 +685,7 @@ class PackageBuilder:
             kit_ = slot.kit or ("CBU" if (obj.type == ObjectiveType.COUNTER_AIR and obj.aim not in ("SWEEP", "STANDOFF") and slot.role == Role.STRIKE and sq.aircraft in CBU_JETS) else "")
             pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", cs, slot.role, sq.id,
                                           sq.aircraft, count, sq.base_id,
-                                          (_CA_JSOW_TASK if (kit_ == "JSOW" and obj.type == ObjectiveType.COUNTER_AIR) else None) or (_EWR_KIT_TASK.get(kit_) if ewr_so_ and slot.role == Role.STRIKE else None) or _KIT_TASK.get(kit_) or (_SO_SEAD_TASK if (obj.aim == "STANDOFF" and slot.role == Role.SEAD) else None) or (_ESC_TASK if slot.role == Role.ESCORT else None) or (_DEAD_TASK.get(slot.role) if obj.type == ObjectiveType.DEAD else None) or (_SETPIECE_TASK.get(slot.role) if pkg.extra.get("setpiece") else None) or _TASK[slot.role],
+                                          (_CA_JSOW_TASK if (kit_ == "JSOW" and obj.type == ObjectiveType.COUNTER_AIR) else None) or (_ARTY_KIT_TASK.get(kit_) if arty_so_ and slot.role == Role.STRIKE else None) or (_EWR_KIT_TASK.get(kit_) if ewr_so_ and slot.role == Role.STRIKE else None) or _KIT_TASK.get(kit_) or (_SO_SEAD_TASK if (obj.aim == "STANDOFF" and slot.role == Role.SEAD) else None) or (_ESC_TASK if slot.role == Role.ESCORT else None) or (_DEAD_TASK.get(slot.role) if obj.type == ObjectiveType.DEAD else None) or (_SETPIECE_TASK.get(slot.role) if pkg.extra.get("setpiece") else None) or _TASK[slot.role],
                                           is_pl, "", kit_, ""))
         pkg.support = self._support(pkg)
         pkg.jtac = obj.type in JTAC_OBJECTIVES
