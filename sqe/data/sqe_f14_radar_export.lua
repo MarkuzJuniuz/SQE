@@ -20,8 +20,9 @@ local previous_stop = LuaExportStop
 local previous_after_frame = LuaExportAfterNextFrame
 
 local function reset()
-  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false }
+  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false, ag_pressed = false, bombs_ready = false }
 end
+
 
 local function log(text)
   local mode = "a"
@@ -46,6 +47,48 @@ end
 
 -- S242: the set commands a Setup Bombs request may carry (stations, wheel, attack and delivery mode, LANTIRN zone track and zoom, JDAM waypoint select and transfer)
 local BOMB_ORDERS = { [10013] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
+
+-- S242 (XO 2026-11-28: "watch my cockpit buttons and wait for the A/G button press. The lantirn will be turned on then. Wait for the lantirn to be on before
+-- showing the setup menu"): the cockpit arguments read (Heatblur Cockpit/draw_args.lua): the HUD A/G mode button 1012, the LANTIRN power knob 667 (three
+-- positions 0, 0.5, 1) and its OPER light 673. Which knob position is "on" is a flight-check question: either the top position or the OPER light counts.
+local HUD_AG_BUTTON, LANTIRN_POWER, LANTIRN_OPER = 1012, 667, 673
+
+local function argument(number)
+  local ok, value = pcall(function() return GetDevice(0):get_argument_value(number) end)
+  if ok and type(value) == "number" then return value end
+  return nil
+end
+
+local function ready_paths()
+  local own = lfs.writedir()
+  return { own .. [[Logs\SQE_bombs.res]], parent_folder(own) .. [[DCS_Server\Logs\SQE_bombs.res]] }
+end
+
+-- every frame: the A/G button is a push button (a poll every 0.2 s could miss a short press); then the LANTIRN; once both: tell the mission once
+local function watch_bombs(now)
+  if state.bombs_ready then return end
+  if not state.ag_pressed then
+    local button = argument(HUD_AG_BUTTON)
+    if button and button > 0.5 then
+      state.ag_pressed = true
+      log("A/G HUD button pressed")
+    end
+    return
+  end
+  local power = argument(LANTIRN_POWER)
+  local oper = argument(LANTIRN_OPER)
+  if (power and power > 0.75) or (oper and oper > 0.5) then
+    state.bombs_ready = true
+    log(string.format("LANTIRN on (power %s, OPER light %s): Setup Bombs ready", tostring(power), tostring(oper)))
+    for _, path in ipairs(ready_paths()) do
+      local file = io.open(path, "w")
+      if file then
+        file:write(string.format("SQEBOMBREADY %d", math.floor(now)))
+        file:close()
+      end
+    end
+  end
+end
 
 local function read_text(path)
   local file = io.open(path, "r")
@@ -175,6 +218,7 @@ local function tick()
   if not now then return end
   local me = LoGetSelfData()
   if not me or string.sub(tostring(me.Name), 1, 4) ~= "F-14" then return end
+  watch_bombs(now)
   send_next(now)
   if now < state.next_poll then return end
   state.next_poll = now + POLL_S

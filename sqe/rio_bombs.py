@@ -1,6 +1,6 @@
 """F-14 RIO "Setup Bombs" (experimental, S242; XO 2026-11-28, the air-to-ground calls that replace Hunt Bandit).
 
-From the marshal point on, F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
+From the marshal point on, once the player has pressed the HUD A/G mode button and the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
 set commands (DCS `Mods/aircraft/F14/Cockpit/command_defs.lua`, Heatblur manual "Jester / Iceman set commands"), sent from the player's PC by the RIO export script
 (`data/sqe_f14_radar_export.lua`, the same one Hunt Bandit used):
 - the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode CMPTR TGT (10028),
@@ -17,6 +17,7 @@ from __future__ import annotations
 from .rio_nav import MENU_LUA, MENU_TITLE
 
 REQUEST_FILE = "SQE_bombs.req"
+READY_FILE = "SQE_bombs.res"            # the RIO export script writes SQEBOMBREADY here once the A/G HUD button was pressed and the LANTIRN is on
 SETUP_TITLE = "Setup Bombs"
 SINGLES_TITLE = "Arm Singles"
 PAIRS_TITLE = "Arm Pairs"
@@ -123,12 +124,28 @@ local function add_menu()
   missionCommands.addCommandForGroup(GROUP, "__SINGLES__", bombs_menu, function() ask(__SINGLES_ORDERS__, __SINGLES_WORDS__) end)
   missionCommands.addCommandForGroup(GROUP, "__PAIRS__", bombs_menu, function() ask(__PAIRS_ORDERS__, __PAIRS_WORDS__) end)
 end
-local wait = __MENU_AT__ - timer.getTime()
-if wait > 1 then
-  timer.scheduleFunction(function() add_menu() return nil end, nil, timer.getTime() + wait)
-else
-  add_menu()
+-- XO 2026-11-28: the menu waits for the cockpit: the RIO export script on the player's PC writes SQEBOMBREADY into Logs\__READY__ once it has seen the A/G
+-- HUD button pressed and then the LANTIRN on. What the file holds when the mission starts is old (an earlier flight): only a change counts.
+local ready_path = lfs.writedir() .. [[Logs\__READY__]]
+local function read_ready()
+  local file = io.open(ready_path, "r")
+  if not file then return "" end
+  local text = file:read("*a") or ""
+  file:close()
+  return text
 end
+local old_ready = read_ready()
+local function watch_ready()
+  local text = read_ready()
+  if text ~= old_ready and string.find(text, "SQEBOMBREADY", 1, true) then
+    add_menu()
+    trigger.action.outTextForGroup(GROUP, "RIO: pod's up. Setup Bombs is in the RIO menu.", 10)
+    return nil
+  end
+  return timer.getTime() + 2
+end
+local wait = __MENU_AT__ - timer.getTime()
+timer.scheduleFunction(watch_ready, nil, timer.getTime() + math.max(1, wait))
 """
 
 
@@ -142,7 +159,7 @@ def mission_script(group_id: int, unit_name: str, menu_at_s: float, stations: li
     menu = MENU_LUA.replace("__MENU_TITLE__", MENU_TITLE)
     script = _SCRIPT.replace("__MENU_LUA__", menu)
     values = {
-        "__UNIT__": _lua_text(unit_name), "__GROUP__": str(int(group_id)), "__REQUEST__": REQUEST_FILE,
+        "__UNIT__": _lua_text(unit_name), "__GROUP__": str(int(group_id)), "__REQUEST__": REQUEST_FILE, "__READY__": READY_FILE,
         "__SETUP__": SETUP_TITLE, "__SINGLES__": SINGLES_TITLE, "__PAIRS__": PAIRS_TITLE,
         "__SINGLES_ORDERS__": _lua_text(_orders_text(singles)), "__PAIRS_ORDERS__": _lua_text(_orders_text(pairs)),
         "__SINGLES_WORDS__": _lua_text(singles_words), "__PAIRS_WORDS__": _lua_text(pairs_words),
