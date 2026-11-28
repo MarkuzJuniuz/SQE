@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.730, AI bombers stick to their targets
+AI JSOW flights on a Standoff DEAD and the AI air strikes over a front battle now attack only their own targets, like every other AI strike. A JSOW flight had been spending spare weapons on whatever it saw on the way, once on an armour column 30 km from its SAM site.
+
 ## v0.41.729, loss details no longer crowded out by buildings
 The mission's record of why each aircraft or vehicle was lost (last hit, fuel, height) keeps up to 200 entries. Destroyed buildings no longer take those places, so a busy Syria mission keeps the detail for every unit lost. Scoring was never affected.
 

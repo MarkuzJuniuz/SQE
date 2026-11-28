@@ -495,7 +495,9 @@ class StrikeTasks:
         each = max(1, JSOW_PER_JET.get(f.aircraft, 2) // len(aims))
         exp = task.Expend.Four if each >= 4 else (task.Expend.Two if each >= 2 else task.Expend.One)
         rng = random.Random(f"{self.state.campaign_id}:{package.id}:{f.id}:jsow")
-        wp.tasks.append(task.OptROE(task.OptROE.Values.WeaponFree))
+        # S239: Open Fire (the designated points only), as the EWR / gun stand-off and every AI strike since v0.41.396. Weapons Free let the jets spend JSOWs on whatever
+        # they saw: server run S233b-front 2026-11-28, two of Cowboy 1's eight went at the front's armour column 31 to 34 km off its aim points.
+        wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
         if eta_s is not None:      # v0.41.47: when the window ends the jet stops hunting: weapons free sent XO's 2026-10-20 Squids on for a third salvo at 21 nm of the SAMs
             rf_ = task.ControlledTask(task.OptROE(task.OptROE.Values.ReturnFire)); rf_.start_after_time(int(eta_s + JSOW_ATTACK_S)); wp.tasks.append(rf_)
         for u in aims:
