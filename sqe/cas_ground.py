@@ -642,6 +642,7 @@ class CasGround:
         _commit(used, ("w", s_["wing"], at_))
         names = _arm_group(g, enemy_strike_loadout(at_, "troops"), f"ENM-FS-{s_['wing']}-{i}-", self._red_unit_name)          # B3: red's front-line strike goes at blue troops: the cluster-bomb kit of `loadouts.STRIKE_KITS`
         tw = g.add_waypoint(pt(bx, by), 9000 * FT, 450 * KPH)
+        tw.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))      # S239: the company it was sent at only, no hunting (DCS's default for an aircraft is Weapons Free)
         tw.tasks.append(task.AttackGroup(blue_g.id, group_attack=True))
         apt_r = self.t.airports.get(getattr(st.assets.get(s_["wing"]), "airport", None) or "")
         if apt_r is not None:
@@ -686,6 +687,7 @@ class CasGround:
                                 maintask=task.CAS, group_size=2)
         names = _arm_group(g, self.lo.for_role(q.aircraft, Role.CAS, ""), f"FS{i + 1}|")
         tw = g.add_waypoint(pt(rx, ry), 9000 * FT, 450 * KPH)
+        tw.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))      # S239: the column it was sent at only, no hunting (DCS's default for an aircraft is Weapons Free)
         tw.tasks.append(task.AttackGroup(red_g.id, group_attack=True))
         qb_ = st.bases[q.base_id]
         apt_b = self.apt.get(q.base_id) or (self.t.airports.get(qb_.airport) if qb_.airport else None)
