@@ -28,7 +28,7 @@ LOSS_BASE = 0.01          # JUDGMENT CALL: the chance a jet is shot down on a so
 LOSS_PER_SAM = 0.01       # ...plus this for every live SAM site (the target itself included) whose ring covers the target
 LOSS_MAX = 0.15
 PACKAGES_PER_TURN = 2     # JUDGMENT CALL: at most this many F-117A jobs in one night turn (a squadron of 12 with a 16 h refit puts about 3 pairs up a night)
-COOLDOWN_DAYS = 7        # JUDGMENT CALL (XO 2026-11-19: the real F-117 that was shot down kept flying the same thing on the same route): the same target is not offered again for this many days after a strike on it
+COOLDOWN_DAYS = 2        # S241 (XO 2026-11-28: "maximize the use of the F-117s"): was 7 (S104c judgment call, from XO's note that the F-117 shot down in 1999 kept flying the same thing on the same route). Now a day of bomb-damage assessment, then the re-attack: the route is already drawn fresh per sortie (`approach_deg`), and a target still standing is still a target (no-dice rule). Probe `probes/s241/f117_binding.py`: Syria L3 s7 5 -> 19 jobs a war; the cover rule (`COVER_NM`, XO's) stays the main limit
 APPROACH_MIN_DEG, APPROACH_MAX_DEG = 25.0, 80.0      # JUDGMENT CALL: the IP is on a bearing this far (either side) off the straight line from the base, drawn per sortie
 MIN_VALUE_VARIANTS = ("SA-5", "SA-10")      # the long-range killers come first (their priority is doubled)
 

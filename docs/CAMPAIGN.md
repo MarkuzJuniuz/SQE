@@ -33,7 +33,7 @@ You pick the level when you start a campaign. It sets how strong red is and how 
 | | Level 1, Insurgent | Level 2, Regional power | Level 3, Near-peer |
 |---|---|---|---|
 | Red airfields | 4: Sukhumi, Gudauta, Sochi, Gelendzhik | 10, the whole red coast and the north | 10, the whole red coast and the north |
-| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 284, modern (MiG-29S, Su-27, Su-24M, Su-25; on the Caucasus no MiG-31 or MiG-29A), plus the Mozdok bombers and escorts |
+| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 284, modern (MiG-29S, Su-30, Su-24M, Su-25; on the Caucasus no MiG-31, MiG-29A or Su-27: the Su-30 with R-77 missiles is red's heavy fighter), plus the Mozdok bombers and their Su-30 escorts |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA | SA-10, SA-11, SA-6, SA-15, SA-19 |
 | Air defence integration (`iads`) | 0.15 | 0.55 | 0.90 |
 | Red AI skill | Average | Good | High |
@@ -222,7 +222,7 @@ Blue's small night squadron: 12 F-117A of the 8th FS 'Black Sheep', AI only, bas
 only, one pair or four-ship at a time with no escort, and only against targets no red fighter can reach: a radar, a SAM site (the long-range ones first)
 or an airfield runway with no patrol station or ready alert pair within 40 nm. It ignores a SAM belt in front of the target (stealth) but is not
 safe over a covered target: each jet is lost with a small chance that grows with the SAM sites that cover it. At most 2 jobs a night turn, one runway
-strike a night, and the same target is not offered again for 7 days. It is the highest-maintenance airframe: 16 hours of refit after a sortie and one
+strike a night, and the same target is not offered again for 2 days (a day to see what the bombs did, then the re-attack). It is the highest-maintenance airframe: 16 hours of refit after a sortie and one
 replacement airframe per 96 hours. Because red keeps fighters at almost every field, it flies rarely.
 In a mission, red can still scramble against the strike, but red's early-warning radars and AWACS do not point its fighters at an F-117A: a red
 fighter goes after one only once its own radar has picked it up.
@@ -417,7 +417,7 @@ Who you fight depends on the level: Level 1 is **the Northern Coastal Command** 
 | | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
 | Red airfields | 4: Bassel Al-Assad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 11 |
-| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | 284, plus the bomber wing (all fourth-generation fighters: MiG-29A and S, Su-27, MiG-31; Su-17M4, Su-24M; no MiG-23s or MiG-25s left) |
+| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | 284, plus the bomber wing (all fourth-generation fighters: MiG-29A and S, Su-30, Su-27, MiG-31; Su-17M4, Su-24M; no MiG-23s or MiG-25s left). About two thirds of the Su-27 fleet flies the Su-30 with R-77 missiles |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA, two SA-5 batteries | SA-10, SA-11, SA-6, SA-15, SA-19, three SA-5 batteries |
 | Air defence integration, red counter-attacks, ground pressure | as in section 2 (0.15 / 0.10 / 0.15) | 0.55 / 0.30 / 0.45 | 0.90 / 0.55 / 0.80 |
 | Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-27 escorts (6 at each) |
