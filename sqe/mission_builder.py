@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import rio_bombs, rio_nav, rio_radar, turnpoints
+from . import fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -2183,6 +2183,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             load, wnotes, _k, _d = weather.adapt(spec.dcs_type, load, self.wx)
             if wnotes and not f.tag:
                 self.wx_notes.append(f"{f.callsign}: " + "; ".join(sorted(set(wnotes))))
+        # S243: the bombs' fuze delay follows what the package attacks (fuze_settings), for AI and player alike; a flight with no bombs is unchanged
+        fuze_target = self.state.assets.get(package.objective.target_id)
+        fuze_kind = ""
+        if fuze_target is not None:
+            fuze_kind = fuze_target.kind.value
+        load = fuze_settings.apply(load, fuze_kind, package.objective.aim == "RUNWAY")
         names = []
         for i, u in enumerate(g.units):
             u.name = cs_names[i]; names.append(u.name)
