@@ -629,7 +629,7 @@ function H:onEvent(e)
     end
   elseif id == world.event.S_EVENT_DEAD or id == world.event.S_EVENT_CRASH or id == world.event.S_EVENT_PILOT_DEAD then
     if n and not landed[n] then
-      if not dead[n] and #deaths < 200 then
+      if not dead[n] and #deaths < 200 and not tonumber(n) then     -- S238: a scenery object (numeric map id) takes no detail row: Syria runs filled all 200 with buildings
         local lh, sm, now = LASTHIT[n], SAMPLE[n], timer.getTime()
         local evn = (id == world.event.S_EVENT_CRASH) and "crash" or ((id == world.event.S_EVENT_PILOT_DEAD) and "pilot_dead" or "dead")
         deaths[#deaths + 1] = { n = n, t = math.floor(now), ev = evn, by = lh and lh.by or "", w = lh and lh.w or "", ago = lh and (now - lh.t) or nil,
