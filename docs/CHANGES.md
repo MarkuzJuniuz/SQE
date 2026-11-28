@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.734, AI bombers over high ground drop their whole load
+AI strike flights now keep their planned height over the target instead of climbing before they drop. Over high ground (the Caucasus mountains) they used to climb 2 km or more into the release, dropped only a few of their bombs and once hit themselves with their own bomb. In a test over the Caucasus a four-ship now released 11 of its 16 bombs on its first pass, where before it released 5, late.
+
 ## v0.41.733, bomb fuzes set for the target
 Blue's bombs, AI and yours, now have their fuze delay set for what the package attacks: no delay against vehicles, SAM sites, artillery and fuel, a short delay against buildings so the bomb goes off inside, and a longer one against runways. It applies to every bomb DCS gives fuze settings (laser-guided bombs, JDAMs, Mk-80 series); cluster bombs and stand-off weapons are unchanged.
 

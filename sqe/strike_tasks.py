@@ -19,6 +19,7 @@ from .models import SEAD_AIMS, AssetKind, ObjectiveType, Role
 from .routes import AVOID_NM, FT, AGM88_AI_REACH_NM, AGM88_LAUNCH_NM, JDAM_ALT_FT, JSOW_AXIS_DEG, JSOW_LAUNCH_NM, NM, assign_times, bearing, dist, objective_wp, offset, plan_route
 
 JSOW_ATTACK_S = 240           # a JSOW slinger's release tasks end this long after the launch point's ETA, and it turns for home. Was 120 (v0.41.46; XO's run: releases came 25-60 s before the point). v0.41.362: 240 (judgment call): same marshal-exit lateness as the SLAM-ER (XO's run 2026-11-10 22-33-46, about 95 s late), plus margin
+BOMB_AGL_MIN_M = 300.0        # S245: the lowest pinned bombing height above the target's ground (judgment call: well above the 2 km relief grid's error)
 JSOW_AIM_ERR_M = 100           # a JSOW's aim point is the radar's last-known position give or take this much (the targeting is not perfect)
 DEAD_GATE_BEFORE_TGT_S = 75    # fallback: if the DEAD flight never gets close, the radars are checked this long before its planned target time
 AIR_GATE_KM = 100              # v0.41.214 (XO): was 70, the hold sits outside the MiG-31's P-33 reach (about 120 km) of the fight; judgment call. v0.41.203 text: 70               # v0.41.203: a strike / CAS flight with no radar site to wait on checks the air this far from its target (km); the hold, if any, is out here, short of the fight
@@ -513,7 +514,17 @@ class StrikeTasks:
         broke off the run-in). None for a LOW-tier point (height above ground, not pinned) and the SLAM point."""
         if getattr(w, "rad", False) or getattr(w, "name", "") == "SLAM" or not getattr(w, "alt_ft", 0):
             return None
-        return int(round(w.alt_ft * FT))
+        # S245 (XO 2026-11-28, fox 3): DCS takes this height ABOVE THE GROUND, the route's is above the sea. Over the Caucasus depot (ground about 2,310 m) the F-15Es
+        # pinned at 7,620 m climbed to 9,950 to 10,000 m into the release, dropped 3 to 6 of 16 GBU-31s and one was hit by its own bomb (runs S243-depot, S244-depot0;
+        # probe `probes/s245`: a climb into the release left 4 of 16 bombs and 1 of 5 buildings, level flight 16 and 4). So the pin is the route height less the target's
+        # ground height (`relief.ground_m`, the 2 km grid SQE ships), at least BOMB_AGL_MIN_M; no grid: the old figure.
+        from . import relief
+        route_m = w.alt_ft * FT
+        aim_x, aim_y = getattr(w, "aim", None) or (w.x, w.y)
+        ground = relief.ground_m(aim_x, aim_y)
+        if ground is None:
+            return int(round(route_m))
+        return int(round(max(BOMB_AGL_MIN_M, route_m - ground)))
 
     def _bomb_task(self, package, w, alt_m=None):
         """The bombing task at a BOMB waypoint. v0.41.254: a runway strike (a STRIKE with aim RUNWAY) uses DCS's BombingRunway on the target field, so the
