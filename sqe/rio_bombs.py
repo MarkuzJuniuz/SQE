@@ -1,6 +1,6 @@
 """F-14 RIO "Setup Bombs" (experimental, S242; XO 2026-11-28, the air-to-ground calls that replace Hunt Bandit).
 
-From the marshal point on, once the player has pressed the HUD A/G mode button and the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
+Once the player's jet is airborne and he has pressed the HUD A/G mode button and the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
 set commands (DCS `Mods/aircraft/F14/Cockpit/command_defs.lua`, Heatblur manual "Jester / Iceman set commands"), sent from the player's PC by the RIO export script
 (`data/sqe_f14_radar_export.lua`, the same one Hunt Bandit used):
 - the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode CMPTR TGT (10028),
@@ -26,7 +26,6 @@ LANTIRN_ZONE_VALUE = 0.01          # 10013: 0.01 = the zone named LantirnZone01
 ZOOM_NARROW = 0.66                 # 10035: 0 auto, 0.33 wide, 0.66 narrow, 1.0 expanded
 ATTACK_CMPTR_TGT = 0.0             # 10028
 SINGLES, PAIRS = 0.00, 0.01        # 10029: 0.xy, x 0 STP / 1 RPL, y 0 SGL / 1 PRS
-MENU_LEAD_S = 60                   # the menu is offered this long before the marshal point's planned time
 # pydcs pylon of the F-14B / B(U) -> the station number Jester's 10026 / 10039 use (1 to 8): 1A / 1B, 2, the tunnel 3 to 6, 7, 8B / 8A
 PYLON_STATION = {1: 1, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 10: 8}
 # 10027 weapon wheel, by a word in the weapon's pydcs name (first match wins; Mk-82 low drag unless the name says Snakeye / high drag)
@@ -135,22 +134,35 @@ local function read_ready()
   return text
 end
 local old_ready = read_ready()
+local airborne = false
+local cockpit_ready = false
+-- XO 2026-11-28: "no more mshl test. As long as i took off already": the menu comes once the jet has been airborne and the cockpit is ready, in either order
 local function watch_ready()
-  local text = read_ready()
-  if text ~= old_ready and string.find(text, "SQEBOMBREADY", 1, true) then
+  if not airborne then
+    local unit = Unit.getByName(PLAYER)
+    if unit and unit:isExist() and unit:inAir() then
+      airborne = true
+    end
+  end
+  if not cockpit_ready then
+    local text = read_ready()
+    if text ~= old_ready and string.find(text, "SQEBOMBREADY", 1, true) then
+      cockpit_ready = true
+    end
+  end
+  if airborne and cockpit_ready then
     add_menu()
     trigger.action.outTextForGroup(GROUP, "RIO: pod's up. Setup Bombs is in the RIO menu.", 10)
     return nil
   end
   return timer.getTime() + 2
 end
-local wait = __MENU_AT__ - timer.getTime()
-timer.scheduleFunction(watch_ready, nil, timer.getTime() + math.max(1, wait))
+timer.scheduleFunction(watch_ready, nil, timer.getTime() + 1)
 """
 
 
-def mission_script(group_id: int, unit_name: str, menu_at_s: float, stations: list, wheel, jdam: bool, tgt_waypoint) -> str:
-    """The mission's DoScript text for the player's F-14 group: the Setup Bombs menu from `menu_at_s` (mission seconds) on."""
+def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: bool, tgt_waypoint) -> str:
+    """The mission's DoScript text for the player's F-14 group: the Setup Bombs menu once the jet is airborne and the cockpit is ready."""
     singles = orders(stations, wheel, jdam, False, tgt_waypoint)
     pairs = orders(stations, wheel, jdam, True, tgt_waypoint)
     kind = "JDAMs, target coordinates sent to the bombs" if jdam else "bombs on the wheel, CMPTR TGT"
@@ -163,7 +175,6 @@ def mission_script(group_id: int, unit_name: str, menu_at_s: float, stations: li
         "__SETUP__": SETUP_TITLE, "__SINGLES__": SINGLES_TITLE, "__PAIRS__": PAIRS_TITLE,
         "__SINGLES_ORDERS__": _lua_text(_orders_text(singles)), "__PAIRS_ORDERS__": _lua_text(_orders_text(pairs)),
         "__SINGLES_WORDS__": _lua_text(singles_words), "__PAIRS_WORDS__": _lua_text(pairs_words),
-        "__MENU_AT__": str(int(max(0.0, menu_at_s))),
     }
     for mark, value in values.items():
         script = script.replace(mark, value)

@@ -1304,23 +1304,19 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if not stations:
             return ""
         tgt_index = None
-        mshl_eta = None
         for index, point in enumerate(group.points):
             name = str(getattr(point, "name", "") or "")
             if name == "TGT" and tgt_index is None:
                 tgt_index = index
-            if name == "MSHL" and mshl_eta is None:
-                mshl_eta = float(getattr(point, "ETA", 0) or 0)
         if tgt_index is None:
             return ""
         tgt = group.points[tgt_index]
         self.m.triggers.add_triggerzone(self._pt(tgt.position.x, tgt.position.y), radius=150, hidden=True, name=rio_bombs.LANTIRN_ZONE)
-        menu_at = max(0.0, (mshl_eta or 0.0) - rio_bombs.MENU_LEAD_S)
-        script = rio_bombs.mission_script(group.id, group.units[0].name, menu_at, stations, wheel, jdam, tgt_index)
+        script = rio_bombs.mission_script(group.id, group.units[0].name, stations, wheel, jdam, tgt_index)
         rule = triggers.TriggerStart(comment="SQE F-14 RIO setup bombs")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
-        return "Setup Bombs (from MSHL): Arm Singles / Arm Pairs, Jester sets the stations, CMPTR TGT and the LANTIRN on TGT; the fuze is yours."
+        return "Setup Bombs (once airborne, A/G mode and the LANTIRN on): Arm Singles / Arm Pairs, Jester sets the stations, CMPTR TGT and the LANTIRN on TGT; the fuze is yours."
 
     def _note_jam(self, u) -> None:
         """Remember what jamming equipment this unit has (ecm.py) for the hook's missile roll."""
