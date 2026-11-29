@@ -907,8 +907,12 @@
   ]
  },
  "raid_attack_types": [
-  "Su_17M4"
+  "Su_17M4",
+  "Su_25"
  ],
+ "bomber_escort_type": {
+  "3": "Su_30"
+ },
  "sam_tier": {
   "umbrella": [
    "SA-5",
@@ -957,12 +961,11 @@
    "Su_24M": 53
   },
   "3": {
-   "MiG_29A": 52,
-   "MiG_29S": 58,
-   "Su_27": 60,
+   "MiG_29S": 110,
+   "Su_30": 60,
    "MiG_31": 8,
-   "Su_17M4": 58,
-   "Su_24M": 48
+   "Su_25": 26,
+   "Su_24M": 80
   }
  },
  "extra_sams": [

@@ -276,7 +276,7 @@ the escorts). It fades one step every two days without a new such loss.
 concrete-piercing bombs, on pylons 2, 3, 6 and 7); on troops or a garrison four RBK-500U cluster bombs (126 OAB-2.5RT
 fragmentation bomblets each, same pylons); on a supply site FAB-500 bombs on those four pylons and FAB-250 on the other four. (A
 satellite-guided KAB-500S is planned for supply sites, a Lutorin pull-forward, but the Su-24M's weapon list in pydcs does not
-offer it yet, so the supply kit is still the FAB one.) On Syria the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
+offer it yet, so the supply kit is still the FAB one.) On Syria (Levels 1 and 2; Level 3 flies the Su-25 instead) the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
 (268 PTAB-1M each) on troops and four FAB-500 on a supply site. Red's front-line strike on a blue column carries the troops kit.
 At every level a supply-site or garrison raid carries Kh-59M stand-off missiles whenever a bomber wing that has them can reach,
 under HAWK or Patriot cover too: the bombers come in on the least defended side and fire from about 55 nm, so catch them before
@@ -297,7 +297,7 @@ missiles a jet. Every package fires the **Kh-31P** from about 50 nm out, and the
 missiles reach the site together. Red works from the **outside in**: a SEAD raid goes only for the sites it can attack
 without another live Patriot reaching its attack point (the outermost ones); a site behind them is raided once the ones
 in front are down. At Level 3 red may also send one bomber raid at that field behind its SEAD, from an axis at least 100 degrees away: the Patriot keeps facing the SEAD raid, so the bombers meet only the rest of the field's defences. At Level 3 a raid on an outer Patriot is followed by a second wave on the Patriot behind it (the one only that outer site covers), its missiles due 5 minutes after the first wave's land; it may cross the outer site's ring, but no other live Patriot's.
-Only the **Su-24M** flies SEAD (it carries the pod its anti-radiation missiles need); the Su-17M4 does the CAS and bombing work.
+Only the **Su-24M** flies SEAD (it carries the pod its anti-radiation missiles need); on Syria the Su-17M4 (the Su-25 at Level 3) does the CAS and bombing work.
 
 At Levels 2 and 3 the **Tu-22M3 bomber wing** (at Mozdok on the Caucasus, split over Damascus and Bassel Al-Assad in Syria) can raid the carrier, after a quiet day, and then not again for 8 days (5 when it is desperate). At Level 3 red sends it when it
 estimates a window it judges safe or when it is desperate; at Level 2 only when desperate (red's air arm or command structure is badly
@@ -421,7 +421,7 @@ Who you fight depends on the level: Level 1 is **the Northern Coastal Command** 
 | | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
 | Red airfields | 4: Bassel Al-Assad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 11 |
-| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | 284, plus the bomber wing (all fourth-generation fighters: MiG-29A and S, Su-30, Su-27, MiG-31; Su-17M4, Su-24M; no MiG-23s or MiG-25s left). About two thirds of the Su-27 fleet flies the Su-30 with R-77 missiles |
+| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | 284, plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4) |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA, two SA-5 batteries | SA-10, SA-11, SA-6, SA-15, SA-19, three SA-5 batteries |
 | Air defence integration, red counter-attacks, ground pressure | as in section 2 (0.15 / 0.10 / 0.15) | 0.55 / 0.30 / 0.45 | 0.90 / 0.55 / 0.80 |
 | Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-27 escorts (6 at each) |
