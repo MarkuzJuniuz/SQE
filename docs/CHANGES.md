@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.735, guides brought up to date
+The campaign guide now explains how bomb fuzes are set for the target and that AI bombers keep their height over the target. The theatre-pack guide lists the new `bomber_escort_type` key (the type of a level's bomber escorts).
+
 ## v0.41.734, AI bombers over high ground drop their whole load
 AI strike flights now keep their planned height over the target instead of climbing before they drop. Over high ground (the Caucasus mountains) they used to climb 2 km or more into the release, dropped only a few of their bombs and once hit themselves with their own bomb. In a test over the Caucasus a four-ship now released 11 of its 16 bombs on its first pass, where before it released 5, late.
 

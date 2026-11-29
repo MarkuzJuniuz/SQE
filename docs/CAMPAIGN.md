@@ -121,6 +121,8 @@ or loses jets, mostly to red's fighters, blue expects one more red pair in that 
 TARCAP grows and then a Fighter Sweep goes in ahead; it fades one step every two days without a new such loss. A **Standoff** job (a site under a long-range SAM such as the SA-10) uses JSOWs,
 SLAM-ERs or similar weapons released far outside the SAM's reach, with HARM shooters timed on the same minute.
 
+**Bomb fuzes.** Blue's bombs, AI and yours, have their fuze delay set for the target: none against vehicles, SAM sites, artillery and fuel (a burst on the surface), a short delay against buildings so the bomb goes off inside, and a longer one against runways. AI bombers keep their planned height over the target rather than climbing into the drop, so over high ground they still release their whole load. In the F-14, the RIO's Setup Bombs sets the cockpit fuze switches to match (see the Player Guide).
+
 **Routes round the SAM rings.** An AI flight, and you, fly round every live SAM ring on the way out to the marshal point, to the IP or the station, and home. The ring is the SAM's reach plus a margin: SA-10 35 nm,
 SA-5 71, SA-2 26, SA-11 20, SA-6 16, SA-3 15 (the map draws the same rings). A flight that starts or ends inside a ring (a base near the front, an IP inside the target's ring) leaves or enters it by the nearest edge when that cuts its time inside.
 Only the attack legs (IP to target to egress) go in as the job requires; your IP on a strike or SEAD is placed outside the rings that hold the target. The planner counts reach by the length of that route, and a job no jet can fly round the rings within
