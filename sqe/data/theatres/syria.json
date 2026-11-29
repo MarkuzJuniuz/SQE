@@ -146,6 +146,30 @@
    "name": "An Nasiriyah",
    "airport": "An Nasiriyah",
    "value": 5
+  },
+  {
+   "id": "ab_qusayr",
+   "name": "Al Qusayr",
+   "airport": "Al Qusayr",
+   "value": 6
+  },
+  {
+   "id": "ab_mezzeh",
+   "name": "Mezzeh",
+   "airport": "Mezzeh",
+   "value": 6
+  },
+  {
+   "id": "ab_ruhayyil",
+   "name": "Marj Ruhayyil",
+   "airport": "Marj Ruhayyil",
+   "value": 6
+  },
+  {
+   "id": "ab_khalkhalah",
+   "name": "Khalkhalah",
+   "airport": "Khalkhalah",
+   "value": 7
   }
  ],
  "red_extra_airports": [],
@@ -369,6 +393,19 @@
    "ab_hama",
    "ab_shayrat",
    "ab_mouawad"
+  ],
+  "2": [
+   "ab_bassel",
+   "ab_mouawad",
+   "ab_duhur",
+   "ab_hama",
+   "ab_shayrat",
+   "ab_tiyas",
+   "ab_palmyra",
+   "ab_sayqal",
+   "ab_damascus",
+   "ab_dumayr",
+   "ab_nasiriyah"
   ]
  },
  "red_fill": {
@@ -400,7 +437,11 @@
    "ab_sayqal": 48,
    "ab_damascus": 45,
    "ab_dumayr": 51,
-   "ab_nasiriyah": 16
+   "ab_nasiriyah": 16,
+   "ab_qusayr": 24,
+   "ab_mezzeh": 28,
+   "ab_ruhayyil": 37,
+   "ab_khalkhalah": 38
   }
  },
  "wing_weight": {
@@ -413,7 +454,11 @@
   "ab_sayqal": 48,
   "ab_damascus": 45,
   "ab_dumayr": 51,
-  "ab_nasiriyah": 16
+  "ab_nasiriyah": 16,
+  "ab_qusayr": 24,
+  "ab_mezzeh": 28,
+  "ab_ruhayyil": 37,
+  "ab_khalkhalah": 38
  },
  "field_tier": {
   "ab_bassel": 2,
@@ -426,7 +471,11 @@
   "ab_sayqal": 4,
   "ab_damascus": 4,
   "ab_dumayr": 4,
-  "ab_nasiriyah": 4
+  "ab_nasiriyah": 4,
+  "ab_qusayr": 3,
+  "ab_mezzeh": 4,
+  "ab_ruhayyil": 4,
+  "ab_khalkhalah": 4
  },
  "bomber_base": "ab_damascus",
  "bomber_bases": [
@@ -961,11 +1010,11 @@
    "Su_24M": 53
   },
   "3": {
-   "MiG_29S": 110,
-   "Su_30": 60,
+   "MiG_29S": 154,
+   "Su_30": 104,
    "MiG_31": 8,
-   "Su_25": 26,
-   "Su_24M": 80
+   "Su_25": 36,
+   "Su_24M": 100
   }
  },
  "extra_sams": [

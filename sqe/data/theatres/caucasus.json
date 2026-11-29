@@ -148,26 +148,53 @@
             "name": "Krasnodar-Center",
             "airport": "Krasnodar-Center",
             "value": 6
+        },
+        {
+            "id": "ab_novo",
+            "name": "Novorossiysk",
+            "airport": "Novorossiysk",
+            "value": 6
+        },
+        {
+            "id": "ab_pashkovsky",
+            "name": "Krasnodar-Pashkovsky",
+            "airport": "Krasnodar-Pashkovsky",
+            "value": 6
         }
     ],
-    "red_extra_airports": ["Krasnodar-Pashkovsky", "Novorossiysk"],
+    "red_extra_airports": [],
     "red_keep": {
         "1": [
             "ab_sochi",
             "ab_gudauta",
             "ab_gelen",
             "ab_sukhumi"
+        ],
+        "2": [
+            "ab_sukhumi",
+            "ab_gudauta",
+            "ab_sochi",
+            "ab_gelen",
+            "ab_krymsk",
+            "ab_maykop",
+            "ab_nalchik",
+            "ab_beslan",
+            "ab_mozdok",
+            "ab_minvody",
+            "ab_anapa",
+            "ab_krasnodar"
         ]
     },
+    "red_repl_min": {"2": 960, "3": 960},
     "red_roster": {
         "2": {"MiG_31": 6, "MiG_29S": 28, "MiG_29A": 44, "MiG_23MLD": 26, "Su_25": 70, "Su_24M": 66},
-        "3": {"Su_30": 88, "MiG_29S": 64, "Su_25": 28, "Su_24M": 104}
+        "3": {"Su_30": 104, "MiG_29S": 76, "Su_25": 32, "Su_24M": 112}
     },
     "bomber_escort_type": {"3": "Su_30"},
     "red_fill": {
         "1": {"ab_sukhumi": 16, "ab_gudauta": 22, "ab_sochi": 48, "ab_gelen": 8},
         "2": {"ab_sukhumi": 16, "ab_gudauta": 22, "ab_sochi": 48, "ab_krymsk": 40, "ab_maykop": 40, "ab_nalchik": 13, "ab_beslan": 11, "ab_gelen": 9, "ab_minvody": 20, "ab_anapa": 64, "ab_krasnodar": 39},
-        "3": {"ab_sukhumi": 16, "ab_gudauta": 22, "ab_sochi": 48, "ab_krymsk": 40, "ab_maykop": 40, "ab_nalchik": 13, "ab_beslan": 11, "ab_gelen": 9, "ab_minvody": 20, "ab_anapa": 64, "ab_krasnodar": 39}
+        "3": {"ab_sukhumi": 16, "ab_gudauta": 22, "ab_sochi": 48, "ab_krymsk": 40, "ab_maykop": 40, "ab_nalchik": 13, "ab_beslan": 11, "ab_gelen": 9, "ab_minvody": 20, "ab_anapa": 64, "ab_krasnodar": 39, "ab_novo": 27, "ab_pashkovsky": 13}
     },
     "wing_weight_level": {
         "3": {"ab_sukhumi": 64, "ab_gudauta": 88, "ab_nalchik": 52, "ab_sochi": 192, "ab_beslan": 44, "ab_minvody": 80}
@@ -183,7 +210,9 @@
         "ab_gelen": 9,
         "ab_minvody": 20,
         "ab_anapa": 64,
-        "ab_krasnodar": 39
+        "ab_krasnodar": 39,
+        "ab_novo": 27,
+        "ab_pashkovsky": 13
     },
     "field_tier": {
         "ab_sukhumi": 2,
@@ -197,7 +226,9 @@
         "ab_krymsk": 4,
         "ab_minvody": 4,
         "ab_anapa": 4,
-        "ab_krasnodar": 4
+        "ab_krasnodar": 4,
+        "ab_novo": 4,
+        "ab_pashkovsky": 4
     },
     "bomber_base": "ab_mozdok",
     "squadrons": [
@@ -602,7 +633,8 @@
     },
     "level_overrides": {
         "3": {
-            "red_reinf": 24.0
+            "red_reinf": 24.0,
+            "sam_sites_per_cluster": 5
         }
     },
     "stories": {

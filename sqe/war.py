@@ -6,7 +6,7 @@ import random
 from . import threatmap as tm
 from . import samtier
 from . import ground, theatres, tempo, story, detection, works
-from . import raids, runways, sams, ecm, airwings, clock, refit
+from . import raids, runways, sams, ecm, airwings, clock, refit, air_fight
 from .raids import hit as raids_hit
 from .aircraft import HOG_KEYS
 from .words import strength_word
@@ -789,6 +789,17 @@ class WarSimulator:
     def __init__(self, d: Difficulty, rng: random.Random | None = None):
         self.d, self.rng = d, rng or random.Random()
 
+    def _air_term(self, state: CampaignState, pkg: Package) -> float:
+        """The red air part of a package's defence, exactly as `odds` counts it. S251: the loss rolls take it out (the air fight, `air_fight.fight`,
+        decides the losses to red fighters); the odds of hitting the target still count it."""
+        obj = pkg.objective
+        air = _air_cover(state, self.d.iads)
+        if detection.unseen(pkg):
+            air *= detection.BARCAP_ONLY_AIR
+        if obj.type in (ObjectiveType.STRIKE, ObjectiveType.COUNTER_AIR) and obj.aim == "STANDOFF":
+            air *= STANDOFF_AIR_FACTOR
+        return air
+
     def odds(self, state: CampaignState, pkg: Package) -> tuple:
         obj = pkg.objective
         strength = sum(f.count * flight_weight(f) for f in pkg.flights)
@@ -851,22 +862,9 @@ class WarSimulator:
         p = max(0.02, min(0.98, (strength / (strength + red) if strength + red else 0.0) + tempo.get(state, "AIR")))
         ok = force["success"] if force and "success" in force else chance(rng, p, d.variance)
         lines = [f"{pkg.objective.description}: {'AIR CLEARED' if ok else 'CONTESTED'}"]
-        kills = (max(1, round(sum(f.count for f in pkg.flights) * 0.4 * p)) if ok else int(rng.random() < 0.5)) if wings else 0
-        for w in wings:
-            if kills <= 0:
-                break
-            k = min(w.available, kills); w.available -= k; kills -= k
-            if k:
-                lines.append(f"   {k} enemy fighters from {state.assets[w.base_asset_id].name} shot down")
-        loss_p = d.loss_rate * (0.6 if ok else 1.4) * (red / (strength + red) if strength + red else 0.0)
+        # S251: the kills and the losses come from the air fight as DCS showed it (a sweep met few red fighters there: MEET_SHARE)
         lost_by = {}
-        for f in pkg.flights:
-            lost = count_roll(rng, f.count, loss_p, d.variance)
-            if lost:
-                sq = state.squadrons[f.squadron_id]
-                sq.available = max(0, sq.available - lost)
-                lost_by[f.id] = lost
-                lines.append(f"   {f.callsign} lost {lost} aircraft")
+        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y), lines, lost_by)
         for ln in lines:
             state.note(ln.strip())
         return {"success": ok, "odds": p, "lines": lines, "objective": pkg.objective.description, "roll": {"success": ok}, "lost_by": lost_by}
@@ -1113,14 +1111,16 @@ class WarSimulator:
                 exposure = 0.5 if blinded else 1.8          # an unsuppressed site shoots at the DEAD flight
             elif _suppressor(f, pkg):
                 exposure = 1.0 if blinded else 1.3
-            lp = min(0.9, loss_base * exposure * (1.0 - ecm.LOSS_CUT * ecm.package_cover(pkg)) * (defense / (s_dead + s_sead + defense) if (s_dead + s_sead + defense) else 0.0))
+            # S251: the SAM / ground part of the defence only (the air fight below decides the losses to red fighters)
+            sam_defense = max(0.0, defense - air)
+            lp = min(0.9, loss_base * exposure * (1.0 - ecm.LOSS_CUT * ecm.package_cover(pkg)) * (sam_defense / (s_dead + s_sead + sam_defense) if (s_dead + s_sead + sam_defense) else 0.0))
             n_lost = count_roll(rng, f.count, lp, d.variance)
             if n_lost:
                 sq = state.squadrons[f.squadron_id]
                 sq.available = max(0, sq.available - n_lost)
                 lost_by[f.id] = n_lost
                 lines.append(f"   {f.callsign} lost {n_lost} aircraft")
-        self._red_reaction(state, pkg, lines, sum(lost_by.values()))
+        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y), lines, lost_by)        # S251: the air fight (replaces the reaction pair)
         for ln in lines:
             state.note(ln.strip())
         return {"success": success, "odds": p_dead if dead else p_sead, "lines": lines, "objective": pkg.objective.description,
@@ -1217,7 +1217,9 @@ class WarSimulator:
                 k = min(w.available, 1 + int(rng.random() < 0.5))
                 w.available -= k
                 lines.append(f"   {k} enemy fighters shot down by the patrol")
-        loss_p = d.loss_rate * 2 * (defense / (strength + defense) if strength + defense else 0.0)
+        # S251: the roll covers the SAM / ground part of the defence only; the losses to red fighters come from the air fight below
+        sam_defense = max(0.0, defense - self._air_term(state, pkg))
+        loss_p = d.loss_rate * 2 * (sam_defense / (strength + sam_defense) if strength + sam_defense else 0.0)
         # S230: the two kinds of strike measured in DCS lose jets as they did there
         if is_plain_supply_strike(state, obj):
             loss_p = loss_p * PLAIN_STRIKE_LOSS_FACTOR
@@ -1232,8 +1234,10 @@ class WarSimulator:
                 sq.available = max(0, sq.available - lost)
                 lost_by[f.id] = lost
                 lines.append(f"   {f.callsign} lost {lost} aircraft")
-        if obj.type != ObjectiveType.BARCAP:                       # v0.41.344 (Phase 6b): a patrol's own kills are rolled above; the sweep and raid branches fight the fighters / bombers themselves
-            self._red_reaction(state, pkg, lines, sum(lost_by.values()))
+        if obj.type != ObjectiveType.BARCAP:                       # a patrol's own kills are rolled above; the sweep and raid branches fight the fighters / bombers themselves
+            # S251: the air fight as DCS showed it (who meets whom from n_def, the exchange from S249's duels); it replaces the reaction pair (Phase 6b)
+            t = state.assets[obj.target_id]
+            air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y), lines, lost_by)
         for ln in lines:
             state.note(ln.strip())
         return {"success": success, "odds": p, "lines": lines, "objective": obj.description, "roll": {"success": success}, "lost_by": lost_by}
