@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.737, red raids no longer collide on their marshal at the start
+A red raid that starts the mission holding on its marshal point (a SEAD raid waiting for its time) had every group on the same spot, each only 150 m above the next. Jets forming up could collide in the first seconds. Its groups now start and orbit side by side, 600 m apart, each still at its own height.
+
 ## v0.41.736, the war's air fights count each jet type
 In the fights you do not fly, the war now counts each fighter by how well its type did in DCS head-to-head tests, not one jet as good as another. A Su-30 or MiG-29S counts for far more than an old MiG-23 or MiG-21, and an F-14 with Phoenix missiles for more than an F-16C. Each theatre's overall air strength stays where it was tuned, so Level 3 is as hard as before; what changes is that losing its best fighters now hurts red more.
 
