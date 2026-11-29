@@ -15,7 +15,8 @@ SQE runs a small background war and gives you short missions out of it. The war 
 SAM sites, supply sites and ground forces. Every turn it plans a handful of **packages** (a job with the flights that
 fly it) for both sides. You fly one flight of one package; everything you do not fly is settled by the war simulation
 from the odds. Your results change the war, and the war changes what the next turn offers. In those odds each fighter counts by its type, from DCS
-head-to-head tests: a Su-30 or MiG-29S far more than a MiG-23 or MiG-21, an F-14 with Phoenix missiles more than an F-16C.
+head-to-head tests with the AI at High skill: the F-15C is the strongest blue fighter, then the F-16C, the F/A-18C and the F-14s (strong first shots,
+caught once the fight closes); on red, the MiG-29S and Su-30 count about three times a MiG-23 or MiG-25 and five times a MiG-21.
 
 It is built to give light missions: few units, only the flights your squadron's jets can actually fill, and nothing
 that needs a hundred aircraft in the air. The war underneath is not scaled down: red and blue lose and replace real jets

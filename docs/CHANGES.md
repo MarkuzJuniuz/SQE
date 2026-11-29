@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.738, the war's fighter strengths measured in DCS at High skill
+The strength of each fighter type in the fights you do not fly now comes from hundreds of DCS duels between every blue and every red fighter, flown with the AI at High skill as SQE flies it, in pairs and in uneven fights, at long range and up close. The F-15C is now the strongest blue fighter; the F-14s count for less than before (their first shots are strong, but they are caught once the fight closes); red's Su-30 and MiG-29S still lead red but count for less against blue than first guessed. Each theatre's overall air strength stays where it was tuned.
+
 ## v0.41.737, red raids no longer collide on their marshal at the start
 A red raid that starts the mission holding on its marshal point (a SEAD raid waiting for its time) had every group on the same spot, each only 150 m above the next. Jets forming up could collide in the first seconds. Its groups now start and orbit side by side, 600 m apart, each still at its own height.
 
