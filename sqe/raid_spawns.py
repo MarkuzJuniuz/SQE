@@ -97,6 +97,8 @@ RAID_STAGED_GAP_S = 15        # a staged raid's groups push this far apart (the 
 RAID_SHARED_START_M = 1000    # S194 (found in the U708 server run: 11 raid aircraft died at t=0 to 2 s): two raid groups that would start in the air within this of each other...
 RAID_SHARED_START_STEP_M = 300  # ...get their own level, each this much lower than the one before (about 1,000 ft, the usual vertical separation; judgment call, the S26 marshal step of 150 m was for groups on one orbit)
 RAID_MSHL_STEP_M = 150        # each group orbits the marshal this much lower than the one before (no two share a level)
+RAID_MSHL_SIDE_M = 600.0      # unstaged groups on one marshal start (and orbit) this far apart across the route, four lanes, as a staged raid's groups do (S195s: one point and
+                              # 150 m of height were not enough for jets forming up; 600 m is the staged raid's spacing, judgment call)
 RAID_ESCORT_ABOVE_M = 300     # S169: the lowest escort flies this far above the HIGHEST bomber lane (judgment call: about the 1,000 ft vertical separation, 305 m), the next escort groups RAID_MSHL_STEP_M higher each. The Escort task holds
                               # a point 300 m above its own bomber, which with the 150 m lane grading put the escort of group 4 exactly in group 2's lane (T3e, t=1145: a RAID-E MiG-23MLD and a RAID-B Su-24M collided at 8,994 m); the first fix
                               # (every escort at one level) made two escort groups collide over the marshal (round 1, t=1101): so every escort group has a level of its own
@@ -1380,8 +1382,10 @@ class RaidSpawns:
                 if already_here:
                     m_alt = alt - already_here * RAID_SHARED_START_STEP_M
                 self._raid_air_starts.append((pos[0], pos[1]))
+            mshl_slot = None
             if sl is None and hold is not None:                # S26 (run 12-38-58: three groups on one marshal point at one level collided at t=0): an unstaged group on the marshal gets its own level too
                 m_alt = alt - mshl_lvl[0] * RAID_MSHL_STEP_M
+                mshl_slot = mshl_lvl[0]
                 mshl_lvl[0] += 1
             r_alt = m_alt if (sl or m_alt != alt) else alt     # v0.41.263: a staged group keeps its own level the whole way (they used to climb to one common level and meet)
             g = None
@@ -1414,6 +1418,12 @@ class RaidSpawns:
                     h_ = bearing(rem[0][0], rem[0][1], pos[0], pos[1]) + 90
                     pos = offset(pos[0], pos[1], h_, ((sl["mk"] % 4) - 1.5) * 600.0)
                     act = 0.0
+                elif mshl_slot is not None and rem:
+                    # marshal spread (S195s server run, 2026-11-24: Raid Bomber 4's and Raid Sweep 1's wingmen collided at 0:06): every unstaged group started on
+                    # the very same marshal point, 150 m above the next, its jets 10 m apart; forming up into the orbit they met. They start side by side
+                    # instead, like a staged raid's groups (RAID_MSHL_SIDE_M apart across the route, four lanes), each still on its own level, and orbit there
+                    side_heading = bearing(rem[0][0], rem[0][1], pos[0], pos[1]) + 90
+                    pos = offset(pos[0], pos[1], side_heading, ((mshl_slot % 4) - 1.5) * RAID_MSHL_SIDE_M)
                 g = self.m.flight_group(self.red, name, cls, None, pt(*pos), altitude=m_alt, speed=450 * KPH, maintask=task_cls, group_size=count)
                 if hold is not None:                           # its marshal: orbit until it must push
                     ct_ = task.ControlledTask(task.OrbitAction(int(m_alt), int(450 * KPH), pattern=task.OrbitAction.OrbitPattern.Circle))
