@@ -151,6 +151,12 @@ server only, not in single player), and **Fly starts the server with the sortie*
 and the sortie stays built: fix the cause, Abort, and Fly again (or turn the option off). Still to be proven by a flown sortie: the radio calls and menus for a client, and the
 debrief after a full flight.
 
+**Experimental: Launch DCS into the sortie** (Settings > DCS Integration, off by default). After Fly, SQE starts DCS for you. In single player DCS opens straight on the
+sortie's briefing (DCS's own `--mission` start option); press Fly there as usual. With the dedicated server option on, DCS starts, joins the local server by itself and puts you
+in your flight lead's slot (DCS's slot screen may stay open with you listed in that slot: pick it there to go to the cockpit). For that SQE copies a small hook, `sqe_autojoin_hook.lua`, into `Saved Games\DCS\Scripts\Hooks` and leaves a one-shot request next to it; the
+hook deletes the request as soon as DCS reads it, so a DCS you start by hand later is never touched, and turning the option off removes the hook. If DCS is already running,
+SQE starts nothing and tells you to open or join the sortie by hand. Your DCS login is DCS's own: tick its save-password box once, or DCS asks for it on start.
+
 ---------------------------------------------------------------------------------------------------
 
 ## 5. Compile to an executable (SQE.exe)
