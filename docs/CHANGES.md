@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.736, the war's air fights count each jet type
+In the fights you do not fly, the war now counts each fighter by how well its type did in DCS head-to-head tests, not one jet as good as another. A Su-30 or MiG-29S counts for far more than an old MiG-23 or MiG-21, and an F-14 with Phoenix missiles for more than an F-16C. Each theatre's overall air strength stays where it was tuned, so Level 3 is as hard as before; what changes is that losing its best fighters now hurts red more.
+
 ## v0.41.735, guides brought up to date
 The campaign guide now explains how bomb fuzes are set for the target and that AI bombers keep their height over the target. The theatre-pack guide lists the new `bomber_escort_type` key (the type of a level's bomber escorts).
 

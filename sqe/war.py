@@ -196,7 +196,33 @@ AIR_COVER_PER_FIGHTER = 0.0765      # v0.41.136: was 0.05 per aircraft of ANY ki
 def _air_cover(state: CampaignState, iads: float) -> float:
     """The red air cover that makes a strike or a DEAD harder: its serviceable FIGHTERS only (v0.41.136, Bug B). Bombers and strike jets on the ramp
     defend nothing, so adding them to the red order of battle (the striker zerg) no longer makes the whole war harder."""
-    return AIR_COVER_PER_FIGHTER * sum(w.available_of(ENEMY_FIGHTERS) for w in state.enemy_air) * (0.6 + 0.6 * iads)
+    return AIR_COVER_PER_FIGHTER * red_fighter_power(state.enemy_air) * (0.6 + 0.6 * iads)
+
+
+# S248 (XO 2026-11-28: the war sim by DCS performance): fighters count by their type's air-to-air power (`a2a_power`, from the S236 duels), not one each.
+# Both scales keep a Level 3 starting fleet as strong as before (blue mean power 1.10 over Caucasus and Syria; red per theatre, its own Level 3 fleet: Caucasus 0.921,
+# Syria 0.617, seed 7, 2026-11-28): the types shape each fight, each theatre's overall air strength stays where the earlier tuning put it. One scale for both
+# theatres (0.76) made Syria L3 55 wins / 3 defeats of 60 (was 40 / 13): its old semi-active fighters counted for too little. Other packs: the two-theatre mean.
+RED_POWER_SCALE = {"caucasus": 1.0 / 0.921, "syria": 1.0 / 0.617}
+RED_POWER_SCALE_DEFAULT = 1.0 / 0.76
+BLUE_POWER_SCALE = 1.0 / 1.10
+BLUE_FIGHTER_ROLES = (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.CAP)
+
+
+def red_fighter_power(wings) -> float:
+    """The serviceable red fighters of `wings`, each counted by its type's power (`a2a_power.red_power`) and the theatre's RED_POWER_SCALE."""
+    from . import a2a_power
+    total = 0.0
+    for wing in wings:
+        fighter_types = set()
+        for squadron in wing.sqns:
+            if squadron.aircraft in ENEMY_FIGHTERS:
+                fighter_types.add(squadron.aircraft)
+        for aircraft in sorted(fighter_types):
+            total += wing.available_of((aircraft,)) * a2a_power.red_power(aircraft)
+    theatre_id = theatres.active().get("id")
+    scale = RED_POWER_SCALE.get(theatre_id, RED_POWER_SCALE_DEFAULT)
+    return total * scale
 
 
 class ObjectivePlanner:
@@ -742,6 +768,9 @@ def flight_weight(f) -> float:
     w = ROLE_WEIGHT[f.role]
     if f.role == Role.CAS and f.aircraft not in HOG_KEYS and not f.is_player:
         w *= JET_CAS_FACTOR
+    if f.role in BLUE_FIGHTER_ROLES:
+        from . import a2a_power
+        w *= a2a_power.blue_power(f.aircraft) * BLUE_POWER_SCALE        # S248: a fighter flight counts by its type's air-to-air power
     return w
 
 
@@ -817,7 +846,7 @@ class WarSimulator:
         wings = sorted([w for w in state.enemy_air if w.available > 0 and w.base_asset_id in state.assets],
                        key=wing_distance_to_target)[:3]
         strength = sum(f.count * flight_weight(f) for f in pkg.flights)
-        red = sum(w.available for w in wings) * (0.6 + 0.6 * d.iads) * 0.25
+        red = red_fighter_power(wings) * (0.6 + 0.6 * d.iads) * 0.25        # S248: the wings' fighters by type power (was every aircraft of the wing, bombers included)
         p = max(0.02, min(0.98, (strength / (strength + red) if strength + red else 0.0) + tempo.get(state, "AIR")))
         ok = force["success"] if force and "success" in force else chance(rng, p, d.variance)
         lines = [f"{pkg.objective.description}: {'AIR CLEARED' if ok else 'CONTESTED'}"]
