@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.741, the air war you do not fly, as DCS fights it; a bigger red at Level 3
+The packages nobody flies now have their own air fight, measured on whole turns flown all-AI in DCS: about as many red fighters as the briefing expects come up (more against DEAD packages near red's SAM sites, few against quick strikes), and both sides lose jets as they did in DCS. Red's air force now wears down when it fights, so Level 3 gets more of it: Syria adds Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah and about 370 jets; the Caucasus adds Novorossiysk and Krasnodar-Pashkovsky, 324 jets and more SAM sites at every field, and red's Caucasus wings at Levels 2 and 3 get replacements every 16 hours. Level 3 stays a hard fight; Levels 1 and 2 are unchanged.
+
 ## v0.41.740, Fly can start DCS for you (experimental)
 A new experimental setting, Launch DCS Into the Sortie (Settings > DCS Integration, off by default): after Fly, SQE starts DCS. In single player it opens straight on the sortie's briefing; with the local dedicated server option it joins the server by itself and puts you in your flight lead's slot. Nothing is started when DCS is already running.
 

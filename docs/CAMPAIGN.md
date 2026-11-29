@@ -17,6 +17,9 @@ fly it) for both sides. You fly one flight of one package; everything you do not
 from the odds. Your results change the war, and the war changes what the next turn offers. In those odds each fighter counts by its type, from DCS
 head-to-head tests with the AI at High skill: the F-15C is the strongest blue fighter, then the F-16C, the F/A-18C and the F-14s (strong first shots,
 caught once the fight closes); on red, the MiG-29S and Su-30 count about three times a MiG-23 or MiG-25 and five times a MiG-21.
+A package nobody flies also has its own air fight, measured on whole turns flown all-AI in DCS: about as many red fighters come up against it as its briefing
+expects, more for a DEAD package lingering by red's SAM sites, few for a strike that is in and out; both sides lose jets there as they did in DCS, so red's
+air force wears down when it contests the air.
 
 It is built to give light missions: few units, only the flights your squadron's jets can actually fill, and nothing
 that needs a hundred aircraft in the air. The war underneath is not scaled down: red and blue lose and replace real jets
@@ -35,7 +38,7 @@ You pick the level when you start a campaign. It sets how strong red is and how 
 | | Level 1, Insurgent | Level 2, Regional power | Level 3, Near-peer |
 |---|---|---|---|
 | Red airfields | 4: Sukhumi, Gudauta, Sochi, Gelendzhik | 10, the whole red coast and the north | 10, the whole red coast and the north |
-| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 284, modern (MiG-29S, Su-30, Su-24M, Su-25; on the Caucasus no MiG-31, MiG-29A or Su-27: the Su-30 with R-77 missiles is red's heavy fighter), plus the Mozdok bombers and their Su-30 escorts |
+| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 324, modern (MiG-29S, Su-30, Su-24M, Su-25; on the Caucasus no MiG-31, MiG-29A or Su-27: the Su-30 with R-77 missiles is red's heavy fighter), plus the Mozdok bombers and their Su-30 escorts; two more fields (Novorossiysk, Krasnodar-Pashkovsky) and five SAM sites at each field |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA | SA-10, SA-11, SA-6, SA-15, SA-19 |
 | Air defence integration (`iads`) | 0.15 | 0.55 | 0.90 |
 | Red AI skill | Average | Good | High |
@@ -185,7 +188,8 @@ The Force Index sets the pace of nearly everything that rebuilds:
 
 * **Reinforcements** of the ground forces in each sector scale with it. (On the Caucasus at Level 3 red's daily reinforcement is more than three times the other levels', so the line toward Sochi and Krymsk can be pushed back.)
 * **Jet replacements:** a squadron below strength gets a replacement pair every 24 hours divided by the Force Index (every 24 hours at 100%, about 69 hours
-  at the 35% floor). The Tu-22M3 and the E-3 are the exception (section 7).
+  at the 35% floor). On the Caucasus red's wings at Levels 2 and 3 get theirs every 16 hours (their own airfields are next door); Level 1's insurgents keep 24.
+  The Tu-22M3 and the E-3 are the exception (section 7).
 * **Site repair:** a damaged or destroyed supply site mends by the Force Index divided by 6 of a full site each night, so a destroyed one is back in 6 days
   at 100% and about 17 days at the 35% floor. A site that was struck that night does not mend.
 * **Limping jets** take twice as long to refit, scaled by the Force Index.
@@ -243,8 +247,9 @@ Red flies standing **CAP pairs** over its fighter fields, **Fighter Sweeps** whe
 It holds back **25%** of each squadron's ready fighters as a **reaction reserve** that is the only source of scrambles and
 reinforcements; the rest are free for patrols and raids. Jets that fly go to refit; shot-down jets are gone until replaced.
 
-**How red's jets are laid out.** At Levels 2 and 3 red fields about as many jets as blue (the Tu-22M3 wing not counted): on the Caucasus about 240 at Level 2 and 284 at
-Level 3, on Syria 270 and 284 (blue has 284). Level 3 is harder than Level 2 through its types, its pilots and its SAMs, not through the count. Each field has a fixed
+**How red's jets are laid out.** At Level 2 red fields about as many jets as blue (the Tu-22M3 wing not counted): on the Caucasus about 240, on Syria 270 (blue has 284).
+At Level 3 red has more fields and more jets: on the Caucasus 324 on 14 fields (Novorossiysk and Krasnodar-Pashkovsky join), on Syria about 370 on 15 fields
+(Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah join). With the air fights as DCS showed them, red needs the numbers to keep contesting the air. Each field has a fixed
 share of the jets, sized to its parking, and the fields have room left for squadrons that fall back from a lost field. Level 1 fills its four fields to about 70% (Gelendzhik about 60%). (These are the Caucasus figures; Syria's are in section 10.) The jets are grouped into squadrons of a few types per field, up to 6 jets at
 Level 1, and 14 at Levels 2 and 3 (about 10 to 12 is the Soviet and Russian norm, so these are big squadrons), so a field flies one or two types in full squadrons, not
 two or three jets of everything. The Forces screen lists them with in-universe names such as "Sochi-Adler MiG-21Bis Sqn #2"; a squadron that withdraws keeps its name.
@@ -421,13 +426,13 @@ Who you fight depends on the level: Level 1 is **the Northern Coastal Command** 
 | | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
 | Red airfields | 4: Bassel Al-Assad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 11 |
-| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | 284, plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4) |
+| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | about 370 (402 on the roster, as many as the parking takes), plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4); four more fields around Homs and Damascus (Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah), each with its own SAM sites |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA, two SA-5 batteries | SA-10, SA-11, SA-6, SA-15, SA-19, three SA-5 batteries |
 | Air defence integration, red counter-attacks, ground pressure | as in section 2 (0.15 / 0.10 / 0.15) | 0.55 / 0.30 / 0.45 | 0.90 / 0.55 / 0.80 |
 | Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-27 escorts (6 at each) |
 | Victory | take Bassel Al-Assad | destroy all of Lutorin Works, or red's supply collapses (see below) | destroy all of Lutorin Works, or red's supply collapses |
 
-Red's jets fill each field's parking to about 75% at Level 1 (four small fields) and about 80% at Levels 2 and 3 (270 and 284 jets; the same jets per field; Level 2's types are older, a regional power's, with fewer Su-17M4 than before. Damascus is held back for the bomber wing at Level 3).
+Red's jets fill each field's parking to about 75% at Level 1 (four small fields) and about 80% at Levels 2 and 3 (270 jets at Level 2; at Level 3 about 370 on 15 fields; Level 2's types are older, a regional power's, with fewer Su-17M4 than before. Damascus is held back for the bomber wing at Level 3).
 
 Red's raids on troops, garrisons and supply sites are led by the cheap **Su-17M4** attack jet. At Level 3 the Tu-22M3 wing raids the carrier along the line from the carrier through Damascus, at most 16 bombers at a time (drawn from both bomber fields, a closed one skipped), flown as a set piece with its SEAD in the turn before, as in section 5. The fleet's station moves and it sails out of the raid's reach on the staging day, as in section 5.
 
