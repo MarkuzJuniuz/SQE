@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.739, Syria Level 3: red flies its best jets
+On Syria at Level 3, red's fighters are now all MiG-29S and Su-30 (the MiG-29As and Su-27s are gone, and the bomber escorts fly the Su-30 too), and its strike force is mostly Su-24M with Su-25s for the front in place of the Su-17s. Syria Level 3 is now the harder theatre: in test wars blue wins about half.
+
 ## v0.41.738, the war's fighter strengths measured in DCS at High skill
 The strength of each fighter type in the fights you do not fly now comes from hundreds of DCS duels between every blue and every red fighter, flown with the AI at High skill as SQE flies it, in pairs and in uneven fights, at long range and up close. The F-15C is now the strongest blue fighter; the F-14s count for less than before (their first shots are strong, but they are caught once the fight closes); red's Su-30 and MiG-29S still lead red but count for less against blue than first guessed. Each theatre's overall air strength stays where it was tuned.
 
