@@ -199,13 +199,14 @@ def _air_cover(state: CampaignState, iads: float) -> float:
     return AIR_COVER_PER_FIGHTER * red_fighter_power(state.enemy_air) * (0.6 + 0.6 * iads)
 
 
-# S248 (XO 2026-11-28: the war sim by DCS performance): fighters count by their type's air-to-air power (`a2a_power`, from the S236 duels), not one each.
-# Both scales keep a Level 3 starting fleet as strong as before (blue mean power 1.10 over Caucasus and Syria; red per theatre, its own Level 3 fleet: Caucasus 0.921,
-# Syria 0.617, seed 7, 2026-11-28): the types shape each fight, each theatre's overall air strength stays where the earlier tuning put it. One scale for both
-# theatres (0.76) made Syria L3 55 wins / 3 defeats of 60 (was 40 / 13): its old semi-active fighters counted for too little. Other packs: the two-theatre mean.
-RED_POWER_SCALE = {"caucasus": 1.0 / 0.921, "syria": 1.0 / 0.617}
-RED_POWER_SCALE_DEFAULT = 1.0 / 0.76
-BLUE_POWER_SCALE = 1.0 / 1.10
+# S248 (XO 2026-11-28: the war sim by DCS performance): fighters count by their type's air-to-air power (`a2a_power`; S249: fitted on High-skill DCS duels),
+# not one each. Both scales keep a Level 3 starting fleet as strong as before S248 (the mean power per fighter of a Level 3 starting fleet, seed 7, measured by
+# `probes/s249/scales.py`: blue 1.086 over Caucasus and Syria; red per theatre, its own fleet: Caucasus 0.298, Syria 0.261; S248's hand table gave 1.10, 0.921,
+# 0.617): the types shape each fight, each theatre's overall air strength stays where the earlier tuning put it. One scale for both theatres made Syria L3
+# 55 wins / 3 defeats of 60 under S248 (was 40 / 13): so a scale per theatre. Other packs: the mean over both theatres' fighters (0.278).
+RED_POWER_SCALE = {"caucasus": 1.0 / 0.298, "syria": 1.0 / 0.261}
+RED_POWER_SCALE_DEFAULT = 1.0 / 0.278
+BLUE_POWER_SCALE = 1.0 / 1.086
 BLUE_FIGHTER_ROLES = (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.CAP)
 
 
