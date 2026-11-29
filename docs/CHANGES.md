@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.740, Fly can start DCS for you (experimental)
+A new experimental setting, Launch DCS Into the Sortie (Settings > DCS Integration, off by default): after Fly, SQE starts DCS. In single player it opens straight on the sortie's briefing; with the local dedicated server option it joins the server by itself and puts you in your flight lead's slot. Nothing is started when DCS is already running.
+
 ## v0.41.739, Syria Level 3: red flies its best jets
 On Syria at Level 3, red's fighters are now all MiG-29S and Su-30 (the MiG-29As and Su-27s are gone, and the bomber escorts fly the Su-30 too), and its strike force is mostly Su-24M with Su-25s for the front in place of the Su-17s. Syria Level 3 is now the harder theatre: in test wars blue wins about half.
 

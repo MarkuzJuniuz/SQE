@@ -409,6 +409,12 @@ class SettingsDialog(QDialog):
             "Off by default. On: your flight lead gets a client slot and the sortie is meant to run on a DCS dedicated server on this PC, which you join at 127.0.0.1:10308 (no password). "
             "Needs the MissionScripting patch (above), the DCS_Server profile (start the dedicated server once by hand), a free port 10308 and real time only (no time acceleration). "
             "SQE keeps your own serverSettings.lua in a backup and puts it back when the server stops. In this first version only the client slot is switched on: a mission built with this on can be flown on a server only, not in single player.")
+        v.addSpacing(10)
+        self.auto_launch = tick("Launch DCS Into the Sortie (Experimental)", getattr(settings, "dcs_auto_launch", False),           # S255
+            "Off by default. On: after Fly, SQE starts DCS for you. Single player: DCS opens straight on the sortie's briefing. With the dedicated server option above: "
+            "DCS starts, joins the local server by itself and puts you in your flight lead's slot (a small hook in Saved Games\\DCS\\Scripts\\Hooks that acts only "
+            "on SQE's one-shot request, so a DCS you start by hand is never touched). If DCS is already running, nothing is started: open or join the sortie by hand. "
+            "Your DCS login is DCS's own (tick its save-password box once).")
         v.addStretch(1)
         self.inst.textChanged.connect(self._refresh); self.saves.textChanged.connect(self._refresh); self._refresh()
 
@@ -466,6 +472,10 @@ class SettingsDialog(QDialog):
         self.s.carcasses = bool(self.carc.isChecked()); self.s.wreck_static_weight_pct = int(self.cw.value())
         self.s.dormant_sites = bool(self.dorm.isChecked())
         self.s.dcs_server_fly = bool(self.server_fly.isChecked())
+        self.s.dcs_auto_launch = bool(self.auto_launch.isChecked())
+        if not self.s.dcs_auto_launch:
+            from .. import dcs_launch
+            dcs_launch.remove_hook(self.s.dcs_saves)              # S255: turned off: the join hook leaves Saved Games
         self.s.weather_mode = str(self.wxm.currentData())
         self.s.ils_low_vis = bool(self.ilslv.isChecked())
         self.s.ai_skill_red = str(self.skr.currentData() or "level"); self.s.ai_skill_blue = str(self.skb.currentData() or "level")
