@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.749, Campaign guide: PUSH and the race-track
+The Campaign guide now explains where PUSH lies, how a TARCAP's or escort's race-track runs (CAP1 at the rear, hot leg first, CAP2 the station) and the carrier's recovery aids, Link 4 included.
+
 ## v0.41.748, the carrier's Link 4 frequency on the kneeboard
 The carrier has always sent Link 4 on 336.0 MHz, but SQE printed it nowhere. The kneeboard's RECOVERY line for the boat and the briefing's recovery line now give it next to the TACAN and ICLS, for the F-14's DATA LINK panel.
 
