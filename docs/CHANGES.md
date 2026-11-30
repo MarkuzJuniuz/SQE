@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.748, the carrier's Link 4 frequency on the kneeboard
+The carrier has always sent Link 4 on 336.0 MHz, but SQE printed it nowhere. The kneeboard's RECOVERY line for the boat and the briefing's recovery line now give it next to the TACAN and ICLS, for the F-14's DATA LINK panel.
+
 ## v0.41.747, PUSH is 10 nm from the marshal
 The PUSH point now lies 10 nm from the marshal point toward the target on every route (it was 40 % of the way to the IP, 10 nm at most), so there is over a minute of straight flight to hit the push time. AI flights' side-by-side lanes at PUSH no longer cut that leg short: about one AI flight in five had its PUSH 7 to 9.5 nm out.
 

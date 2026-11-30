@@ -183,7 +183,7 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     else:
         tower, jtac_at = f"ATC {plan.where('ATC')}", (plan.where("JTAC") or None)
     adm = [f"BINGO {x['bingo']} lb   JOKER {x['joker']} lb",
-           "Recovery: " + (f"carrier Case I, TACAN 74X, ICLS 11, {tower}" if on_boat else f"home field, tower {tower.replace('ATC ', 'on ')}"),
+           "Recovery: " + (f"carrier Case I, TACAN 74X, ICLS 11, Link 4 336.0, {tower}" if on_boat else f"home field, tower {tower.replace('ATC ', 'on ')}"),
            f"Divert: {x['divert']}", ("The tanker and the bullseye are not waypoints in your jet: see COMMS and the card." if x.get("tkr_line") else "Tanker track is steerpoint TKR. Bullseye is the last steerpoint.")]
     if spec.fc3:
         com = ["Frequencies: " + " | ".join(f"{e.label} {e.mhz:.3f}" for e in list(plan.comm1.values()) + list(plan.comm2.values()))]
