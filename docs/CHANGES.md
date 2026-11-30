@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.745, strikes, SAM losses and intercepts you do not fly, as DCS shows them
+More of the war you do not fly now follows the 56 test turns flown all-AI in DCS: supply strikes take about half a site, not four fifths; strikes behind a SEAD hit seven times in ten; strikes with their own SEAD escort and Standoff Strikes have their own measured odds; jets lost to SAMs and ground fire match DCS for each kind of package (more for close air support and strikes behind a SEAD, fewer for Standoff DEAD); intercepts of red's raids cost about one blue jet in seven. Syria's Level 3 red flies mostly MiG-29S now, with room again for its Su-24M bombers (about 70, against 28 Su-25s); Level 3 stays a hard fight on both maps.
+
 ## v0.41.744, AI skill counts in the air war you do not fly
 The air fights of unflown packages now count each side's AI skill, as measured in DCS duels between AI pilots of different skills: Average pilots fight at about half the strength of High ones, Good and Excellent about the same as High. Level 1's Average red loses more of those fights; your Settings choice of skill per side counts too.
 
