@@ -53,6 +53,13 @@ MEET_SHARE_DEFAULT = 0.40
 
 BLUE_FIGHTER_ROLES = (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.CAP)
 
+# S257 (XO 2026-11-29: "How about if I change the AI difficulty per side?"): each DCS AI skill's air-to-air power offset (log scale), fitted on mixed-skill duels
+# (probes/s257, blue High against red Average / Good / Excellent and blue Good against red High, S249's layout; type powers, C and ALPHA fixed at S249's).
+# High = 0: S249's duels were High against High. The war sim adds the side's offset to its type powers (the skill DCS will fly: Settings, else the level's).
+# Fitted 2026-11-29 on 349 clean legs (191 matches; 200 bootstrap fits, 5 to 95 %): Average -0.58 (x0.56) [-0.91, -0.39], Good -0.01 (x0.99) [-0.21, +0.18],
+# Excellent -0.16 (x0.85) [-0.45, +0.04]. Good split by side: red +0.14, blue -0.16, both bands round 0: one offset fits either side.
+SKILL_OFFSET = {"Average": -0.58, "Good": -0.01, "High": 0.0, "Excellent": -0.16}
+
 
 def kind_of(objective) -> str:
     text = objective.type.value
@@ -122,8 +129,9 @@ def poisson(rng, mean: float) -> int:
     return count
 
 
-def fight(state, package, tx, ty, cut: float = 1.0) -> dict:
-    """The air fight of `package` (target at tx, ty). `cut` scales the red jets that meet it (1.0 normally).
+def fight(state, package, tx, ty, cut: float = 1.0, skills: dict | None = None) -> dict:
+    """The air fight of `package` (target at tx, ty). `cut` scales the red jets that meet it (1.0 normally). `skills`: {"red": ..., "blue": ...}, the DCS
+    skill names each side's AI flies (S257: their power offsets); None counts both as High.
     -> {"blue_lost": {flight id: jets}, "red_lost": [(squadron, jets)], "red_met": n, "red_down": n}. Nothing is taken off yet: `apply` does that."""
     rng = random.Random("%s:%s:%s:%s:airfight%s" % (state.campaign_id, state.day, state.turn, package.number, SEED_SALT))
     result = {"blue_lost": {}, "red_lost": [], "red_met": 0, "red_down": 0}
@@ -168,6 +176,10 @@ def fight(state, package, tx, ty, cut: float = 1.0) -> dict:
         p_blue = mean_log_power(other_pairs)
     if p_blue is None:
         return result
+    # S257: each side's AI skill
+    if skills:
+        p_red += SKILL_OFFSET.get(skills.get("red") or "High", 0.0)
+        p_blue += SKILL_OFFSET.get(skills.get("blue") or "High", 0.0)
     n_shooters = 0.0
     for flight in fighters:
         n_shooters += flight.count

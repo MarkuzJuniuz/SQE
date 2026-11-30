@@ -48,7 +48,7 @@ You pick the level when you start a campaign. It sets how strong red is and how 
 
 Blue is the same at every level: 18 squadrons with 284 jets in total across the coalition fields and the carrier (F-14B(U), F/A-18C, F-16C, F-15C
 and A-10C squadrons, plus F-15E and HVAACAP squadrons and the F-117A squadron that the AI flies). A person can fly the F-14B(U),
-F/A-18C, F-16C, F-15C and A-10C; the F-15E and F-117A are AI only. You can change the AI skill of each side in Settings.
+F/A-18C, F-16C, F-15C and A-10C; the F-15E and F-117A are AI only. You can change the AI skill of each side in Settings. The war's own air fights count it as DCS flies it (measured in mixed-skill AI duels): an Average side fights at about half the strength of High, while Good, High and Excellent fight about the same, so Level 1's Average pilots lose more of the fights you do not fly.
 
 ---------------------------------------------------------------------------------------------------
 
