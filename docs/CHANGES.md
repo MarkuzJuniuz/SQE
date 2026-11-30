@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.747, PUSH is 10 nm from the marshal
+The PUSH point now lies 10 nm from the marshal point toward the target on every route (it was 40 % of the way to the IP, 10 nm at most), so there is over a minute of straight flight to hit the push time. AI flights' side-by-side lanes at PUSH no longer cut that leg short: about one AI flight in five had its PUSH 7 to 9.5 nm out.
+
 ## v0.41.746, TARCAP and escort stations: the first leg is the hot one
 A TARCAP's or escort's race-track now starts behind its station: you arrive at CAP1, the end away from red's fighters, and fly the hot leg, nose on red, to CAP2, which is the station itself. The leg is 10 nm (the TARCAP's was 5). The station end keeps clear of the SAM rings even when an AI flight turns late past it, and the cover is timed to be on the station (CAP2) before the strikers reach their IP. Sweeps and the support CAPs keep their tracks.
 
