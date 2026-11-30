@@ -14,8 +14,8 @@ p = the log of the type power, unscaled (the powers are DCS's own; the war's RED
 fighters plus OTHER_SHOOTER_WEIGHT of the rest (SEAD and strike jets carry a few air-to-air missiles).
 
 Fitted on exactly the war sim's inputs (probes/s251/fit_air_war.py, 2026-11-29: the planned flights, red's fighter squadrons nearest the target, n_def):
-per kind the model's red / blue losses match the flown ones (Standoff DEAD red 3.92 / 3.83 flown, blue 1.75 / 1.89; strike 0.53 / 0.50, 0.35 / 0.32).
-The two halves of the runs differ by up to half in their totals (a whole case can lose 22 red jets): refit as more runs come in.
+per kind the model's red / blue losses match the flown ones (56 runs: Standoff DEAD red 4.01 / 3.86 flown, blue 1.60 / 1.80; strike 1.44 / 1.50, 0.71 / 0.97;
+CAS 1.74 / 1.90, 0.79 / 0.45). The two halves of the runs differ by up to half in their totals (a whole case can lose 22 red jets): refit as more runs come in.
 Plain Python, no pydcs. Its own seeded Random (campaign, day, turn, package), so the war sim's own random stream is untouched.
 """
 from __future__ import annotations
@@ -28,27 +28,27 @@ from .models import Role
 
 C = -0.21                # S249 BVR fit (how deadly a fight is overall)
 ALPHA = 1.13             # S249: what numbers are worth (about Lanchester's square law)
-ENGAGE_FACTOR = 0.89     # S251: red fighters in the fight = this x MEET_SHARE x n_def (fitted on 35 runs, red fighter losses in total; halves 0.88 / 0.91)
-BLUE_FACTOR = 2.16       # S251: blue dies this much faster than in the duels (fitted on 35 runs, blue air losses in total; halves 2.28 / 1.91)
+ENGAGE_FACTOR = 0.91     # S251: red fighters in the fight = this x MEET_SHARE x n_def (fitted on all 56 runs of batches A / B, red fighter losses in total; halves 0.92 / 0.89)
+BLUE_FACTOR = 1.90       # S251: blue dies this much faster than in the duels (56 runs, blue air losses in total; halves 2.10 / 1.66)
 OTHER_SHOOTER_WEIGHT = 0.5   # a SEAD / strike jet counts as half a fighter among blue's shooters (judgment call; a fitted value moved 0.2 to 1.0 between halves)
 REACH_NM = 130           # red's fighters come from fields this close to the target (red_air_picture.ALERT_REACH_NM)
 NM = 1852.0
 SEED_SALT = ""           # probes only: the harness sets it per sample so its 300 samples draw different fights (the war leaves it empty)
 
-# red FIGHTERS that fought a package / its n_def, by kind of package (S251, 35 runs, 2026-11-29; the kind is the objective type and its aim; raid bombers
+# red FIGHTERS that fought a package / its n_def, by kind of package (S251, all 56 runs of batches A / B, 181 packages, 2026-11-29; the kind is the objective type and its aim; raid bombers
 # a package's fighters met on the way are left out: the war takes these losses off red's fighter squadrons)
 MEET_SHARE = {
-    "DEAD STANDOFF": 0.60,
+    "DEAD STANDOFF": 0.61,
     "STRIKE SEAD": 0.54,
-    "STRIKE RUNWAY": 0.56,
-    "COUNTER_AIR SWEEP": 0.24,
-    "CAS": 0.21,
-    "STRIKE": 0.10,
-    "STRIKE STANDOFF": 0.04,
-    "CAS SEAD": 0.0,
+    "CAS SEAD": 0.54,
+    "STRIKE STANDOFF": 0.36,
+    "CAS": 0.33,
+    "COUNTER_AIR SWEEP": 0.29,
+    "STRIKE": 0.26,
+    "STRIKE RUNWAY": 0.26,
 }
 # kinds the runs did not fly yet take their type's measured kind (judgment call): any DEAD lingers by its site like the Standoff DEAD, and so on
-MEET_SHARE_BY_TYPE = {"DEAD": 0.60, "STRIKE": 0.10, "CAS": 0.21, "COUNTER_AIR": 0.24}
+MEET_SHARE_BY_TYPE = {"DEAD": 0.61, "STRIKE": 0.26, "CAS": 0.33, "COUNTER_AIR": 0.29}
 MEET_SHARE_DEFAULT = 0.40
 
 BLUE_FIGHTER_ROLES = (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.CAP)
