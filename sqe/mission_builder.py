@@ -3727,7 +3727,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if b is None:
             return ""
         if b.kind == BaseKind.CARRIER:
-            return f"{label:<6} {b.name.upper()[:14]}  TACAN {self.o.carrier_tacan}  ICLS {self.o.carrier_icls}  Case I"
+            # S258: the boat's Link 4 (site_spawns switches it on at carrier_link4_mhz) was printed nowhere; the F-14 dials it on the DATA LINK panel
+            link4_text = f"LINK4 {self.o.carrier_link4_mhz:.1f}"
+            return f"{label:<6} {b.name.upper()[:14]}  TACAN {self.o.carrier_tacan}  ICLS {self.o.carrier_icls}  {link4_text}  Case I"
         ln = kneeboard.nav_line(b.airport)
         return f"{label:<6} {ln}" if ln else ""
 
