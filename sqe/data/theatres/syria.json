@@ -428,20 +428,20 @@
    "ab_nasiriyah": 16
   },
   "3": {
-   "ab_bassel": 27,
-   "ab_duhur": 13,
-   "ab_hama": 15,
-   "ab_shayrat": 46,
-   "ab_tiyas": 23,
+   "ab_bassel": 29,
+   "ab_duhur": 14,
+   "ab_hama": 16,
+   "ab_shayrat": 49,
+   "ab_tiyas": 25,
    "ab_palmyra": 5,
-   "ab_sayqal": 48,
-   "ab_damascus": 45,
-   "ab_dumayr": 51,
-   "ab_nasiriyah": 16,
-   "ab_qusayr": 24,
-   "ab_mezzeh": 28,
-   "ab_ruhayyil": 37,
-   "ab_khalkhalah": 38
+   "ab_sayqal": 51,
+   "ab_damascus": 48,
+   "ab_dumayr": 55,
+   "ab_nasiriyah": 17,
+   "ab_qusayr": 26,
+   "ab_mezzeh": 30,
+   "ab_ruhayyil": 40,
+   "ab_khalkhalah": 41
   }
  },
  "wing_weight": {
@@ -1010,11 +1010,11 @@
    "Su_24M": 53
   },
   "3": {
-   "MiG_29S": 160,
-   "Su_30": 110,
+   "MiG_29S": 245,
+   "Su_30": 40,
    "MiG_31": 8,
-   "Su_25": 36,
-   "Su_24M": 100
+   "Su_25": 26,
+   "Su_24M": 84
   }
  },
  "extra_sams": [

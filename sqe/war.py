@@ -108,18 +108,45 @@ MOUNTAIN_FIELDS = ("mozdok", "beslan", "nalchik", "maykop", "minvody", "krymsk",
 FOLLOW_GAP_MIN = 10     # a follow job starts this long after the SEAD / standoff package of its site (same gap as the Close DEAD stage)
 # S212: a strike or CAS that goes in behind a SEAD, as measured on the dedicated server (2026-11-26, all AI, Level 2 and 3): 9 of 10 damaged their target
 # (the sim's own odds said about 1 in 3), and the 9 took 0.44 of the target's health on average. Level 1 was not measured: the same figures (judgment call).
-FOLLOW_ATTACK_P = 0.8         # the least odds such a job has once it goes in (it is still held when the radars were not suppressed). The compressed dice (`chance`) turn 0.8 into about 9 successes in 10
-FOLLOW_ATTACK_DAMAGE = 0.45   # the health a successful one takes off its target, at every level
+FOLLOW_ATTACK_P = 0.8         # (S212's least odds; S251 stage 4 replaced it with FOLLOW_ATTACK_HIT, kept for old probes)
+FOLLOW_ATTACK_DAMAGE = 0.48   # the health a successful one takes off its target, at every level (S251 stage 4: 26 packages, 0.48 a hit; S212 had 0.45 on 9)
+# S251 stage 4 (2026-11-30, the 56 whole-turn all-AI runs of batches A / B, `probes/s251/repredict.py`): the share of such packages that damaged their target in DCS.
+# The roll gives exactly this share at every level (`measured_p`), so the sim's own odds no longer decide it (the target's defence is already in the measured mix)
+FOLLOW_ATTACK_HIT = 0.69      # strike / CAS behind a SEAD: 18 of 26 hit (the sim's odds gave 9 in 10)
 # S215c: a bombing strike on a supply site with no SAM job in front of it, as measured on the dedicated server (2026-11-27, all AI, Caucasus Level 1 to 3 and Syria Level 2): all 18 with a good aim
 # burned buildings, and on the 12 against sites at 65% health or more they took 0.79 of a site's health on average (the sim expected 0.27, odds included). XO chose these figures. The Lutorin
 # works (2 packages only) keep the old rule. Blue only: red's raids on blue supply were not measured.
-PLAIN_STRIKE_P = 0.8          # the least odds such a strike has
-PLAIN_STRIKE_DAMAGE = 0.8     # the health a successful one takes off its target, at every level
+PLAIN_STRIKE_P = 0.8          # (S215c's least odds; S251 stage 4 replaced it with PLAIN_STRIKE_HIT, kept for old probes)
+PLAIN_STRIKE_DAMAGE = 0.52    # S251 stage 4: 12 packages, 0.52 of a site a hit (S215c had 0.79 on 12, before S224 made a supply site its buildings)
+PLAIN_STRIKE_HIT = 0.83       # S251 stage 4: 10 of 12 hit (S215c: 18 of 18 with a good aim)
+# S251 stage 4: two kinds the war resolved by its odds formula until now
+SEAD_ESCORT_STRIKE_HIT = 0.45     # a strike with a SEAD escort on a site under SAM cover (aim SEAD): 5 of 11 hit (the sim's odds gave 0.87); n 11, thin
+SEAD_ESCORT_STRIKE_DAMAGE = 0.64  # ...and 0.64 a hit
+STANDOFF_STRIKE_HIT = 0.67        # a Standoff Strike (aim STANDOFF, not a Lutorin works): 6 of 9 hit (sim 0.80); n 9, thin
+STANDOFF_STRIKE_DAMAGE = 0.71     # ...and 0.71 a hit (sim about 0.43)
 # S230 (Crew Chief under XO's autonomy, 2026-11-27): blue jets lost per package, flown in DCS against the war sim's figure for the same packages (S215c table, `test-runs/S215c/REPORT.md`;
 # server runs 2026-11-26 / 27, all AI). Each factor multiplies the sim's loss chance for that kind, so the defence still matters as before.
-PLAIN_STRIKE_LOSS_FACTOR = 0.39      # plain supply strike, n 18: DCS 0.17 a package, sim 0.44
-FOLLOW_ATTACK_LOSS_FACTOR = 1.41     # strike behind a SEAD, n 8: DCS 1.75, sim 0.88 (x 1.99); XO 2026-11-27 chose B, halfway: the square root of the measured ratio
-STANDOFF_DEAD_LOSS_FACTOR = 1.75     # XO 2026-11-27 chose B, halfway (the square root of 3.07): standoff DEAD, n 17: DCS 3.24 less the 18 % of recorded deaths with no weapon (crash, ground, fuel; 3 of 17 with a record, `probes/s230/dead_causes.py`) = 2.67, sim 0.87
+PLAIN_STRIKE_LOSS_FACTOR = 0.39      # plain supply strike, n 18: DCS 0.17 a package, sim 0.44 (S251 stage 4: 0 of 12 lost to SAMs / ground; kept, S215c + S251 pooled 0.10 vs sim 0.06)
+# S251 stage 4: blue jets lost to SAMs and ground fire (the air fight is apart since v0.41.741), 56 runs, DCS against the sim's roll for the same packages; the full measured
+# ratio (XO 2026-11-29: "as close as to how it would've come up if actually done inside DCS"; S230's halfway choice predates it)
+FOLLOW_ATTACK_LOSS_FACTOR = 2.99     # strike / CAS behind a SEAD, n 26: DCS 1.23 a package, sim 0.58 at 1.41 (S230 n 8: halfway 1.41)
+SEAD_ESCORT_STRIKE_LOSS_FACTOR = 3.46    # strike with a SEAD escort, n 11: DCS 0.45, sim 0.13 (thin)
+STANDOFF_STRIKE_LOSS_FACTOR = 1.74   # Standoff Strike, n 9: DCS 0.33, sim 0.19 (thin)
+CAS_LOSS_FACTOR = 2.6                # close air support (not behind a SEAD), n 20: DCS 0.65, sim 0.25 (the halves of the runs disagree, 0 vs 8.8: few losses decide it; the pooled ratio is the best estimate)
+STANDOFF_DEAD_LOSS_FACTOR = 0.98     # S251 stage 4: Standoff DEAD, n 74: DCS 0.18 a package to SAMs / ground, sim 0.32 at 1.75 (S230: 1.75, XO's halfway of 3.07 on n 17 when the air losses were in the same roll; halves 0.88 / 0.10: few losses, the pooled ratio)
+
+
+def is_sead_escort_strike(obj) -> bool:
+    """S251 stage 4: a strike flown with a SEAD escort (aim SEAD), not a follow job behind a SEAD package."""
+    return obj.type == ObjectiveType.STRIKE and obj.aim == "SEAD" and not obj.after
+
+
+def is_standoff_strike(state, obj) -> bool:
+    """S251 stage 4: a Standoff Strike (aim STANDOFF) on anything but a Lutorin works (the works keep their own rule)."""
+    if obj.type != ObjectiveType.STRIKE or obj.aim != "STANDOFF":
+        return False
+    target = state.assets.get(obj.target_id)
+    return target is not None and not works.is_works(target)
 
 
 def is_follow_attack(obj) -> bool:
@@ -710,6 +737,11 @@ def chance(rng: random.Random, p: float, variance: float) -> bool:
     return u < p
 
 
+def measured_p(share: float, variance: float) -> float:
+    """S251 stage 4: the odds that make `chance` succeed exactly `share` of the time at this variance (the roll is variance x U + (1 - variance) x 0.5 < p)."""
+    return share * variance + (1.0 - variance) * 0.5
+
+
 def count_roll(rng, n: int, p: float, variance: float) -> int:
     if variance <= 0.001:
         return int(round(n * p))
@@ -779,8 +811,8 @@ RAID_SAM_PRESSURE = 0.12     # v0.41.305: blue's intercept strength lost per liv
 RAID_SAM_FLOOR = 0.4         # ...never below this share
 # S215b: what the fighters lose in an intercept of an escorted raid the player did not fly, stopped or not. Measured in 15 intercepts on the dedicated server (2026-11-26, all AI, Caucasus and
 # Syria, many packages at once, which may overstate them); XO chose the measured figures. The raiders' own losses already matched DCS and are unchanged.
-INTERCEPT_BLUE_LOSS_P = 0.23     # each intercepting jet (28 of 120 lost)
-INTERCEPT_ESCORT_LOSS_P = 0.59   # each red escort and sweep fighter (84 of 142 lost)
+INTERCEPT_BLUE_LOSS_P = 0.14     # each intercepting jet: S251 stage 4, 42 intercepts, 40 of 278 lost (S215b: 28 of 120, 0.23)
+INTERCEPT_ESCORT_LOSS_P = 0.58   # each red escort and sweep fighter: S251 stage 4, 100 of 174 lost (S215b: 84 of 142, 0.59)
 AWACS_DASH_KILL_P = 0.15         # S181 P3b: each interceptor of the AWACS dash that gets past the guard kills the E-3 with this chance (it retreats from fighters, S176b; judgment call, to be measured on the server)
 AWACS_DASH_KILL_P_ALONE = 0.35   # ...when no guard flew that turn (judgment call)
 
@@ -840,13 +872,17 @@ class WarSimulator:
             site = sum((1.0 + 0.8 * self.d.iads) * x.health for x in cov)
             p_s = min(0.95, s_sead / (s_sead + site)) if (s_sead and site) else (0.95 if s_sead else 0.0)
             p_e = max(p_s, strength / (strength + defense) if strength + defense else 0.0) if cov else (strength / (strength + defense) if strength + defense else 0.0)
+            if not is_follow_attack(obj):
+                return measured_p(SEAD_ESCORT_STRIKE_HIT, self.d.variance), strength, defense       # S251 stage 4: measured
             return max(0.02, min(0.98, p_e + tempo.get(state, "STRIKE"))), strength, defense
         p0 = strength / (strength + defense) if strength + defense else 0.0
         p = max(0.02, min(0.98, p0 + tempo.get(state, tempo.kind_of(obj.type))))
         if is_follow_attack(obj):
-            p = max(p, FOLLOW_ATTACK_P)               # S212: measured; the losses still come from strength against defense
+            p = measured_p(FOLLOW_ATTACK_HIT, self.d.variance)       # S251 stage 4: measured (S212 was a floor of 0.8); the losses still come from strength against defense
         if is_plain_supply_strike(state, obj):
-            p = max(p, PLAIN_STRIKE_P)                # S215c: measured
+            p = measured_p(PLAIN_STRIKE_HIT, self.d.variance)        # S251 stage 4: measured (S215c was a floor of 0.8)
+        if is_standoff_strike(state, obj):
+            p = measured_p(STANDOFF_STRIKE_HIT, self.d.variance)     # S251 stage 4: measured
         return p, strength, defense
 
     def _resolve_sweep(self, state: CampaignState, pkg: Package, force: dict | None = None) -> dict:
@@ -1198,9 +1234,13 @@ class WarSimulator:
             elif success:
                 hit = d.base_damage * (0.5 + p)
                 if is_follow_attack(obj):
-                    hit = FOLLOW_ATTACK_DAMAGE            # S212: measured
+                    hit = FOLLOW_ATTACK_DAMAGE            # S212 / S251 stage 4: measured
                 if is_plain_supply_strike(state, obj):
-                    hit = PLAIN_STRIKE_DAMAGE             # S215c: measured
+                    hit = PLAIN_STRIKE_DAMAGE             # S251 stage 4: measured
+                if is_sead_escort_strike(obj):
+                    hit = SEAD_ESCORT_STRIKE_DAMAGE       # S251 stage 4: measured
+                if is_standoff_strike(state, obj):
+                    hit = STANDOFF_STRIKE_DAMAGE          # S251 stage 4: measured
                 if z is not None:
                     hit = hit * ground.AIR_EFFECT
                 t.health = max(0.0, t.health - hit * works.damage_factor(state, t))
@@ -1227,6 +1267,12 @@ class WarSimulator:
             loss_p = loss_p * PLAIN_STRIKE_LOSS_FACTOR
         elif is_follow_attack(obj):
             loss_p = loss_p * FOLLOW_ATTACK_LOSS_FACTOR
+        elif is_sead_escort_strike(obj):
+            loss_p = loss_p * SEAD_ESCORT_STRIKE_LOSS_FACTOR       # S251 stage 4
+        elif is_standoff_strike(state, obj):
+            loss_p = loss_p * STANDOFF_STRIKE_LOSS_FACTOR          # S251 stage 4
+        elif obj.type == ObjectiveType.CAS:
+            loss_p = loss_p * CAS_LOSS_FACTOR                      # S251 stage 4
         loss_p = min(0.9, loss_p)
         lost_by = {}
         for f in pkg.flights:
