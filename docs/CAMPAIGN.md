@@ -188,7 +188,7 @@ The Force Index sets the pace of nearly everything that rebuilds:
 
 * **Reinforcements** of the ground forces in each sector scale with it. (On the Caucasus at Level 3 red's daily reinforcement is more than three times the other levels', so the line toward Sochi and Krymsk can be pushed back.)
 * **Jet replacements:** a squadron below strength gets a replacement pair every 24 hours divided by the Force Index (every 24 hours at 100%, about 69 hours
-  at the 35% floor). On the Caucasus red's wings at Levels 2 and 3 get theirs every 16 hours (their own airfields are next door); Level 1's insurgents keep 24.
+  at the 35% floor). On the Caucasus red's wings at Levels 2 and 3 get theirs every 12 hours (their own airfields are next door); Level 1's insurgents keep 24.
   The Tu-22M3 and the E-3 are the exception (section 7).
 * **Site repair:** a damaged or destroyed supply site mends by the Force Index divided by 6 of a full site each night, so a destroyed one is back in 6 days
   at 100% and about 17 days at the 35% floor. A site that was struck that night does not mend.
@@ -248,8 +248,8 @@ It holds back **25%** of each squadron's ready fighters as a **reaction reserve*
 reinforcements; the rest are free for patrols and raids. Jets that fly go to refit; shot-down jets are gone until replaced.
 
 **How red's jets are laid out.** At Level 2 red fields about as many jets as blue (the Tu-22M3 wing not counted): on the Caucasus about 240, on Syria 270 (blue has 284).
-At Level 3 red has more fields and more jets: on the Caucasus 324 on 14 fields (Novorossiysk and Krasnodar-Pashkovsky join); on Syria about 336 on 15 fields
-(Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah join; 402 are on the roster, the parking takes about 336). With the air fights as DCS showed them, red needs the numbers to keep contesting the air. Each field has a fixed
+At Level 3 red has more fields and more jets: on the Caucasus 324 on 14 fields (Novorossiysk and Krasnodar-Pashkovsky join); on Syria about 343 on 15 fields
+(Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah join; 414 are on the roster, the parking takes about 343). With the air fights as DCS showed them, red needs the numbers to keep contesting the air. Each field has a fixed
 share of the jets, sized to its parking, and the fields have room left for squadrons that fall back from a lost field. Level 1 fills its four fields to about 70% (Gelendzhik about 60%). (These are the Caucasus figures; Syria's are in section 10.) The jets are grouped into squadrons of a few types per field, up to 6 jets at
 Level 1, and 14 at Levels 2 and 3 (about 10 to 12 is the Soviet and Russian norm, so these are big squadrons), so a field flies one or two types in full squadrons, not
 two or three jets of everything. The Forces screen lists them with in-universe names such as "Sochi-Adler MiG-21Bis Sqn #2"; a squadron that withdraws keeps its name.
@@ -342,7 +342,7 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   40 to 65 minutes into the next turn (its second or third wave), one from the second wave 100 to 125 minutes in (third wave), one from
   the third wave 160 to 185 in (fourth wave), and one from the fourth wave not before the turn after. A jet that comes back damaged ("limping", under 90% health) takes twice as long to refit.
   A jet that was shot down is gone, and so is one that lands at a field that is not yours: it is captured at an enemy field, interned at a neutral one (the debrief says so, and the squadron loses the airframe).
-* **Replacements** arrive as a pair every 24 hours at a Force Index of 100% (slower below that, see the Force Index; red's Caucasus wings at Levels 2 and 3 every 16 hours). The Tu-22M3 and the E-3 are replaced one airframe every
+* **Replacements** arrive as a pair every 24 hours at a Force Index of 100% (slower below that, see the Force Index; red's Caucasus wings at Levels 2 and 3 every 12 hours). The Tu-22M3 and the E-3 are replaced one airframe every
   48 hours and the F-117A one every 96 hours, regardless of the Force Index.
 * A planned turn draws its jets from the **ledger**: the jets ready now (wave 1), and for each later wave the jets whose refit
   ends by that wave's opening, so a package of wave 3 can use everything ready by the third wave and a package of wave 1 only the
@@ -426,13 +426,13 @@ Who you fight depends on the level: Level 1 is **the Northern Coastal Command** 
 | | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
 | Red airfields | 5: Bassel Al-Assad, Rene Mouawad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 15: Level 2's and Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah |
-| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | about 336 (402 on the roster, as many as the parking takes), plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4); four more fields around Homs and Damascus (Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah), each with its own SAM sites |
+| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | about 343 (414 on the roster, as many as the parking takes), plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4); four more fields around Homs and Damascus (Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah), each with its own SAM sites |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA, two SA-5 batteries | SA-10, SA-11, SA-6, SA-15, SA-19, three SA-5 batteries |
 | Air defence integration, red counter-attacks, ground pressure | as in section 2 (0.15 / 0.10 / 0.15) | 0.55 / 0.30 / 0.45 | 0.90 / 0.55 / 0.80 |
 | Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-30 escorts (6 at each) |
 | Victory | take Bassel Al-Assad | destroy all of Lutorin Works, or red's supply collapses (see below) | destroy all of Lutorin Works, or red's supply collapses |
 
-Red's jets fill each field's parking to about 75% at Level 1 (four small fields) and about 80% at Levels 2 and 3 (270 jets at Level 2; at Level 3 about 336 on 15 fields; Level 2's types are older, a regional power's, with fewer Su-17M4 than before. Damascus is held back for the bomber wing at Level 3).
+Red's jets fill each field's parking to about 75% at Level 1 (four small fields) and about 80% at Levels 2 and 3 (270 jets at Level 2; at Level 3 about 343 on 15 fields; Level 2's types are older, a regional power's, with fewer Su-17M4 than before. Damascus is held back for the bomber wing at Level 3).
 
 Red's raids on troops, garrisons and supply sites are led by the cheap **Su-17M4** attack jet (the Su-25 at Level 3). At Level 3 the Tu-22M3 wing raids the carrier along the line from the carrier through Damascus, at most 16 bombers at a time (drawn from both bomber fields, a closed one skipped), flown as a set piece with its SEAD in the turn before, as in section 5. The fleet's station moves and it sails out of the raid's reach on the staging day, as in section 5.
 
@@ -450,7 +450,7 @@ then on the squadron flies as described in section 5. You do not fly it; you wil
 
 ### Winning and losing in Syria
 
-* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). With nobody flying (v0.41.741, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: about six in ten are won, in about seven weeks, a third are lost, half of those after the first month, and a few are still going after 100 days. Your flying is what tips it.
+* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). With nobody flying (v0.41.743, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: about six in ten are won, in five to six weeks, about a quarter are lost, mostly within the first month, and some are still going after 100 days. Your flying is what tips it.
 * **Levels 2 and 3:** no ground victory. The war is won in one of two ways, neither of them a conquest. **Lutorin Works** (below): all of them destroyed at the same time. Or **red's Force Index** (its supply, section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a word: distant, approaching, close, under way); that is the depots, fuel farms and road sites, not the cities. The coalition's stated intent is to break Syria's supply and air defence. With red's air defence as strong as it is, the works are the more likely way.
 * **Defeat:** the coalition's air component below 15% of its strength (as in section 6), or **one** airfield of yours lost (the Caucasus allows three).
 

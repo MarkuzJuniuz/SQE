@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.743, the air war refitted on all 56 DCS test turns
+The air fights of the packages you do not fly are fitted again, now on all 56 whole turns flown all-AI in DCS (35 before): strikes and close air support meet a few more red fighters, and blue loses a little less in each fight. To keep Level 3 a hard fight, Syria's red gets 12 more fighters (about 343 jets) and red's Caucasus wings at Levels 2 and 3 get their replacements every 12 hours. Levels 1 and 2 are unchanged.
+
 ## v0.41.742, guides brought up to date
 The campaign guide was rechecked against the code: the red airfield counts (12 and 14 on the Caucasus at Levels 2 and 3, 5, 11 and 15 on Syria), Syria's Level 3 jets (about 336 placed of 402), its Su-30 bomber escorts and Su-25 raids, today's war lengths and the SAM sites at each red field. The theatre-pack guide lists the new `red_repl_min` key. The README screenshots are rendered again from the current windows.
 
