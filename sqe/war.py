@@ -786,8 +786,10 @@ AWACS_DASH_KILL_P_ALONE = 0.35   # ...when no guard flew that turn (judgment cal
 
 
 class WarSimulator:
-    def __init__(self, d: Difficulty, rng: random.Random | None = None):
+    def __init__(self, d: Difficulty, rng: random.Random | None = None, skills: dict | None = None):
         self.d, self.rng = d, rng or random.Random()
+        # S257: the DCS AI skill each side flies ({"red": "Good", "blue": "High"}): the Settings choice, else the level's (red `d.enemy_skill`, blue High)
+        self.skills = skills or {"red": getattr(d, "enemy_skill", "High"), "blue": "High"}
 
     def _air_term(self, state: CampaignState, pkg: Package) -> float:
         """The red air part of a package's defence, exactly as `odds` counts it. S251: the loss rolls take it out (the air fight, `air_fight.fight`,
@@ -864,7 +866,7 @@ class WarSimulator:
         lines = [f"{pkg.objective.description}: {'AIR CLEARED' if ok else 'CONTESTED'}"]
         # S251: the kills and the losses come from the air fight as DCS showed it (a sweep met few red fighters there: MEET_SHARE)
         lost_by = {}
-        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y), lines, lost_by)
+        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y, skills=self.skills), lines, lost_by)
         for ln in lines:
             state.note(ln.strip())
         return {"success": ok, "odds": p, "lines": lines, "objective": pkg.objective.description, "roll": {"success": ok}, "lost_by": lost_by}
@@ -1120,7 +1122,7 @@ class WarSimulator:
                 sq.available = max(0, sq.available - n_lost)
                 lost_by[f.id] = n_lost
                 lines.append(f"   {f.callsign} lost {n_lost} aircraft")
-        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y), lines, lost_by)        # S251: the air fight (replaces the reaction pair)
+        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y, skills=self.skills), lines, lost_by)        # S251: the air fight (replaces the reaction pair)
         for ln in lines:
             state.note(ln.strip())
         return {"success": success, "odds": p_dead if dead else p_sead, "lines": lines, "objective": pkg.objective.description,
@@ -1237,7 +1239,7 @@ class WarSimulator:
         if obj.type != ObjectiveType.BARCAP:                       # a patrol's own kills are rolled above; the sweep and raid branches fight the fighters / bombers themselves
             # S251: the air fight as DCS showed it (who meets whom from n_def, the exchange from S249's duels); it replaces the reaction pair (Phase 6b)
             t = state.assets[obj.target_id]
-            air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y), lines, lost_by)
+            air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y, skills=self.skills), lines, lost_by)
         for ln in lines:
             state.note(ln.strip())
         return {"success": success, "odds": p, "lines": lines, "objective": obj.description, "roll": {"success": success}, "lost_by": lost_by}

@@ -1032,7 +1032,10 @@ class Session(Merging, SeadTiming):
     def _sim(self, rng=None):
         """The war simulator."""
         from .war import WarSimulator
-        return WarSimulator(self.d, rng)
+        from .difficulty import ai_skill
+        # S257: the skill each side's AI flies in DCS (Settings, else the level's), for the air fight's power offsets
+        skills = {"red": ai_skill(self.settings, "red", self.d) or "High", "blue": ai_skill(self.settings, "blue", self.d) or "High"}
+        return WarSimulator(self.d, rng, skills)
 
     # ---- the clock: Skip and Fly take one turn (v0.41.337, campaign rules plan Phase 3) --------------------------------------
     def skip_turn(self) -> dict:

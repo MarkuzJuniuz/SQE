@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.744, AI skill counts in the air war you do not fly
+The air fights of unflown packages now count each side's AI skill, as measured in DCS duels between AI pilots of different skills: Average pilots fight at about half the strength of High ones, Good and Excellent about the same as High. Level 1's Average red loses more of those fights; your Settings choice of skill per side counts too.
+
 ## v0.41.743, the air war refitted on all 56 DCS test turns
 The air fights of the packages you do not fly are fitted again, now on all 56 whole turns flown all-AI in DCS (35 before): strikes and close air support meet a few more red fighters, and blue loses a little less in each fight. To keep Level 3 a hard fight, Syria's red gets 12 more fighters (about 343 jets) and red's Caucasus wings at Levels 2 and 3 get their replacements every 12 hours. Levels 1 and 2 are unchanged.
 
