@@ -84,6 +84,8 @@ JDAM_RELEASE_NM = 5.0      # v0.41.312: was 8.0. XO's Viper 5 run (2026-11-05) n
 JDAM_ALT_FT = 30000        # v0.41.299: ...from this height (the figures above are at 30,000 ft and up; range grows with release altitude). The LOW tier is closed to these flights: a JDAM released at 500 ft has almost no reach
 SLAM_LAUNCH_NM = 120.0     # v0.41.299: a Standoff Strike's launch point (AGM-84H SLAM-ER, over 155 nm in the open sources; red alert pairs reach about 130 nm): judgment call, clamped to 0.8 of the route
 LOW_LEG_NM = 30.0          # v0.41.16: a low-level (terrain-following) attack descends this far from the target
+PUSH_NM = 10.0             # S260 (XO 2026-11-30: "I want push to be spaced further away from mshl, at least must be 10nm"; as in BMS): PUSH lies this far from the marshal, toward the target
+PUSH_IP_GAP_NM = 3.0       # S260: ...when the IP is at least this much farther on (judgment call); a nearer IP keeps the old 40 % rule, so PUSH never passes it
 SWEEP_PUSH_NM = 15.0       # v0.41.12: a sweep's PUSH, this far from its base toward the target
 AGM88_LAUNCH_NM = 35.0      # v0.41.11: 35 (was 30): the Sukhumi SA-10 engaged HARM shooters at 54-57 km (31 nm); the AI fires from 35-38 nm anyway.
                            # an AI SEAD flight's HARM launch point: at the edge of what an SA-10 first reaches (it opened fire at about 55 km in testing); 21 nm put the launch point deep inside it
@@ -105,7 +107,10 @@ def make_geometry(bx, by, tx, ty, p: RouteProfile, mshl: tuple | None = None, ca
     if mshl is None:
         mshl = offset(bx, by, hdg + 180, 15 * NM)
     ip_xy = at(ip_d) if not vary_deg else offset(tx, ty, hdg + 180 + vary_deg, p.ip_nm * NM)       # S104c: an F-117A sortie comes in on its own bearing (`f117.approach_deg`), 0 = the straight line as every other flight
-    push_nm = max(2.0, min(10.0, 0.4 * dist(*mshl, *ip_xy) / NM))
+    room_nm = dist(*mshl, *ip_xy) / NM
+    push_nm = PUSH_NM
+    if room_nm < PUSH_NM + PUSH_IP_GAP_NM:
+        push_nm = max(2.0, 0.4 * room_nm)
     push_xy = offset(*mshl, bearing(*mshl, tx, ty), push_nm * NM)
     cap_d = max(0.45 * d, min(60 * NM, d))
     cap1 = at(cap_d)
@@ -231,7 +236,12 @@ def plan_route(role: Role, own_base: tuple, g: Geometry, p: RouteProfile, *, is_
         if g.all_rings:
             return out_of_rings(xy, g.all_rings)
         return xy
-    wp.append(Wpt("PUSH", *lane_xy(g.push), alt, p.push_kts, "Push on time, check in with AWACS"))
+    # S260: an AI flight's lane at PUSH is across the marshal -> PUSH line, so the sideways step never shortens that leg (it was across the base ->
+    # target line: 18 % of AI flights had PUSH 7 to 9.5 nm from the marshal)
+    push_xy = g.push
+    if lane:
+        push_xy = offset(g.push[0], g.push[1], bearing(g.mshl[0], g.mshl[1], g.push[0], g.push[1]) + 90, lane * NM)
+    wp.append(Wpt("PUSH", *push_xy, alt, p.push_kts, "Push on time, check in with AWACS"))
     # S231b: the player's own TARCAP / escort may have a station of its own (max firing range; mission_builder._stand_key)
     # player_station: a timing call that plans the player's flight as AI (`_push_to_s`) still asks for that flight's own station
     stand_key = key
