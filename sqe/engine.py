@@ -101,16 +101,6 @@ class Session(Merging, SeadTiming):
         self.ai_test = False                                  # launch option --ai-test: your own flight is built as an AI flight (see run() in gui/app.py)
         self.late_sead_min = 0                                # launch option --late-sead: SEAD-stage packages go in LATE_SEAD_MIN later (forces the DEAD hold; a test)
         self.loadouts = LoadoutLibrary(Path(settings.sqe_dir) / "loadouts.json" if settings.dcs_saves else None)
-        self.sync_terrain()
-
-    def sync_terrain(self) -> None:
-        """Point the land / water checks at the terrain scan DCS measured (if it has been run) and at the shore margin from Settings."""
-        from . import relief, roads, seacheck, terrainmask
-        seacheck.SITE_MARGIN = float(getattr(self.settings, "shore_margin_m", 1500))
-        terrainmask.RIVER_MARGIN = float(getattr(self.settings, "river_margin_m", 100))
-        terrainmask.configure(self.settings.sqe_dir if self.settings.dcs_saves else None)
-        relief.configure(self.settings.sqe_dir if self.settings.dcs_saves else None, builtin=True)
-        roads.configure(self.settings.sqe_dir if self.settings.dcs_saves else None)
 
     # ---- persistence ---------------------------------------------------------------------------
     @property
@@ -128,7 +118,6 @@ class Session(Merging, SeadTiming):
             squadron: str | None = None, theatre: str = "caucasus", tactical_edge: bool = False, tactical_edge_decay: bool = False,
             a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None) -> None:
         theatres.use(theatre)
-        self.sync_terrain()
         self.state = new_campaign(name, aircraft, level, theatre=theatre, seed=seed, start_date=start_date, night_ops=night_ops, player_squadron=squadron,
                                   a10_variant=a10_variant, f14_variant=f14_variant, link16=link16)                  # S103a: Era Equipment (None = the theatre's era values)
         self.state.ground["tactical_edge"] = bool(tactical_edge)                                          # S88 R3: the two Tactical Edge switches belong to the campaign (they were app settings copied in on every open)
@@ -173,7 +162,6 @@ class Session(Merging, SeadTiming):
         self.state = loaded
         theatres.use(self.state.theatre)
         clock.use(self.state.start_hour)                 # S90 J5b: this campaign's Day 1 hour (an old save: 8)
-        self.sync_terrain()
         self.path = Path(path)
         self.settings.last_campaign = str(path)
         self.settings.save()
@@ -229,8 +217,8 @@ class Session(Merging, SeadTiming):
         from . import ground
         ground.ensure_blue_garrisons(st)                # older saves: a friendly garrison at every airfield
         ground.ensure_forward_garrisons(st)             # v0.41.102: a forward garrison for each side in every sector (older saves too)
+        ground.ensure_artillery(st)                     # S233d: red's guns behind each sector (older saves too)
         sams.ensure_blue_sams(st)                       # v0.41.62: blue's three air-defence sites at every airfield (older saves: from the field's `defense`)
-        ground.snap_roads(st)                           # once, as soon as a road scan exists: columns and supply sites sit on a road
         from . import carrier_pos, fleet as _fleet
         for _ln in _fleet.step(st):                     # v0.41.257: a sunk carrier comes back as new on its day; sunk escorts are replaced
             st.note(_ln)
@@ -250,7 +238,15 @@ class Session(Merging, SeadTiming):
         fleet_ = _fleet.carrier(st)
         if fleet_ and self.d.bomber_policy != "none":
             from . import bombers
-            dec = bombers.decide(st, self.d)
+            # S232: the runway crews repair a cut field by a set turn; red decides for the first turn of the day a bomber field is open, and flies only in open turns
+            open_turns = []
+            for turn_ in turns:
+                if bombers.bomber_wings(st, turn_):
+                    open_turns.append(turn_)
+            decide_turn = None
+            if open_turns:
+                decide_turn = open_turns[0]
+            dec = bombers.decide(st, self.d, decide_turn)
             if dec["mode"] == "hold":
                 had_ = (st.raids or {}).get("bomber_stage")
                 bombers.note_stage(st, dec)
@@ -263,8 +259,8 @@ class Session(Merging, SeadTiming):
             else:
                 stg_t = ((st.raids or {}).get("bomber_stage") or {})
                 stg_t = stg_t.get("turn") if stg_t.get("launch") == st.day else None      # v0.41.356 (Phase 10b part 1): the launch turn was drawn when the raid was staged (the turn before it plans the prep); an older stage has none: drawn now
-                bomber_turn = stg_t if stg_t in turns else (pick.choice(turns) if turns else st.turn)
-        keep = {k: v for k, v in (st.raids or {}).items() if k in ("carry", "sead_fail", "bomber_days", "bomber_stage", "bomber_off", "deck_out_to", "retask", "credit", "credit_in", "f117_last", "opening_strike", "carry_frac")}      # S104c: + the F-117A cooldown clock (`f117.cooling`); S104d: + the opening strike's record (`f117.returning`)
+                bomber_turn = stg_t if stg_t in open_turns else (pick.choice(open_turns) if open_turns else st.turn)
+        keep = {k: v for k, v in (st.raids or {}).items() if k in ("carry", "sead_fail", "bomber_days", "bomber_stage", "bomber_off", "deck_out_to", "retask", "credit", "credit_in", "f117_last", "opening_strike", "carry_frac", "cover_learn", "red_cover_learn")}      # S104c: + the F-117A cooldown clock (`f117.cooling`); S104d: + the opening strike's record (`f117.returning`)
         st.raids = {**keep, "day": st.day, "surprise": 0, "surprise_by": {}, "carry": [], "bomber_turn": bomber_turn, "booked": {}}      # v0.41.341 (Phase 5b): the day's raids are drawn turn by turn in `plan_turn` (`raids.turn_raids`); "surprise" adds up the unwarned ones nobody flew, settled overnight
         bc = barcap_.ensure(st)                          # the day's BARCAP areas (made once a day); the standing patrols, guards and the AWACS / tanker windows are planned turn by turn (`plan_turn`, Phase 4b)
         bc["blue_flights"], bc["blue_cover"], bc["support_flights"], bc["blue_committed"] = [], {}, {}, []
@@ -1036,7 +1032,10 @@ class Session(Merging, SeadTiming):
     def _sim(self, rng=None):
         """The war simulator."""
         from .war import WarSimulator
-        return WarSimulator(self.d, rng)
+        from .difficulty import ai_skill
+        # S257: the skill each side's AI flies in DCS (Settings, else the level's), for the air fight's power offsets
+        skills = {"red": ai_skill(self.settings, "red", self.d) or "High", "blue": ai_skill(self.settings, "blue", self.d) or "High"}
+        return WarSimulator(self.d, rng, skills)
 
     # ---- the clock: Skip and Fly take one turn (v0.41.337, campaign rules plan Phase 3) --------------------------------------
     def skip_turn(self) -> dict:
@@ -1245,11 +1244,17 @@ class Session(Merging, SeadTiming):
         results, done = [], []
         for pd in [d for d in st.plan if d["number"] not in skip]:
             pkg = Package.from_dict(pd)
+            from . import cover_learn
+            share = cover_learn.fighter_share(sim, st, pkg)                 # S234: before the roll, how much of its defence is red's fighters
             r = sim.resolve_abstract(st, pkg, force=(forces or {}).get(str(pd["number"])))
             results.append(r)
             done.append((pd, r["roll"]))
             if not r.get("scrubbed"):
                 self._book(book, pkg, r.get("lost_by") or {})
+                if not r.get("held"):
+                    cover_learn.note(st, pkg, r, share)                       # S234: a package that bled to red's fighters: more cover there next time
+                    from . import red_cover_learn
+                    red_cover_learn.note(st, pkg, r)                          # S234b: a red raid stopped by blue's fighters: more escort on that target next time
         self._retire(done)
         return results, book
 

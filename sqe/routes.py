@@ -162,7 +162,8 @@ def cap2_point(sx: float, sy: float, axis_deg: float, leg_nm: float, margin, flo
 
 def plan_route(role: Role, own_base: tuple, g: Geometry, p: RouteProfile, *, is_player: bool,
                tanker_xy: tuple | None, stack_idx: int = 0, spawn: tuple | None = None, spawn_alt_ft: int = 0,
-               spawn_kts: int = 0, jsow: bool = False, jsow_side: float = 0, keep_out=None, agm88_deg: float = 0, rel: str = "") -> list[Wpt]:
+               spawn_kts: int = 0, jsow: bool = False, jsow_side: float = 0, keep_out=None, agm88_deg: float = 0, rel: str = "",
+               player_station: bool = False) -> list[Wpt]:
     """Waypoints from start (takeoff for the player, an in-air 'just departed' spawn for AI) to egress. RTB is added by the builder."""
     wp: list[Wpt] = []
     bx, by = own_base
@@ -229,7 +230,13 @@ def plan_route(role: Role, own_base: tuple, g: Geometry, p: RouteProfile, *, is_
             return out_of_rings(xy, g.all_rings)
         return xy
     wp.append(Wpt("PUSH", *lane_xy(g.push), alt, p.push_kts, "Push on time, check in with AWACS"))
-    st_ = (g.stand or {}).get(key) if role in (Role.TARCAP, Role.ESCORT, Role.SWEEP) else None
+    # S231b: the player's own TARCAP / escort may have a station of its own (max firing range; mission_builder._stand_key)
+    # player_station: a timing call that plans the player's flight as AI (`_push_to_s`) still asks for that flight's own station
+    stand_key = key
+    player_key = (role, id(p), "player")
+    if player_key in (g.stand or {}) and (human or player_station):
+        stand_key = player_key
+    st_ = (g.stand or {}).get(stand_key) if role in (Role.TARCAP, Role.ESCORT, Role.SWEEP) else None
     if st_ is not None and len(st_) >= 5:
         # TARCAP and ESCORT (the package escort): a station of their own, short of the target and outside live SAM cover,
         # where they hold and shoot at what comes in range without chasing it. No IP. The TARCAP gets there first, holds its time and goes
@@ -785,7 +792,7 @@ def objective_wp(wps: list[Wpt]) -> Wpt | None:
 
 
 def _floor_ft(x: float, y: float) -> int:
-    """Lowest altitude (MSL) a flight may be spawned at: 1,500 ft over the highest ground near that point, or 6,000 ft without a ground-height scan."""
+    """Lowest altitude (MSL) a flight may be spawned at: 1,500 ft over the highest ground near that point, or 6,000 ft without a ground-height grid."""
     from . import relief
     h = relief.max_near_m(x, y, 5 * NM)
     return 6000 if h is None else int(math.ceil((h / FT + 1500) / 500.0) * 500)
@@ -795,7 +802,7 @@ def terrain_clear(wps: list[Wpt]) -> int:
     """AI flights hold the altitude of their last waypoint until they get to the next one, so a leg over mountains needs its START altitude above
     the ridges on it. Lifts every waypoint (not the LOW tier, which follows the ground, and not a ground point) to the minimum safe altitude of
     the leg it starts, and the end of the leg to the same, so a descent never ends in a hillside. Returns how many waypoints it lifted.
-    Without a ground-height scan nothing changes. A person flying the flight reads the MSA on the kneeboard instead."""
+    Without a ground-height grid nothing changes. A person flying the flight reads the MSA on the kneeboard instead."""
     from . import relief
     if not relief.available():
         return 0
@@ -817,7 +824,7 @@ def home_leg_ft(a: tuple, b: tuple, alt_ft: float) -> int:
     """v0.41.49: the altitude an AI flight's recovery point (RCV) needs so the leg a -> b home clears the ground. The RCV point is added after
     terrain_clear runs, at a fixed 3,000-6,000 ft, and an AI flight drops to the next point's altitude right after the last one: XO's 2026-10-20
     run had Venom 5-2 level at 3,000 ft MSL for 100 nm over rising ground and lost with nobody shooting. Same margin as terrain_clear (1,000 ft, 2,000 ft over
-    mountains), capped at 20,000 ft. Without a ground-height scan the altitude is unchanged."""
+    mountains), capped at 20,000 ft. Without a ground-height grid the altitude is unchanged."""
     from . import relief
     h = relief.leg_max_ft(a, b)
     if h is None:

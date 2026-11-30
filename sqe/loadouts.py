@@ -159,11 +159,14 @@ class LoadoutLibrary:
 # ---- enemy fighter air-to-air loads, built generically from pydcs's own tables -----------------------
 _HEAVY = ["R_27ER", "R_24R", "R_77", "AIM_7", "R_33", "R_40RD"]      # v0.41.142: + the MiG-31's R-33 and R-40RD
 _SHORT = ["R_73", "R_60", "R_3S", "AIM_9"]
-ENEMY_FIGHTERS = {"MiG_29A", "MiG_29S", "Su_27", "MiG_31", "MiG_21Bis", "MiG_23MLD", "F_4E", "F_5E_3", "MiG_25PD"}      # S90 P3a: + the MiG-25PD (Syria 2000; no Caucasus roster has it)
+ENEMY_FIGHTERS = {"MiG_29A", "MiG_29S", "Su_27", "Su_30", "MiG_31", "MiG_21Bis", "MiG_23MLD", "F_4E", "F_5E_3", "MiG_25PD"}      # S90 P3a: + the MiG-25PD (Syria 2000; no Caucasus roster has it)
 # S90 P3a: a fixed air-to-air kit for a type the generic picker below fills badly. MiG_25PD: pydcs gives it four pylons (1 to 4), all R-40 (1 and 4 also take an APU-60 with an R-60M). The picker would
 # hang three R-40RD and an R-60M; the usual MiG-25PD / MiG-25P fit is two radar-guided R-40R (RD) on the inner pylons and two infrared R-40T (TD) on the outer ones (Wikipedia "Mikoyan-Gurevich
 # MiG-25", the interceptor's armament lines, and the usual photos; from memory, firmness medium). No R-60 / R-73 on it: none was needed for the mix and the 1990s fit carries only R-40s.
-ENEMY_CAP_KITS = {"MiG_25PD": {1: "R_40TD", 2: "R_40RD", 3: "R_40RD", 4: "R_40TD"}}
+ENEMY_CAP_KITS = {"MiG_25PD": {1: "R_40TD", 2: "R_40RD", 3: "R_40RD", 4: "R_40TD"},
+                  # S241: the Su-30 (Level 3, two thirds of the Su-27 fleet): the generic picker hangs five R-27ERs and one R-77, a Su-27 in all but name. The export Su-30MKK / MKI of about 2000
+                  # flew the R-77 as main missile (Wikipedia "Sukhoi Su-30", medium firmness). S236c round-robins against the five blue fighters (2026-11-28, 10 legs each kit): this kit traded 19 Su-30 for 17 blue jets; 2 R-27ER + 4 R-77 traded 20 for 4 (the semi-active R-27ER dies with its shooter)
+                  "Su_30": {1: "R_73", 2: "R_73", 3: "R_77", 4: "R_77", 5: "R_77", 6: "R_77", 7: "R_77", 8: "R_77", 9: "R_73", 10: "R_73"}}
 
 
 def enemy_cap_loadout(cls_name: str) -> dict:
@@ -221,6 +224,7 @@ ENEMY_RADIUS_NM = {"MiG_29A": 250, "MiG_29S": 270, "Su_27": 400, "MiG_31": 450, 
                    # but an interceptor's dash at Mach 2+ burns its fuel (about 300 km at high speed); the table runs about 0.5 to 0.7 of the sheet figure, so 300 sits between the MiG-31 (450) and the MiG-29A (250).
                    # Su_17M4 220 nm: Su-17M4 combat radius about 360 km at low level with 2,000 kg and about 650 km hi-lo-hi (Wikipedia "Sukhoi Su-17"): 220 nm lies between the two and above the Su-25 (160).
                    "MiG_25PD": 300, "Su_17M4": 220,
+                   "Su_30": 400,          # S241: a Su-27-class airframe and fuel load: the Su-27's figure (judgment call)
                    # v0.41.355 (Phase 10a): the Tu-22M3 on a land strike. 1200 nm is the one public figure for an OFAB-250 load (cmo-db.com, Tu-22M3 loadout table: unverified method, low firmness); other
                    # sources give 2,200 to 2,500 km (about 1,200 to 1,350 nm) unrefuelled (airrecognition.com, armyrecognition.com, medium firmness). Judgment call: the Caucasus targets lie 70 to 200 nm from Mozdok, so the figure never limits a strike.
                    "Tu_22M3": 1200}

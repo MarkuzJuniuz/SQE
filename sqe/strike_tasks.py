@@ -19,6 +19,7 @@ from .models import SEAD_AIMS, AssetKind, ObjectiveType, Role
 from .routes import AVOID_NM, FT, AGM88_AI_REACH_NM, AGM88_LAUNCH_NM, JDAM_ALT_FT, JSOW_AXIS_DEG, JSOW_LAUNCH_NM, NM, assign_times, bearing, dist, objective_wp, offset, plan_route
 
 JSOW_ATTACK_S = 240           # a JSOW slinger's release tasks end this long after the launch point's ETA, and it turns for home. Was 120 (v0.41.46; XO's run: releases came 25-60 s before the point). v0.41.362: 240 (judgment call): same marshal-exit lateness as the SLAM-ER (XO's run 2026-11-10 22-33-46, about 95 s late), plus margin
+BOMB_AGL_MIN_M = 300.0        # S245: the lowest pinned bombing height above the target's ground (judgment call: well above the 2 km relief grid's error)
 JSOW_AIM_ERR_M = 100           # a JSOW's aim point is the radar's last-known position give or take this much (the targeting is not perfect)
 DEAD_GATE_BEFORE_TGT_S = 75    # fallback: if the DEAD flight never gets close, the radars are checked this long before its planned target time
 AIR_GATE_KM = 100              # v0.41.214 (XO): was 70, the hold sits outside the MiG-31's P-33 reach (about 120 km) of the fight; judgment call. v0.41.203 text: 70               # v0.41.203: a strike / CAS flight with no radar site to wait on checks the air this far from its target (km); the hold, if any, is out here, short of the fight
@@ -31,7 +32,7 @@ TRACK_RADARS = {"SNR_75V", "snr s-125 tr", "Kub 1S91 str", "S-300PS 40B6M tr", "
 TOR_VARIANTS = {"SA-15"}       # point defences that cover a long-range site and shoot down HARMs, GBUs and JSOWs aimed at it
 TOR_COVER_KM = 12.0           # a Tor this close to a SEAD/DEAD target, or to the strike leg into it, is part of the job: HARMs and JSOWs go at it, the DEAD gate waits for it
 SEARCH_RADARS = {"p-19 s-125 sr", "SA-11 Buk SR 9S18M1", "S-300PS 64H6E sr", "1L13 EWR", "55G6 EWR", "RLS_19J6"}      # S90 P3b: + the SA-5's ST-68U "Tin Shield"
-CAS_ZONE_M = 9000              # the AI CAS engage circle around TGT (m): the column stays within about 2 km of the point (CAS_ENEMY_ADVANCE_M, CAS_PATROL_MAX_M); S92 tried 18000 and put it back (a wider circle only adds neighbouring air defence)
+CAS_ZONE_M = 9000              # the AI CAS engage circle around TGT (m): the column stays within about 2 km of the point (CAS_ENEMY_ADVANCE_M); S92 tried 18000 and put it back (a wider circle only adds neighbouring air defence)
 KPH = 1.852
 
 
@@ -429,12 +430,31 @@ class StrikeTasks:
         radars_ = [u for u in us_ if str(getattr(u, "type", "")) in SEARCH_RADARS]
         return radars_[:1] or us_[:1]
 
+    def _arty_guns(self, package, site=None) -> list:
+        """S233d: the gun and rocket vehicles of red's battery (the target's group without its air defence), else the group's units. [] when the group is not built."""
+        from .front_show import RED_GUN, RED_MLRS
+        from .mission_builder import _vt
+        site = site if site is not None else self.groups_by_asset.get(package.objective.target_id)
+        us_ = list(getattr(site, "units", None) or [])
+        kinds = set()
+        for name in (RED_GUN, RED_MLRS):
+            unit_type = _vt(name)
+            if unit_type is not None:
+                kinds.add(unit_type.id)
+        guns = []
+        for u in us_:
+            if str(getattr(u, "type", "")) in kinds:
+                guns.append(u)
+        return guns or us_
+
     def _ewr_standoff_tasks(self, wp, f, site, package, eta_s=None) -> None:
         """S60 (XO 2026-11-12: EWR strikes are stand-off only): the stand-off weapons of an EWR strike (the F-15E's JSOW-C or the F-16's JSOW-A) on the EWR vehicle: one Bombing task per weapon of the
         flight (Expend One, group attack, the stop time ETA + JSOW_ATTACK_S, as the runway JSOW-Cs of S51), each aimed at the radar vehicle's exact position (S135: no aim error; the scatter spread the JSOW-As' bomblets off a single truck, run 2026-11-20_16-47-20). Not at the
         covering Tors or the site's other vehicles (an EWR has none that matter). ROE Open Fire, designated points only (as every AI strike since v0.41.396), Return Fire once the window ends."""
         us_ = self._ewr_units(package, site)
         a_ = self.state.assets.get(package.objective.target_id)
+        if a_ is not None and a_.kind == AssetKind.ARTILLERY:
+            us_ = self._arty_guns(package, site)                       # S233d: the guns, one weapon on each in turn
         pts_ = [(u.position.x, u.position.y) for u in us_] or ([(a_.x, a_.y)] if a_ is not None else [])
         if not pts_:
             return
@@ -442,8 +462,8 @@ class StrikeTasks:
         wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
         if eta_s is not None:
             rf_ = task.ControlledTask(task.OptROE(task.OptROE.Values.ReturnFire)); rf_.start_after_time(int(eta_s + JSOW_ATTACK_S)); wp.tasks.append(rf_)
-        for _ in range(max(1, f.count * per_)):
-            cx, cy = pts_[0]                                           # S135: every weapon on the truck itself
+        for weapon in range(max(1, f.count * per_)):
+            cx, cy = pts_[weapon % len(pts_)]                          # S135: every weapon on the truck itself (an EWR has one point); S233d: the guns in turn
             bt_ = task.ControlledTask(task.Bombing(mapping.Point(cx, cy, self.t), expend=task.Expend.One, group_attack=True))
             if eta_s is not None:
                 bt_.stop_after_time(int(eta_s + JSOW_ATTACK_S))
@@ -476,7 +496,9 @@ class StrikeTasks:
         each = max(1, JSOW_PER_JET.get(f.aircraft, 2) // len(aims))
         exp = task.Expend.Four if each >= 4 else (task.Expend.Two if each >= 2 else task.Expend.One)
         rng = random.Random(f"{self.state.campaign_id}:{package.id}:{f.id}:jsow")
-        wp.tasks.append(task.OptROE(task.OptROE.Values.WeaponFree))
+        # S239: Open Fire (the designated points only), as the EWR / gun stand-off and every AI strike since v0.41.396. Weapons Free let the jets spend JSOWs on whatever
+        # they saw: server run S233b-front 2026-11-28, two of Cowboy 1's eight went at the front's armour column 31 to 34 km off its aim points.
+        wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
         if eta_s is not None:      # v0.41.47: when the window ends the jet stops hunting: weapons free sent XO's 2026-10-20 Squids on for a third salvo at 21 nm of the SAMs
             rf_ = task.ControlledTask(task.OptROE(task.OptROE.Values.ReturnFire)); rf_.start_after_time(int(eta_s + JSOW_ATTACK_S)); wp.tasks.append(rf_)
         for u in aims:
@@ -492,7 +514,17 @@ class StrikeTasks:
         broke off the run-in). None for a LOW-tier point (height above ground, not pinned) and the SLAM point."""
         if getattr(w, "rad", False) or getattr(w, "name", "") == "SLAM" or not getattr(w, "alt_ft", 0):
             return None
-        return int(round(w.alt_ft * FT))
+        # S245 (XO 2026-11-28, fox 3): DCS takes this height ABOVE THE GROUND, the route's is above the sea. Over the Caucasus depot (ground about 2,310 m) the F-15Es
+        # pinned at 7,620 m climbed to 9,950 to 10,000 m into the release, dropped 3 to 6 of 16 GBU-31s and one was hit by its own bomb (runs S243-depot, S244-depot0;
+        # probe `probes/s245`: a climb into the release left 4 of 16 bombs and 1 of 5 buildings, level flight 16 and 4). So the pin is the route height less the target's
+        # ground height (`relief.ground_m`, the 2 km grid SQE ships), at least BOMB_AGL_MIN_M; no grid: the old figure.
+        from . import relief
+        route_m = w.alt_ft * FT
+        aim_x, aim_y = getattr(w, "aim", None) or (w.x, w.y)
+        ground = relief.ground_m(aim_x, aim_y)
+        if ground is None:
+            return int(round(route_m))
+        return int(round(max(BOMB_AGL_MIN_M, route_m - ground)))
 
     def _bomb_task(self, package, w, alt_m=None):
         """The bombing task at a BOMB waypoint. v0.41.254: a runway strike (a STRIKE with aim RUNWAY) uses DCS's BombingRunway on the target field, so the
@@ -674,7 +706,7 @@ class StrikeTasks:
         cx_, cy_ = ap_.position.x, ap_.position.y
         n_ = self._gbu_total(f) if f.aircraft in JDAM_JETS else 0
         # S138b (XO run 2026-11-21, Syria L3 sortie 11: GBUs at t 1001-1004, then a second pass 150 s later and all four jets shot down): DCS flies each Bombing task as its own run, so
-        # several aim points meant several passes over the field. ONE aim point at the reference point, every GBU on it (`Expend.All`): one pass. `runways.HITS_TO_CLOSE` is 4 (S148): one pass still fits, the jets carry the bombs (every GBU on the one aim point: a 2-jet Viper / Tomcat flight 4, a 4-jet flight 8).
+        # several aim points meant several passes over the field. ONE aim point at the reference point, every GBU on it (`Expend.All`): one pass. `runways.HITS_TO_CLOSE` is 3 (S225): one pass still fits, the jets carry the bombs (every GBU on the one aim point: a 2-jet Viper / Tomcat flight 4, a 4-jet flight 8).
         k_ = 1
         offs_ = [(i_ - (k_ - 1) / 2.0) * RUNWAY_AIM_STEP_M for i_ in range(k_)]
         each_ = n_ // k_ if n_ else 0

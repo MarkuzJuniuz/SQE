@@ -16,11 +16,13 @@ The Mozdok bomber wing and its escort squadron are not part of this (scenario.py
 from __future__ import annotations
 import math
 
-HEAVY = {"MiG_31", "Su_27", "Su_24M", "MiG_25PD"}      # S90 P3a: + the MiG-25PD (a big twin-fin interceptor, the MiG-31's parking class)
-LONG_RANGE = ("MiG_31", "Su_27", "MiG_25PD")            # S90 P3a: + the MiG-25PD (the "long-range fast" interceptor of a roster that has no MiG-31; its field share is set by the Syria roster, `allocate` gives it the uniform desire)
+# S241: the Su-30 (Level 3 only, `split_su30`): two thirds of the Su-27 fleet, XO's share 2026-11-28; a Su-27-class airframe (heavy, long-range)
+SU30_SHARE = {3: 2.0 / 3.0}
+HEAVY = {"MiG_31", "Su_27", "Su_30", "Su_24M", "MiG_25PD"}      # S90 P3a: + the MiG-25PD (a big twin-fin interceptor, the MiG-31's parking class)
+LONG_RANGE = ("MiG_31", "Su_27", "Su_30", "MiG_25PD")            # S90 P3a: + the MiG-25PD (the "long-range fast" interceptor of a roster that has no MiG-31; its field share is set by the Syria roster, `allocate` gives it the uniform desire)
 MIG31_SHARE = {2: 0.15, 3: 0.50, 4: 0.75}             # share of a field's long-range jets that are MiG-31, by the field's tier (v0.41.163, XO 2026-10-27: flipped, the interceptor sits deep under ground control, the Su-27 holds the fringe)
-ORDER = ("MiG_31", "MiG_25PD", "Su_27", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis", "Su_24M", "Su_17M4", "Su_25")      # allocation order: the fighters first (every field gets some), then the strikers fill what parking is left
-FIGHTERS = ("MiG_31", "MiG_25PD", "Su_27", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis")
+ORDER = ("MiG_31", "MiG_25PD", "Su_27", "Su_30", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis", "Su_24M", "Su_17M4", "Su_25")      # allocation order: the fighters first (every field gets some), then the strikers fill what parking is left
+FIGHTERS = ("MiG_31", "MiG_25PD", "Su_27", "Su_30", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis")
 LIGHT_FIGHTERS = ("MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis")                # the fighter types `consolidate` may swap (not heavy: parking caps; not MiG-31: depth gradient)
 STRIKERS = ("Su_25", "Su_24M", "Su_17M4")                                                    # `consolidate` swaps these among themselves too (v0.41.438)
 FIGHTER_FLOOR = 4                                       # every field keeps at least this many fighters (a pair of pairs): the old rule "every wing keeps a fighter squadron"
@@ -113,7 +115,7 @@ def tidy_small(plan: dict, fields: list, cap_heavy: dict | None = None, least: i
     heavy-parking cap is skipped."""
     big = 10 ** 6
     for f in fields:
-        for group in (LIGHT_FIGHTERS + ("Su_27",), STRIKERS):                      # the MiG-31 depth "spice" blocks stay as they are
+        for group in (LIGHT_FIGHTERS + ("Su_27", "Su_30"), STRIKERS):                      # the MiG-31 depth "spice" blocks stay as they are
             for _ in range(8):
                 small = sorted((plan[f][k], k) for k in group if 0 < plan[f].get(k, 0) < least)
                 moved = False
@@ -165,7 +167,7 @@ def allocate(level: int, fields: list, weight: dict, tier: dict, cap_all: dict, 
             continue
         if t == "MiG_31":
             desire = {f: weight[f] * MIG31_SHARE.get(tier.get(f, 3), 0.5) for f in fields}
-        elif t == "Su_27":
+        elif t in ("Su_27", "Su_30"):                                  # S241: the Su-30 (a Caucasus Level 3 roster of Su-30s) shares the Su-27's depth rule
             if roster.get("MiG_31", 0) > 0:
                 desire = {f: weight[f] * (1.0 - MIG31_SHARE.get(tier.get(f, 3), 0.5)) for f in fields}
             else:                                                       # S195: a roster with no MiG-31 (Caucasus Level 3: only MiG-29S and Su-27): the Su-27 follows the field weights alone
@@ -214,7 +216,32 @@ def allocate(level: int, fields: list, weight: dict, tier: dict, cap_all: dict, 
     fighter_floor()                                                   # once more after the lone jets moved
     consolidate(plan, fields, cap_heavy)
     tidy_small(plan, fields, cap_heavy)
+    split_su30(plan, level)
     return {f: p for f, p in plan.items() if p}
+
+
+def split_su30(plan: dict, level: int) -> None:
+    """S241 (XO 2026-11-28: "put those red jets on L3", "How about 2/3 of it su30?"): after the allocation, SU30_SHARE[level] of each field's Su-27s are Su-30s.
+    Same parking class and depth rule as the Su-27, so nothing else moves. No lone jet: a part of 1 goes with the other part."""
+    share = SU30_SHARE.get(level, 0.0)
+    if share <= 0:
+        return
+    for field in sorted(plan):
+        su27 = plan[field].get("Su_27", 0)
+        if su27 <= 0:
+            continue
+        su30 = int(round(su27 * share))
+        if su27 - su30 == 1:
+            su30 = su27
+        if su30 == 1:
+            su30 = 0
+        if su30 <= 0:
+            continue
+        plan[field]["Su_30"] = su30
+        if su27 - su30 > 0:
+            plan[field]["Su_27"] = su27 - su30
+        else:
+            del plan[field]["Su_27"]
 
 
 def cut(aid: str, wing_name: str, types: dict, max_size: int) -> list:

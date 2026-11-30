@@ -23,7 +23,8 @@ from .difficulty import ai_skill
 from .aircraft import AIRCRAFT
 from .loadouts import BOMBER_TYPES, ENEMY_FIGHTERS, enemy_arm_loadout, enemy_bomber_loadout, enemy_cap_loadout, enemy_land_bomber_loadout, enemy_standoff_loadout, enemy_strike_loadout
 from .models import AssetKind, BaseKind, ObjectiveType, Role
-from .raids import KH59_LAUNCH_NM       # S209: the plan needs it too (the way in is measured from the launch point)
+from .raids import KH59_FLY_S, KH59_LAUNCH_NM       # S209: the plan needs it too (the way in is measured from the launch point)
+from .raids import AWACS_DASH_ALT_FT as AWACS_DASH_ALT_FT_PLAN, AWACS_DASH_LAUNCH_NM as AWACS_DASH_LAUNCH_NM_PLAN      # S181 P3b: the booking and the mission use the same figures
 from .red_air_picture import CALLIN_LUA, CALLIN_LUA_DELAY_S, CALLIN_MIN_NM, CALLIN_REACH_NM, a2a_zone_nm
 from .support_caps import SUPPORT_CAP_ZONE_NM
 from .routes import AVOID_NM, FT, NM, RAID_IP_NEAR_NM, RAID_SA11_NM, Wpt, avoid_circles, bearing, dist, offset
@@ -35,6 +36,12 @@ BLUE_CALLIN_CV_NM = 60        # the carrier BARCAP answers a hotspot at most thi
 RAID_PUSH_NM = 10             # v0.41.29: a raid's PUSH, this far from its marshal toward the target (blue's is up to 10 nm)
 RAID_MSHL_MIN_NM = 60         # ...its marshal is at least this far from the target (judgment call: well outside blue's Patriot reach)
 RAID_MPS = 232.0              # a red raid's speed (450 kts), the same figure its placement always used
+# S181 P3b: the AWACS dash (judgment calls from the plan doc; the MiG-31's R-33 / the MiG-25PD's R-40 reach of about 60 nm and the high, fast profile: public data sheets, from memory, firmness low)
+AWACS_DASH_ALT_FT = AWACS_DASH_ALT_FT_PLAN       # 40,000 ft: the booking reads the Patriot ring at the same height (`raids`)
+AWACS_DASH_KPH = 1500         # about Mach 1.4 at 40,000 ft (what DCS's AI will hold for a long dash is to be measured)
+AWACS_DASH_HOME_KPH = 900
+AWACS_DASH_LAUNCH_NM = AWACS_DASH_LAUNCH_NM_PLAN  # 60: its launch point, this far from the E-3's station on the line from its field (the booking tests the same line)
+AWACS_DASH_LEAD_S = 480       # it is at its launch point this long before the raid's time over target (the E-3 is the first thing to go)
 RAID_MIN_NM = 40              # ...a raid with no time to hold starts no closer than this to its target (it is late instead)
 RAID_ESCORT_AHEAD_NM = 4.0    # v0.41.296 (XO 2026-11-05: "the Su-27s are in front of their package"; he first thought 10 nm too much): the fleet raid's escort group flies this far AHEAD of the bomber group it guards. JUDGMENT CALL: no public source gives a spacing (Chipman 1990 says Su-27s "may be tasked to escort" Badgers / Backfires; CIMSEC's Backfire piece has no formation detail)
 RAID_ECHELON_NM = 1.5         # ...and the bomber groups of the fleet raid fly in a loose echelon: group by group this far to the side of the line (centred on it), each one RAID_GROUP_GAP_S behind the last. JUDGMENT CALL, same as above
@@ -90,6 +97,8 @@ RAID_STAGED_GAP_S = 15        # a staged raid's groups push this far apart (the 
 RAID_SHARED_START_M = 1000    # S194 (found in the U708 server run: 11 raid aircraft died at t=0 to 2 s): two raid groups that would start in the air within this of each other...
 RAID_SHARED_START_STEP_M = 300  # ...get their own level, each this much lower than the one before (about 1,000 ft, the usual vertical separation; judgment call, the S26 marshal step of 150 m was for groups on one orbit)
 RAID_MSHL_STEP_M = 150        # each group orbits the marshal this much lower than the one before (no two share a level)
+RAID_MSHL_SIDE_M = 600.0      # unstaged groups on one marshal start (and orbit) this far apart across the route, four lanes, as a staged raid's groups do (S195s: one point and
+                              # 150 m of height were not enough for jets forming up; 600 m is the staged raid's spacing, judgment call)
 RAID_ESCORT_ABOVE_M = 300     # S169: the lowest escort flies this far above the HIGHEST bomber lane (judgment call: about the 1,000 ft vertical separation, 305 m), the next escort groups RAID_MSHL_STEP_M higher each. The Escort task holds
                               # a point 300 m above its own bomber, which with the 150 m lane grading put the escort of group 4 exactly in group 2's lane (T3e, t=1145: a RAID-E MiG-23MLD and a RAID-B Su-24M collided at 8,994 m); the first fix
                               # (every escort at one level) made two escort groups collide over the marshal (round 1, t=1101): so every escort group has a level of its own
@@ -715,7 +724,7 @@ class RaidSpawns:
             self._commit_register("red", g, blue_commit.red_reach_nm(pk["type"]), 0, tot_s + 3600)      # S160: a red raid-defence pair commits once airborne
             names = []
             for j, u in enumerate(g.units, 1):
-                u.name = f"ENM-{a.id}-R{k}-{j}"; u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
+                u.name = self._red_unit_name(f"ENM-{a.id}-R{k}-{j}"); u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
             g.set_skill(skill)
             if o.enemy_unlimited_fuel:
                 g.points[0].tasks.append(task.SetUnlimitedFuelCommand(True))
@@ -1070,11 +1079,79 @@ class RaidSpawns:
             return
 
     # ---- bomber raid on the fleet: already en route from the first second, along a real path from their base ----------------
+    def _blue_e3_group(self):
+        """The E-3's group in this mission, or None (no AWACS on station, or the carrier's E-2C only)."""
+        for country in self.m.coalition["blue"].countries.values():
+            for group in country.plane_group:
+                if group.units and group.units[0].type == "E-3A":
+                    return group
+        return None
+
+    def _spawn_awacs_dash(self, package, tot_s, manifest):
+        """S181 P3b: the MiG-31 / MiG-25PD dash that rides with this raid (`raids.plan_awacs_dash`): high and fast from its field straight at the E-3's station, so that it is
+        AWACS_DASH_LAUNCH_NM from the station AWACS_DASH_LEAD_S before the raid's time over target; it attacks the E-3's group (an AttackGroup task, when the E-3 is in the mission,
+        else a fighter sweep through the station), then flies home. Late-activated when it would start before the mission does. The player's own flight is never scripted by this."""
+        dash = (package.extra or {}).get("awacs_dash")
+        if not dash:
+            return
+        field = self.state.assets.get(dash.get("wing", ""))
+        cls = getattr(planes, str(dash.get("type", "")), None)
+        if field is None or cls is None:
+            return
+        sx, sy = float(dash["station"][0]), float(dash["station"][1])
+        speed_ms = AWACS_DASH_KPH / 3.6
+        alt = AWACS_DASH_ALT_FT * FT
+        launch = offset(sx, sy, bearing(sx, sy, field.x, field.y), AWACS_DASH_LAUNCH_NM * NM)
+        arrive_s = max(60.0, float(tot_s) - AWACS_DASH_LEAD_S)
+        to_launch = dist(field.x, field.y, launch[0], launch[1])
+        start_s = arrive_s - to_launch / speed_ms
+        # with no time to fly in from its field, it still starts over its field (at the mission's start) and arrives late, like a raid with no time to hold;
+        # it is never placed part-way, inside blue's SAM and ship rings (server run 2026-11-27: a pair placed 25 km short of its launch point died to SM-2ER in 3 minutes)
+        start = (field.x, field.y)
+        if start_s < 0:
+            start_s = 0.0
+
+        def pt(x, y):
+            return mapping.Point(x, y, self.t)
+
+        name = f"Raid Dash {package.number}"
+        g = self.m.flight_group_inflight(self.red, name, cls, pt(*start), int(alt), int(AWACS_DASH_KPH), task.FighterSweep, group_size=int(dash.get("n", 2)))
+        # on the way in it only shoots back: the sweep's own "engage any fighter" task goes (server run 2026-11-27: the pair fought every F-16 it met and never reached the E-3)
+        kept_tasks = []
+        for first_task in g.points[0].tasks:
+            if getattr(first_task, "Id", "") != "EngageTargets":
+                kept_tasks.append(first_task)
+        g.points[0].tasks = kept_tasks
+        g.points[0].tasks.append(task.OptROE(task.OptROE.Values.ReturnFire))
+        g.points[0].tasks.append(task.OptRTBOnBingoFuel(True))
+        e3 = self._blue_e3_group()
+        g.add_waypoint(pt(*launch), int(alt), int(AWACS_DASH_KPH), "LAUNCH")
+        # at its launch point it opens fire, at the E-3 when it is in the mission (else at whatever it meets on the way through the station)
+        g.points[-1].tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
+        if e3 is not None:
+            g.points[-1].tasks.append(task.AttackGroup(e3.id))
+        else:
+            g.points[-1].tasks.append(task.EngageTargets(int(AWACS_DASH_LAUNCH_NM * NM), [task.Targets.All.Air]))
+        g.add_waypoint(pt(sx, sy), int(alt), int(AWACS_DASH_KPH), "STN")
+        g.add_waypoint(pt(field.x, field.y), int(alt), int(AWACS_DASH_HOME_KPH), "RTB")
+        load = enemy_cap_loadout(dash["type"])
+        names = []
+        for k, u in enumerate(g.units, 1):
+            u.name = self._red_unit_name(f"RAID-D{package.number}-{k}")
+            u.pylons = copy.deepcopy(load)
+            names.append(u.name)
+            self._note_jam(u)
+        g.set_skill(getattr(Skill, ai_skill(self.o, "red", self.d), Skill.High))
+        if start_s >= 30:
+            self._late(g, start_s)
+        manifest.add("enemy_air", field.id, names, ac=dash["type"])          # charged to its own wing and type
+
     def _spawn_raid(self, package, sx_, sy_, tot_s, geom, manifest):
         st, d, r = self.state, self.d, self.vrng
         ex = package.extra
         if not ex:
             return
+        self._spawn_awacs_dash(package, tot_s, manifest)                 # S181 P3b
         # S183 rule 2: wave 2 of a layered SEAD raid is built only when wave 1 is in this mission (`_layer_present`) and flown (`_layer_gone`: wave 1 had already struck); the war sim resolves it then
         layer_of = ex.get("layer_of") or ex.get("flank_after")          # S186: a flank raid waits for its SEAD raid like a second layer does
         your_own = package.objective.id == getattr(self, "_anchor_objective_id", None)      # S209: the raid you were sent to stop is never left out (you would take off to nothing)
@@ -1305,8 +1382,10 @@ class RaidSpawns:
                 if already_here:
                     m_alt = alt - already_here * RAID_SHARED_START_STEP_M
                 self._raid_air_starts.append((pos[0], pos[1]))
+            mshl_slot = None
             if sl is None and hold is not None:                # S26 (run 12-38-58: three groups on one marshal point at one level collided at t=0): an unstaged group on the marshal gets its own level too
                 m_alt = alt - mshl_lvl[0] * RAID_MSHL_STEP_M
+                mshl_slot = mshl_lvl[0]
                 mshl_lvl[0] += 1
             r_alt = m_alt if (sl or m_alt != alt) else alt     # v0.41.263: a staged group keeps its own level the whole way (they used to climb to one common level and meet)
             g = None
@@ -1339,6 +1418,12 @@ class RaidSpawns:
                     h_ = bearing(rem[0][0], rem[0][1], pos[0], pos[1]) + 90
                     pos = offset(pos[0], pos[1], h_, ((sl["mk"] % 4) - 1.5) * 600.0)
                     act = 0.0
+                elif mshl_slot is not None and rem:
+                    # marshal spread (S195s server run, 2026-11-24: Raid Bomber 4's and Raid Sweep 1's wingmen collided at 0:06): every unstaged group started on
+                    # the very same marshal point, 150 m above the next, its jets 10 m apart; forming up into the orbit they met. They start side by side
+                    # instead, like a staged raid's groups (RAID_MSHL_SIDE_M apart across the route, four lanes), each still on its own level, and orbit there
+                    side_heading = bearing(rem[0][0], rem[0][1], pos[0], pos[1]) + 90
+                    pos = offset(pos[0], pos[1], side_heading, ((mshl_slot % 4) - 1.5) * RAID_MSHL_SIDE_M)
                 g = self.m.flight_group(self.red, name, cls, None, pt(*pos), altitude=m_alt, speed=450 * KPH, maintask=task_cls, group_size=count)
                 if hold is not None:                           # its marshal: orbit until it must push
                     ct_ = task.ControlledTask(task.OrbitAction(int(m_alt), int(450 * KPH), pattern=task.OrbitAction.OrbitPattern.Circle))
@@ -1482,12 +1567,18 @@ class RaidSpawns:
                 aim_at = runway_points[gi % len(runway_points)]
             g = build_group(f"Raid Bomber {rn_['bg'] + 1}", cls_b, n_, task_b, bomber=True, shift=bsh_[gi], lateral_nm=lat_[gi], home=home_of(aid_), path_=bpa_[gi], L_=bLk_[gi], aim_at=aim_at)
             rn_["bg"] += 1
+            # S215a: how long its weapons fly after it launches or bombs, so the debrief knows when the target can show the damage
+            weapons_fly_s = 0.0
+            if sead_r:
+                weapons_fly_s = float(arm_fly_s(pk_kind[bpk_[gi]]))
+            elif kh59_r:
+                weapons_fly_s = float(KH59_FLY_S)
             names = []
             for u in g.units:
                 rn_["bu"] += 1
-                u.name = f"RAID-B-{rn_['bu']}"; u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
+                u.name = self._red_unit_name(f"RAID-B-{rn_['bu']}"); u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
             manifest.add("enemy_air", aid_, names, ac=t_, raid_base=cvb.id, raid_aim=aim, raid_label=package.objective.description.replace("Intercept a raid on ", "").replace("Intercept an air attack on ", ""),
-                         raid_arrive_s=float(hit_s + bsh_[gi]), raid_group=g.name, raid_kh59=kh59_r, **({"raid_pkg": int(bpk_[gi])} if sead_r else {}))          # S46: each group is charged to its own wing and type (the debrief takes a loss off that squadron)
+                         raid_arrive_s=float(hit_s + bsh_[gi]), raid_group=g.name, raid_kh59=kh59_r, raid_weapons_s=weapons_fly_s, **({"raid_pkg": int(bpk_[gi])} if sead_r else {}))          # S46: each group is charged to its own wing and type (the debrief takes a loss off that squadron)
             bomber_gs.append(g)
         self.sead_report = sead_rep                                # B2: read by the checks
         self._spawn_raid_target(package, cvb, aim, dx, dy, manifest)
@@ -1535,6 +1626,6 @@ class RaidSpawns:
                 en = []
                 for u in eg.units:
                     rn_["eu"] += 1
-                    u.name = f"RAID-E-{rn_['eu']}"; u.pylons = copy.deepcopy(eload); en.append(u.name); self._note_jam(u)
+                    u.name = self._red_unit_name(f"RAID-E-{rn_['eu']}"); u.pylons = copy.deepcopy(eload); en.append(u.name); self._note_jam(u)
                 manifest.add("enemy_air", eaid_, en, ac=et_)                    # S46: charged to the escort member's own wing and type
         self._raid_asm_triggers(asm, path, pt)

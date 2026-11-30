@@ -1,5 +1,153 @@
 # CHANGES.md
 
+## v0.41.745, strikes, SAM losses and intercepts you do not fly, as DCS shows them
+More of the war you do not fly now follows the 56 test turns flown all-AI in DCS: supply strikes take about half a site, not four fifths; strikes behind a SEAD hit seven times in ten; strikes with their own SEAD escort and Standoff Strikes have their own measured odds; jets lost to SAMs and ground fire match DCS for each kind of package (more for close air support and strikes behind a SEAD, fewer for Standoff DEAD); intercepts of red's raids cost about one blue jet in seven. Syria's Level 3 red flies mostly MiG-29S now, with room again for its Su-24M bombers (about 70, against 28 Su-25s); Level 3 stays a hard fight on both maps.
+
+## v0.41.744, AI skill counts in the air war you do not fly
+The air fights of unflown packages now count each side's AI skill, as measured in DCS duels between AI pilots of different skills: Average pilots fight at about half the strength of High ones, Good and Excellent about the same as High. Level 1's Average red loses more of those fights; your Settings choice of skill per side counts too.
+
+## v0.41.743, the air war refitted on all 56 DCS test turns
+The air fights of the packages you do not fly are fitted again, now on all 56 whole turns flown all-AI in DCS (35 before): strikes and close air support meet a few more red fighters, and blue loses a little less in each fight. To keep Level 3 a hard fight, Syria's red gets 12 more fighters (about 343 jets) and red's Caucasus wings at Levels 2 and 3 get their replacements every 12 hours. Levels 1 and 2 are unchanged.
+
+## v0.41.742, guides brought up to date
+The campaign guide was rechecked against the code: the red airfield counts (12 and 14 on the Caucasus at Levels 2 and 3, 5, 11 and 15 on Syria), Syria's Level 3 jets (about 336 placed of 402), its Su-30 bomber escorts and Su-25 raids, today's war lengths and the SAM sites at each red field. The theatre-pack guide lists the new `red_repl_min` key. The README screenshots are rendered again from the current windows.
+
+## v0.41.741, the air war you do not fly, as DCS fights it; a bigger red at Level 3
+The packages nobody flies now have their own air fight, measured on whole turns flown all-AI in DCS: about as many red fighters as the briefing expects come up (more against DEAD packages near red's SAM sites, few against quick strikes), and both sides lose jets as they did in DCS. Red's air force now wears down when it fights, so Level 3 gets more of it: Syria adds Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah and about 340 jets; the Caucasus adds Novorossiysk and Krasnodar-Pashkovsky, 324 jets and more SAM sites at every field, and red's Caucasus wings at Levels 2 and 3 get replacements every 16 hours. Level 3 stays a hard fight; Levels 1 and 2 are unchanged.
+
+## v0.41.740, Fly can start DCS for you (experimental)
+A new experimental setting, Launch DCS Into the Sortie (Settings > DCS Integration, off by default): after Fly, SQE starts DCS. In single player it opens straight on the sortie's briefing; with the local dedicated server option it joins the server by itself and puts you in your flight lead's slot. Nothing is started when DCS is already running.
+
+## v0.41.739, Syria Level 3: red flies its best jets
+On Syria at Level 3, red's fighters are now all MiG-29S and Su-30 (the MiG-29As and Su-27s are gone, and the bomber escorts fly the Su-30 too), and its strike force is mostly Su-24M with Su-25s for the front in place of the Su-17s. Syria Level 3 is now the harder theatre: in test wars blue wins about half.
+
+## v0.41.738, the war's fighter strengths measured in DCS at High skill
+The strength of each fighter type in the fights you do not fly now comes from hundreds of DCS duels between every blue and every red fighter, flown with the AI at High skill as SQE flies it, in pairs and in uneven fights, at long range and up close. The F-15C is now the strongest blue fighter; the F-14s count for less than before (their first shots are strong, but they are caught once the fight closes); red's Su-30 and MiG-29S still lead red but count for less against blue than first guessed. Each theatre's overall air strength stays where it was tuned.
+
+## v0.41.737, red raids no longer collide on their marshal at the start
+A red raid that starts the mission holding on its marshal point (a SEAD raid waiting for its time) had every group on the same spot, each only 150 m above the next. Jets forming up could collide in the first seconds. Its groups now start and orbit side by side, 600 m apart, each still at its own height.
+
+## v0.41.736, the war's air fights count each jet type
+In the fights you do not fly, the war now counts each fighter by how well its type did in DCS head-to-head tests, not one jet as good as another. A Su-30 or MiG-29S counts for far more than an old MiG-23 or MiG-21, and an F-14 with Phoenix missiles for more than an F-16C. Each theatre's overall air strength stays where it was tuned, so Level 3 is as hard as before; what changes is that losing its best fighters now hurts red more.
+
+## v0.41.735, guides brought up to date
+The campaign guide now explains how bomb fuzes are set for the target and that AI bombers keep their height over the target. The theatre-pack guide lists the new `bomber_escort_type` key (the type of a level's bomber escorts).
+
+## v0.41.734, AI bombers over high ground drop their whole load
+AI strike flights now keep their planned height over the target instead of climbing before they drop. Over high ground (the Caucasus mountains) they used to climb 2 km or more into the release, dropped only a few of their bombs and once hit themselves with their own bomb. In a test over the Caucasus a four-ship now released 11 of its 16 bombs on its first pass, where before it released 5, late.
+
+## v0.41.733, bomb fuzes set for the target
+Blue's bombs, AI and yours, now have their fuze delay set for what the package attacks: no delay against vehicles, SAM sites, artillery and fuel, a short delay against buildings so the bomb goes off inside, and a longer one against runways. It applies to every bomb DCS gives fuze settings (laser-guided bombs, JDAMs, Mk-80 series); cluster bombs and stand-off weapons are unchanged.
+
+## v0.41.732, F-14 RIO "Setup Bombs" (experimental)
+With the F-14 RIO Enhancements installed, a strike job's F10 > Other > RIO Enhancements menu now has Setup Bombs once the LANTIRN is on: Arm Singles or Arm Pairs. Jester selects the bomb stations, the bomb type, computer-target attack and single or pairs delivery, points the LANTIRN at the target point and zooms in; in the F-14B(U) he sends the target coordinates to the JDAMs. He also sets the fuze for the bombs and the target (nose for Mk-80s, nose/tail for Snakeyes, the electrical fuze instant against vehicles and sites, delayed against buildings and runways). An F-14 strike flight's kneeboard now shows laser code 1688, the code its LANTIRN and bombs use. Update the installed RIO script in Settings > DCS Integration.
+
+## v0.41.731, the Su-30 joins red at Level 3
+At Level 3 red flies the Su-30, armed with six R-77 active-radar missiles and four R-73s: on the Caucasus it replaces every Su-27, bomber escorts included, and in Syria two thirds of them. In DCS tests its missiles keep homing after it is shot down, so it trades about one for one with blue's fighters. Blue's F-117As now return to a target two days after striking it (was seven), so they fly more of their night jobs. Levels 1 and 2 are unchanged.
+
+## v0.41.730, AI bombers stick to their targets
+AI JSOW flights on a Standoff DEAD and the AI air strikes over a front battle now attack only their own targets, like every other AI strike. A JSOW flight had been spending spare weapons on whatever it saw on the way, once on an armour column 30 km from its SAM site.
+
+## v0.41.729, loss details no longer crowded out by buildings
+The mission's record of why each aircraft or vehicle was lost (last hit, fuel, height) keeps up to 200 entries. Destroyed buildings no longer take those places, so a busy Syria mission keeps the detail for every unit lost. Scoring was never affected.
+
+## v0.41.728, strikes on red's artillery
+Red's gun battery behind each ground sector is now a real target. Where our troops are in contact, blue plans a strike on it: a plain bombing strike, or a Standoff Strike with F-16C or F/A-18C JSOW-As when a radar SAM covers the guns (under an SA-10 or SA-11 it waits for the DEAD job). With its guns gone, red fights that sector's nightly battle at 80% strength until the battery is rebuilt (a quarter a day). When the sector's battle is on the map, the guns firing at our line are the battery you bomb.
+
+## v0.41.727, a second platoon on each side of the front
+A side with 40 or more strength in a front battle's sector now has a second, dug-in platoon in reserve, 800 m behind its first group: M113s and a Humvee for blue, BMP-1s and a BTR for red. The guns fire at both of the other side's groups, and a platoon that loses half its vehicles pulls back too. Its losses cost its side's strength in that sector, sharing the cap a front battle already had. Like the guns, the platoons go in only where the unit limit still has room.
+
+## v0.41.726, the front battles come alive
+A front battle on the map now has artillery: behind each side a gun battery, and rocket launchers (blue at every level, red at Level 3), fire into the other side's line every few minutes, and smoke columns burn at both lines. The two sides stand 2 km apart: a balanced sector is an artillery duel, and the stronger side moves up into a direct-fire clash. A group that loses half its vehicles pulls back instead of fighting to the last one. The guns are scenery: they go in only where the unit limit still has room after every flight.
+
+## v0.41.725, F-14 Hunt Bandit calls off for now
+The F-14's Hunt Bandit, Hunt Next and Hunt Off calls are no longer added to the RIO Enhancements menu, and enemy aircraft keep their usual names. The navigation calls stay, and so does the Settings page. Jester's own lock commands work as before.
+
+## v0.41.724, red learns from its raids
+At Levels 2 and 3, when blue's fighters stop a red raid you do not fly (or it gets through but loses two or more bombers), red's next raid on that target brings one more escort pair. After a second such loss it brings two, and a SEAD raid also gets one more package of anti-radiation jets and a bigger sweep, within the raid's limits. The extra jets come out of red's other raids and fade after a couple of quiet days. Caucasus Level 3 gets a little harder for blue and Syria Level 3 a little easier; Levels 1 and 2 play as before. The campaign guide now explains both sides' learning.
+
+## v0.41.723, blue sends more cover where red's fighters bled it
+When a strike, DEAD or CAS package that you do not fly fails, or loses jets, mostly to red's fighters, blue's planners expect more fighters in that area. The next packages there get a bigger TARCAP and then a Fighter Sweep ahead of them. The extra cover fades after a couple of quiet days, and its jets come out of the other jobs. Level 3 Caucasus gets a little easier for blue; Syria and Levels 1 and 2 play as before.
+
+## v0.41.722, cover stations from measured missile ranges
+SQE now carries the launch ranges each fighter's missiles showed in DCS test duels (AI against a defending target, three heights). Where a TARCAP or escort station is set by a missile's reach, it now uses the flight's own type and height: AI flights the range at which DCS's AI shoots best, your own flight the longest range it fires at. Today the cover usually takes the nearest safe point on the enemy's way into the package, so most missions fly as before.
+
+## v0.41.721, the AWACS sends its guards
+While an AWACS is up, it now sends the AI fighters guarding it, and those guarding the tankers, at enemy fighters that come within 80 nm of what they guard. They no longer wait until their own radar picks the bandits up. The guard follows the AWACS or tanker when it pulls back, and breaks off when the threat turns away. A text message shows it ("COWBOY 3: committing, bandits 70 miles from Overlord 1").
+
+## v0.41.720, red's fast interceptors go for the AWACS
+At Levels 2 and 3, alongside a big SEAD raid near the AWACS, red can now send a pair of MiG-31s (or Su-27s where it has no MiG-31 free) high and fast at the E-3 on its orbit, to fire long-range missiles and turn for home. Red only tries it when its way in is clear of blue's Patriots and the carrier group's missiles, so it comes late in a war, once blue's defences have thinned. At most one such dash a day. They hold their fire until they are close to the AWACS, and the intercept briefing names them.
+
+## v0.41.719, packages you do not fly lose jets more like they do in DCS
+The war's figures for blue's losses now follow DCS test missions: a plain supply strike loses fewer jets than before, a strike behind a SEAD and a stand-off DEAD package lose more (halfway to what DCS showed). Level 3 gets a little harder; Levels 1 and 2 are unchanged.
+
+## v0.41.718, red's carrier raid flies once its runway is repaired
+When blue has cut the Tu-22M3 fields, red no longer sits the whole day out: it plans its carrier raid for the first turn a bomber field is open again, and a staged raid is called off only if no turn of its day opens. More carrier raids reach the fleet at Levels 2 and 3 in the Caucasus.
+
+## v0.41.717, no red site ends up in the sea
+A red SAM site that pulls back or moves after a hit, and the guard that goes with it, now always lands on dry ground. One road supply spot on the Caucasus coast that lay in the water is no longer used. New Caucasus campaigns lay out their road supply sites a little differently.
+
+## v0.41.716, the ground fight starts when the CAS flight arrives
+In a CAS mission both columns now reach their meeting point about a minute before your time on target. They used to get there 5 to 15 minutes early, because DCS skipped the short detour meant to delay them. A column with time to spare waits where it starts, then drives in slowly.
+
+## v0.41.715, a warning when red goes for your runway or the AWACS's
+The red intelligence strip at the top (the one the carrier raid uses) now also shows when a red raid you can see is expected on your own field's runway or on the E-3's. While such a runway is cut, it says what that means: why you cannot fly from your field and for how long, or that no E-3 can take off and raids beyond the Hawkeye's reach may come unseen.
+
+## v0.41.714, red goes for the AWACS's runway first
+At Levels 2 and 3, when red raids one of your airfields, it now goes first for the field your E-3 flies from, as long as an E-3 can still take off there.
+
+## v0.41.713, the Hawkeye alone sees only near the fleet
+With the E-3 up, every red raid is seen as before. When only the carrier's E-2C is up, it sees a raid only when its target or the last 100 nm of its way in lies within 160 nm of the carrier; the others come unseen, so you do not get to intercept them.
+
+## v0.41.712, a cut runway grounds the AWACS and the tankers
+When red cuts the runway of the field your E-3 and KC-135s fly from, they stay on the ground until it is repaired; one already on station finishes its shift. Without the E-3 up, raids can come unseen. The carrier's E-2C and S-3B are not affected.
+
+## v0.41.711, ground columns stay out of the sea
+No column starts in the sea or drives across it: every straight cross-country leg is checked against the water map. Where the straight way in from our side is water, the friendly task force and its JTAC come round along the coast instead, as far from the enemy as before.
+
+## v0.41.710, shipped map data only, no terrain scans
+SQE now reads only the map data that ships with it, with a new land and water map of the Caucasus and Syria; a terrain scan in your Saved Games folder is no longer used.
+Sites are placed against the real coast and ground columns drive on the roads for everyone. A campaign you already have may move a few sites back from the shore when you open it.
+
+## v0.41.709, three hits cut a runway
+A runway is now cut when 3 bombs or missiles hit it (it was 4), so a two-jet flight with 4 GBUs can afford one miss. The same rule holds for red's Kh-59M raids on your fields.
+
+## v0.41.708, supply strikes you do not fly hit as hard as they do in DCS
+A strike on a depot or fuel farm with no air defence job in front of it, resolved by the war, now succeeds about nine times in ten and takes four fifths of a full site, as measured in DCS test missions. Before, it took about a third. The Lutorin works are unchanged. Level 3 is a little easier for blue.
+
+## v0.41.707, a supply site is its buildings
+Destroying all the buildings of a depot, fuel farm or plant now destroys it. Before, the guard vehicle counted as part of the site, so a site with every building burned could keep a fifth of its health. The guards no longer count either way.
+
+## v0.41.706, F-14 RIO Enhancements (experimental)
+RIO Navigation and RIO Radar are now one: one Install button in Settings > DCS Integration, and one menu, F10 > Other > RIO Enhancements (Your Nav, My Nav, Turnpoints, Hunt Bandit, Hunt Next, Hunt Off). If you had one of them installed, click Install again to get both.
+
+## v0.41.705, supply strikes aim at a building
+On a supply site with several buildings, the target point was open ground between them, so bombs dropped on it hit nothing. It is now the building nearest that spot: your target steerpoint and kneeboard coordinates too. AI jets with GPS bombs still spread them over all the buildings.
+
+## v0.41.704, red no longer loses a jet that flew home
+After a mission, a red raid that got through to its target still cost red one aircraft, even when every one of them survived. Only the jets really shot down are taken off now. Raids nobody flew are unchanged.
+
+## v0.41.703, a long bomb release counts again
+A bomb released more than 20 km from its target was treated as thrown away: no "Bombs away" call, and its hits on a runway did not count. Long JDAM releases are normal, so a runway could be hit and stay open. The limit is now 35 km.
+
+## v0.41.702, F-14 RIO Radar (experimental): Hunt Bandit
+A new option for the F-14: F10 > Other > RIO Radar. Hunt Bandit has Jester lock an enemy aircraft (never a friendly) and tells you what it is; Hunt Next takes another, Hunt Off lets go. Install it in Settings > DCS Integration.
+
+## v0.41.701, strikes on a single building aim at it
+A supply site with one building was bombed at the middle of the site, which is empty ground up to 145 m away. The AI now bombs the building, and your target steerpoint and the kneeboard's coordinates are on it.
+
+## v0.41.700, intercepts you do not fly cost fighters
+When the war settles an intercept of an escorted raid, your interceptors and red's escorts now shoot each other down, at the rates measured in DCS. Red loses more, so Level 3 is easier than before.
+
+## v0.41.699, your batteries remember what they lost
+A Patriot or HAWK that loses its radar or launchers stays without them: the next mission is built that way. Without a radar it cannot fire until a replacement arrives (5 to 7 days); other parts take about a day. The war's own results take parts the same way.
+
+## v0.41.698, raids are scored from what they hit
+In a mission you fly, a red raid now costs you what its target really lost: your air-defence units, supply buildings, garrison and troop vehicles. The debrief names what was destroyed. Before, it counted the bombers still alive, whatever they had done.
+
+## v0.41.697, guides brought up to date
+The campaign guide gives today's Syria war lengths, and the setup guide covers both maps (jets, year, start hour) and the range red's anti-radiation missiles are fired from.
+
 ## v0.41.696, README screenshots refreshed
 The README's screenshots show the current windows.
 

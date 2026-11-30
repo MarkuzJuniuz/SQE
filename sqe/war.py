@@ -6,7 +6,7 @@ import random
 from . import threatmap as tm
 from . import samtier
 from . import ground, theatres, tempo, story, detection, works
-from . import raids, runways, sams, ecm, airwings, clock, refit
+from . import raids, runways, sams, ecm, airwings, clock, refit, air_fight
 from .raids import hit as raids_hit
 from .aircraft import HOG_KEYS
 from .words import strength_word
@@ -99,6 +99,8 @@ SAM_WAVE = {1: (1, 0, 0), 2: (2, 2, 1), 3: (2, 1, 1)}
 # S207a (XO 2026-11-25: "letting go of variety"): troops in contact get their air support before the score order fills the list: the best CAS job of each engaged ground sector,
 # the hardest pressed first, at most this many a turn. Judgment call (no public figure; the share of CAS against interdiction is the commander's apportionment decision, JP 3-30).
 CAS_FLOOR_MAX = 2
+ARTY_FLOOR_MAX = 1      # S233d: strikes on red's guns taken ahead of the score order a turn (judgment call: one, the hardest-pressed sector's)
+ARTY_FLOOR_PRESSURE = 0.5   # S233d: ...only where red presses at least as hard as blue (`ground.info` pressure = red / (red + blue)): our troops pinned. Elsewhere the job waits in the score order. Simulated wars: a floor in every engaged sector cost blue Syria L3 (wins 48 -> 33 of 60)
 RUNWAY_BELT_FACTOR = 1.5   # v0.41.375 (S20 Phase 5, XO 2026-11-11): a mountain SAM-DEAD job whose site blocks a northern runway crater ranks x1.5 in the mountain quota, so the single L3 slot goes to the belt guarding a runway first (judgment call; only reorders, the quota numbers stay)
 WAVE_NEAR_NM = 150.0       # a wave target scores up to x3 when it sits next to blue's airfields or an already dead / blind site (Phase 1 probe 2026-11-11, S20 probe 1's "B" formula; judgment call)
 # XO's list of the northern (MOUNTAIN front) fields, 2026-11-11: NOT `field_tier` (that puts Sochi, tier 3, with the north; Krymsk, Gelendzhik and Maykop are on the Kuban side, kept as XO listed them: judgment call).
@@ -106,8 +108,45 @@ MOUNTAIN_FIELDS = ("mozdok", "beslan", "nalchik", "maykop", "minvody", "krymsk",
 FOLLOW_GAP_MIN = 10     # a follow job starts this long after the SEAD / standoff package of its site (same gap as the Close DEAD stage)
 # S212: a strike or CAS that goes in behind a SEAD, as measured on the dedicated server (2026-11-26, all AI, Level 2 and 3): 9 of 10 damaged their target
 # (the sim's own odds said about 1 in 3), and the 9 took 0.44 of the target's health on average. Level 1 was not measured: the same figures (judgment call).
-FOLLOW_ATTACK_P = 0.8         # the least odds such a job has once it goes in (it is still held when the radars were not suppressed). The compressed dice (`chance`) turn 0.8 into about 9 successes in 10
-FOLLOW_ATTACK_DAMAGE = 0.45   # the health a successful one takes off its target, at every level
+FOLLOW_ATTACK_P = 0.8         # (S212's least odds; S251 stage 4 replaced it with FOLLOW_ATTACK_HIT, kept for old probes)
+FOLLOW_ATTACK_DAMAGE = 0.48   # the health a successful one takes off its target, at every level (S251 stage 4: 26 packages, 0.48 a hit; S212 had 0.45 on 9)
+# S251 stage 4 (2026-11-30, the 56 whole-turn all-AI runs of batches A / B, `probes/s251/repredict.py`): the share of such packages that damaged their target in DCS.
+# The roll gives exactly this share at every level (`measured_p`), so the sim's own odds no longer decide it (the target's defence is already in the measured mix)
+FOLLOW_ATTACK_HIT = 0.69      # strike / CAS behind a SEAD: 18 of 26 hit (the sim's odds gave 9 in 10)
+# S215c: a bombing strike on a supply site with no SAM job in front of it, as measured on the dedicated server (2026-11-27, all AI, Caucasus Level 1 to 3 and Syria Level 2): all 18 with a good aim
+# burned buildings, and on the 12 against sites at 65% health or more they took 0.79 of a site's health on average (the sim expected 0.27, odds included). XO chose these figures. The Lutorin
+# works (2 packages only) keep the old rule. Blue only: red's raids on blue supply were not measured.
+PLAIN_STRIKE_P = 0.8          # (S215c's least odds; S251 stage 4 replaced it with PLAIN_STRIKE_HIT, kept for old probes)
+PLAIN_STRIKE_DAMAGE = 0.52    # S251 stage 4: 12 packages, 0.52 of a site a hit (S215c had 0.79 on 12, before S224 made a supply site its buildings)
+PLAIN_STRIKE_HIT = 0.83       # S251 stage 4: 10 of 12 hit (S215c: 18 of 18 with a good aim)
+# S251 stage 4: two kinds the war resolved by its odds formula until now
+SEAD_ESCORT_STRIKE_HIT = 0.45     # a strike with a SEAD escort on a site under SAM cover (aim SEAD): 5 of 11 hit (the sim's odds gave 0.87); n 11, thin
+SEAD_ESCORT_STRIKE_DAMAGE = 0.64  # ...and 0.64 a hit
+STANDOFF_STRIKE_HIT = 0.67        # a Standoff Strike (aim STANDOFF, not a Lutorin works): 6 of 9 hit (sim 0.80); n 9, thin
+STANDOFF_STRIKE_DAMAGE = 0.71     # ...and 0.71 a hit (sim about 0.43)
+# S230 (Crew Chief under XO's autonomy, 2026-11-27): blue jets lost per package, flown in DCS against the war sim's figure for the same packages (S215c table, `test-runs/S215c/REPORT.md`;
+# server runs 2026-11-26 / 27, all AI). Each factor multiplies the sim's loss chance for that kind, so the defence still matters as before.
+PLAIN_STRIKE_LOSS_FACTOR = 0.39      # plain supply strike, n 18: DCS 0.17 a package, sim 0.44 (S251 stage 4: 0 of 12 lost to SAMs / ground; kept, S215c + S251 pooled 0.10 vs sim 0.06)
+# S251 stage 4: blue jets lost to SAMs and ground fire (the air fight is apart since v0.41.741), 56 runs, DCS against the sim's roll for the same packages; the full measured
+# ratio (XO 2026-11-29: "as close as to how it would've come up if actually done inside DCS"; S230's halfway choice predates it)
+FOLLOW_ATTACK_LOSS_FACTOR = 2.99     # strike / CAS behind a SEAD, n 26: DCS 1.23 a package, sim 0.58 at 1.41 (S230 n 8: halfway 1.41)
+SEAD_ESCORT_STRIKE_LOSS_FACTOR = 3.46    # strike with a SEAD escort, n 11: DCS 0.45, sim 0.13 (thin)
+STANDOFF_STRIKE_LOSS_FACTOR = 1.74   # Standoff Strike, n 9: DCS 0.33, sim 0.19 (thin)
+CAS_LOSS_FACTOR = 2.6                # close air support (not behind a SEAD), n 20: DCS 0.65, sim 0.25 (the halves of the runs disagree, 0 vs 8.8: few losses decide it; the pooled ratio is the best estimate)
+STANDOFF_DEAD_LOSS_FACTOR = 0.98     # S251 stage 4: Standoff DEAD, n 74: DCS 0.18 a package to SAMs / ground, sim 0.32 at 1.75 (S230: 1.75, XO's halfway of 3.07 on n 17 when the air losses were in the same roll; halves 0.88 / 0.10: few losses, the pooled ratio)
+
+
+def is_sead_escort_strike(obj) -> bool:
+    """S251 stage 4: a strike flown with a SEAD escort (aim SEAD), not a follow job behind a SEAD package."""
+    return obj.type == ObjectiveType.STRIKE and obj.aim == "SEAD" and not obj.after
+
+
+def is_standoff_strike(state, obj) -> bool:
+    """S251 stage 4: a Standoff Strike (aim STANDOFF) on anything but a Lutorin works (the works keep their own rule)."""
+    if obj.type != ObjectiveType.STRIKE or obj.aim != "STANDOFF":
+        return False
+    target = state.assets.get(obj.target_id)
+    return target is not None and not works.is_works(target)
 
 
 def is_follow_attack(obj) -> bool:
@@ -122,6 +161,18 @@ def is_follow_attack(obj) -> bool:
 def after_sites(obj) -> list:
     """The long-reach SAM sites a follow job (a STRIKE / CAS with `after` set) waits on."""
     return [x for x in (getattr(obj, "after", "") or "").split(",") if x]
+
+
+def is_plain_supply_strike(state, obj) -> bool:
+    """S215c: a bombing strike on a depot or fuel farm: no stand-off or runway aim, no SEAD in the package or in front of it. The Lutorin works are not supply sites here."""
+    if obj.type != ObjectiveType.STRIKE:
+        return False
+    if obj.aim or after_sites(obj):
+        return False
+    target = state.assets[obj.target_id]
+    if target.kind == AssetKind.ARTILLERY:
+        return True              # S233d: a plain bombing strike on red's guns is the same kind of job (server run 2026-11-28, `test-runs/S233d-plain`: 4 F-16C GBU-31s killed 6 of 6, no jet lost; n 1, judgment call)
+    return ground.is_supply(target)
 
 
 def follow_split(cov: list) -> tuple:
@@ -172,7 +223,34 @@ AIR_COVER_PER_FIGHTER = 0.0765      # v0.41.136: was 0.05 per aircraft of ANY ki
 def _air_cover(state: CampaignState, iads: float) -> float:
     """The red air cover that makes a strike or a DEAD harder: its serviceable FIGHTERS only (v0.41.136, Bug B). Bombers and strike jets on the ramp
     defend nothing, so adding them to the red order of battle (the striker zerg) no longer makes the whole war harder."""
-    return AIR_COVER_PER_FIGHTER * sum(w.available_of(ENEMY_FIGHTERS) for w in state.enemy_air) * (0.6 + 0.6 * iads)
+    return AIR_COVER_PER_FIGHTER * red_fighter_power(state.enemy_air) * (0.6 + 0.6 * iads)
+
+
+# S248 (XO 2026-11-28: the war sim by DCS performance): fighters count by their type's air-to-air power (`a2a_power`; S249: fitted on High-skill DCS duels),
+# not one each. Both scales keep a Level 3 starting fleet as strong as before S248 (the mean power per fighter of a Level 3 starting fleet, seed 7, measured by
+# `probes/s249/scales.py`: blue 1.086 over Caucasus and Syria; red per theatre, its own fleet: Caucasus 0.298, Syria 0.261; S248's hand table gave 1.10, 0.921,
+# 0.617): the types shape each fight, each theatre's overall air strength stays where the earlier tuning put it. One scale for both theatres made Syria L3
+# 55 wins / 3 defeats of 60 under S248 (was 40 / 13): so a scale per theatre. Other packs: the mean over both theatres' fighters (0.278).
+RED_POWER_SCALE = {"caucasus": 1.0 / 0.298, "syria": 1.0 / 0.261}
+RED_POWER_SCALE_DEFAULT = 1.0 / 0.278
+BLUE_POWER_SCALE = 1.0 / 1.086
+BLUE_FIGHTER_ROLES = (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.CAP)
+
+
+def red_fighter_power(wings) -> float:
+    """The serviceable red fighters of `wings`, each counted by its type's power (`a2a_power.red_power`) and the theatre's RED_POWER_SCALE."""
+    from . import a2a_power
+    total = 0.0
+    for wing in wings:
+        fighter_types = set()
+        for squadron in wing.sqns:
+            if squadron.aircraft in ENEMY_FIGHTERS:
+                fighter_types.add(squadron.aircraft)
+        for aircraft in sorted(fighter_types):
+            total += wing.available_of((aircraft,)) * a2a_power.red_power(aircraft)
+    theatre_id = theatres.active().get("id")
+    scale = RED_POWER_SCALE.get(theatre_id, RED_POWER_SCALE_DEFAULT)
+    return total * scale
 
 
 class ObjectivePlanner:
@@ -321,6 +399,10 @@ class ObjectivePlanner:
                     o_.aim = "SEAD"
                     o_.description += " (with a SEAD escort)"
                 cand.append((pr, o_, bl))
+            elif a.kind == AssetKind.ARTILLERY:
+                row = arty_candidate(state, a)
+                if row is not None:
+                    cand.append(row)
             elif a.kind == AssetKind.AIRFIELD:
                 w = state.enemy_air_at(a.id)
                 # v0.41.333 (XO 2026-11-07, "remove all counter-air / standoff versions of it"): no Counter-Air strike (CBU on the ramp) and no Standoff Counter-Air (JSOW)
@@ -396,6 +478,7 @@ class ObjectivePlanner:
                         and axis_of(state.assets[o_.target_id]) == "MOUNTAIN" for x in bl_}      # v0.41.375: the sites that stand in front of a northern runway job
             limit += self._wave_pass(state, scored, take, rwy_belt)
         floor = self._cas_floor(state, scored, take, picked, limit)       # S207a: the engaged sectors' CAS first
+        floor |= self._arty_floor(state, scored, take, picked, limit)     # S233d: then the guns shelling the hardest-pressed sector
         while len(picked) < limit:                             # then the score order, which is the doctrine order
             k = best()
             if k is None:
@@ -418,6 +501,35 @@ class ObjectivePlanner:
                 o.id = f"obj-t{state.turn}-f{k}"
                 out.append(o)
         return out
+
+    def _arty_floor(self, state, scored: list, take, picked: list, limit: int) -> set:
+        """S233d: after the CAS floor, the strike on the guns behind the hardest-pressed engaged sector, at most ARTY_FLOOR_MAX a turn, inside `limit` (troops under
+        bombardment get air support against the guns: Warsaw Pact and NATO practice alike, `queue/next.md` doctrine notes; the share is a judgment call)."""
+        taken_here: set = set()
+        if not ground.active(state):
+            return taken_here
+        sectors = []
+        for index in range(ground.n_zones(state.ground)):
+            info = ground.info(state, index)
+            if info["engaged"] and info["pressure"] >= ARTY_FLOOR_PRESSURE:
+                sectors.append((-info["pressure"], index))
+        for _pressure, sector in sorted(sectors):
+            if len(taken_here) >= ARTY_FLOOR_MAX or len(picked) >= limit:
+                break
+            for k, (_score, objective) in enumerate(scored):
+                target = state.assets.get(objective.target_id)
+                if target is None or target.kind != AssetKind.ARTILLERY or arty_sector(target) != sector:
+                    continue
+                already = False
+                for _s, other in picked:
+                    if other is objective:
+                        already = True
+                if already:
+                    break
+                if take(k):
+                    taken_here.add(id(objective))
+                    break
+        return taken_here
 
     def _cas_floor(self, state, scored: list, take, picked: list, limit: int) -> set:
         """S207a: the best CAS job of each engaged ground sector (`ground.info`: troops in contact), the sector red presses hardest first, at most
@@ -538,6 +650,63 @@ class ObjectivePlanner:
         return out
 
 
+# S233d: the radar SAMs that make a strike on red's guns a stand-off job (queue/next.md 3b, "rule by THREAT, not by jet"): the short-range radar systems that travel with
+# the army (SA-8, SA-15, SA-19) within their own ring, besides the gate sites of `covering_sams`. Without one, the guns get a plain strike from medium altitude, above MANPADS and guns.
+ARTY_RADAR_SHORT = ("SA-8", "SA-15", "SA-19")
+ARTY_KIT_ORDER = (("F-16C", "JSOW"), ("FA-18C", "JSOW"))      # S233d: JSOW-A (BLU-97 bomblets) on guns that stand still to fire; the F-15E's AGM-154A kit is a later step
+
+
+def arty_sector(a):
+    """S233d: the sector index of an `arty_N` asset, or None."""
+    if not a.id.startswith("arty_"):
+        return None
+    try:
+        return int(a.id[5:]) - 1
+    except ValueError:
+        return None
+
+
+def arty_radar_cover(state, a) -> list:
+    """S233d: live short-range radar SAM sites whose own ring covers red's guns at `a`."""
+    from . import threatmap as tm
+    out = []
+    for x in state.assets.values():
+        if x.kind != AssetKind.SAM or x.variant not in ARTY_RADAR_SHORT or x.destroyed or x.health <= ground.DOWN_HEALTH or getattr(x, "suppressed", False):
+            continue
+        if math.hypot(x.x - a.x, x.y - a.y) <= tm.RANGE_NM.get(x.variant, 0) * 1852:
+            out.append(x)
+    return out
+
+
+def arty_candidate(state, a):
+    """S233d: (score, objective, blockers) for a strike on red's guns behind an engaged sector (troops in contact are under their fire), or None. Scored like that sector's
+    CAS (value x health x pressure). Under an SA-11 / SA-10 it is blocked as a CAS target is (DEAD first); under SA-2/3/6 or a short-range radar SAM it is a Standoff Strike
+    (JSOW-A from F-16C / F/A-18C, ARTY_KIT_ORDER) when such a squadron has two jets; else a plain strike."""
+    i = arty_sector(a)
+    if i is None or not ground.active(state) or a.health <= ground.DOWN_HEALTH:
+        return None
+    info = ground.info(state, i)
+    if not info["engaged"] or ground.red_strength(state, i) < ground.MIN_FORCE:
+        return None
+    pr = a.value * a.health * (0.7 + 0.6 * info["pressure"])
+    cov, hard = cas_cover(state, a)
+    radar = arty_radar_cover(state, a)
+    o_ = Objective("", ObjectiveType.STRIKE, a.id, pr, f"Strike: artillery behind {info['name']} (its guns shell our line)")
+    if hard:
+        return (pr, o_, list(hard))
+    if cov or radar:
+        has_kit = False
+        for aircraft, _kit in ARTY_KIT_ORDER:
+            for q in state.squadrons.values():
+                if q.aircraft == aircraft and q.available >= 2:
+                    has_kit = True
+        if not has_kit:
+            return None                                  # under a radar SAM with no stand-off jets: no job today (the rule is by threat; no low bombing run under it)
+        o_.aim = "STANDOFF"
+        o_.description = f"Standoff Strike: artillery behind {info['name']} (its guns shell our line)"
+    return (pr, o_, [])
+
+
 def cas_sector(state, o):
     """The ground sector a CAS job supports: its front column's (`ground.zone_of`) or its forward garrison's (`ground.sector_of`); None for neither."""
     sector = ground.zone_of(state, o.target_id)
@@ -555,6 +724,8 @@ def job_sector(state, o):
     a = state.assets.get(o.target_id)
     if not cs or a is None:
         return None
+    if a.kind == AssetKind.ARTILLERY:
+        return arty_sector(a)                         # S233d: the guns belong to the sector they shell (they stand 10 km behind it, often nearer the next sector's centre)
     def distance_to_centre(i):
         return math.hypot(a.x - cs[i][0], a.y - cs[i][1])
     return min(range(len(cs)), key=distance_to_centre)
@@ -564,6 +735,11 @@ def chance(rng: random.Random, p: float, variance: float) -> bool:
     """Percentile roll. variance 1 = a straight d100 against p; 0 = deterministic (succeeds if p >= 50%)."""
     u = variance * rng.random() + (1 - variance) * 0.5
     return u < p
+
+
+def measured_p(share: float, variance: float) -> float:
+    """S251 stage 4: the odds that make `chance` succeed exactly `share` of the time at this variance (the roll is variance x U + (1 - variance) x 0.5 < p)."""
+    return share * variance + (1.0 - variance) * 0.5
 
 
 def count_roll(rng, n: int, p: float, variance: float) -> int:
@@ -625,16 +801,38 @@ def flight_weight(f) -> float:
     w = ROLE_WEIGHT[f.role]
     if f.role == Role.CAS and f.aircraft not in HOG_KEYS and not f.is_player:
         w *= JET_CAS_FACTOR
+    if f.role in BLUE_FIGHTER_ROLES:
+        from . import a2a_power
+        w *= a2a_power.blue_power(f.aircraft) * BLUE_POWER_SCALE        # S248: a fighter flight counts by its type's air-to-air power
     return w
 
 
 RAID_SAM_PRESSURE = 0.12     # v0.41.305: blue's intercept strength lost per live SAM site that still threatens the carrier raid's lane (judgment call, no source: three live sites cost about a third)
 RAID_SAM_FLOOR = 0.4         # ...never below this share
+# S215b: what the fighters lose in an intercept of an escorted raid the player did not fly, stopped or not. Measured in 15 intercepts on the dedicated server (2026-11-26, all AI, Caucasus and
+# Syria, many packages at once, which may overstate them); XO chose the measured figures. The raiders' own losses already matched DCS and are unchanged.
+INTERCEPT_BLUE_LOSS_P = 0.14     # each intercepting jet: S251 stage 4, 42 intercepts, 40 of 278 lost (S215b: 28 of 120, 0.23)
+INTERCEPT_ESCORT_LOSS_P = 0.58   # each red escort and sweep fighter: S251 stage 4, 100 of 174 lost (S215b: 84 of 142, 0.59)
+AWACS_DASH_KILL_P = 0.15         # S181 P3b: each interceptor of the AWACS dash that gets past the guard kills the E-3 with this chance (it retreats from fighters, S176b; judgment call, to be measured on the server)
+AWACS_DASH_KILL_P_ALONE = 0.35   # ...when no guard flew that turn (judgment call)
 
 
 class WarSimulator:
-    def __init__(self, d: Difficulty, rng: random.Random | None = None):
+    def __init__(self, d: Difficulty, rng: random.Random | None = None, skills: dict | None = None):
         self.d, self.rng = d, rng or random.Random()
+        # S257: the DCS AI skill each side flies ({"red": "Good", "blue": "High"}): the Settings choice, else the level's (red `d.enemy_skill`, blue High)
+        self.skills = skills or {"red": getattr(d, "enemy_skill", "High"), "blue": "High"}
+
+    def _air_term(self, state: CampaignState, pkg: Package) -> float:
+        """The red air part of a package's defence, exactly as `odds` counts it. S251: the loss rolls take it out (the air fight, `air_fight.fight`,
+        decides the losses to red fighters); the odds of hitting the target still count it."""
+        obj = pkg.objective
+        air = _air_cover(state, self.d.iads)
+        if detection.unseen(pkg):
+            air *= detection.BARCAP_ONLY_AIR
+        if obj.type in (ObjectiveType.STRIKE, ObjectiveType.COUNTER_AIR) and obj.aim == "STANDOFF":
+            air *= STANDOFF_AIR_FACTOR
+        return air
 
     def odds(self, state: CampaignState, pkg: Package) -> tuple:
         obj = pkg.objective
@@ -674,11 +872,17 @@ class WarSimulator:
             site = sum((1.0 + 0.8 * self.d.iads) * x.health for x in cov)
             p_s = min(0.95, s_sead / (s_sead + site)) if (s_sead and site) else (0.95 if s_sead else 0.0)
             p_e = max(p_s, strength / (strength + defense) if strength + defense else 0.0) if cov else (strength / (strength + defense) if strength + defense else 0.0)
+            if not is_follow_attack(obj):
+                return measured_p(SEAD_ESCORT_STRIKE_HIT, self.d.variance), strength, defense       # S251 stage 4: measured
             return max(0.02, min(0.98, p_e + tempo.get(state, "STRIKE"))), strength, defense
         p0 = strength / (strength + defense) if strength + defense else 0.0
         p = max(0.02, min(0.98, p0 + tempo.get(state, tempo.kind_of(obj.type))))
         if is_follow_attack(obj):
-            p = max(p, FOLLOW_ATTACK_P)               # S212: measured; the losses still come from strength against defense
+            p = measured_p(FOLLOW_ATTACK_HIT, self.d.variance)       # S251 stage 4: measured (S212 was a floor of 0.8); the losses still come from strength against defense
+        if is_plain_supply_strike(state, obj):
+            p = measured_p(PLAIN_STRIKE_HIT, self.d.variance)        # S251 stage 4: measured (S215c was a floor of 0.8)
+        if is_standoff_strike(state, obj):
+            p = measured_p(STANDOFF_STRIKE_HIT, self.d.variance)     # S251 stage 4: measured
         return p, strength, defense
 
     def _resolve_sweep(self, state: CampaignState, pkg: Package, force: dict | None = None) -> dict:
@@ -692,26 +896,13 @@ class WarSimulator:
         wings = sorted([w for w in state.enemy_air if w.available > 0 and w.base_asset_id in state.assets],
                        key=wing_distance_to_target)[:3]
         strength = sum(f.count * flight_weight(f) for f in pkg.flights)
-        red = sum(w.available for w in wings) * (0.6 + 0.6 * d.iads) * 0.25
+        red = red_fighter_power(wings) * (0.6 + 0.6 * d.iads) * 0.25        # S248: the wings' fighters by type power (was every aircraft of the wing, bombers included)
         p = max(0.02, min(0.98, (strength / (strength + red) if strength + red else 0.0) + tempo.get(state, "AIR")))
         ok = force["success"] if force and "success" in force else chance(rng, p, d.variance)
         lines = [f"{pkg.objective.description}: {'AIR CLEARED' if ok else 'CONTESTED'}"]
-        kills = (max(1, round(sum(f.count for f in pkg.flights) * 0.4 * p)) if ok else int(rng.random() < 0.5)) if wings else 0
-        for w in wings:
-            if kills <= 0:
-                break
-            k = min(w.available, kills); w.available -= k; kills -= k
-            if k:
-                lines.append(f"   {k} enemy fighters from {state.assets[w.base_asset_id].name} shot down")
-        loss_p = d.loss_rate * (0.6 if ok else 1.4) * (red / (strength + red) if strength + red else 0.0)
+        # S251: the kills and the losses come from the air fight as DCS showed it (a sweep met few red fighters there: MEET_SHARE)
         lost_by = {}
-        for f in pkg.flights:
-            lost = count_roll(rng, f.count, loss_p, d.variance)
-            if lost:
-                sq = state.squadrons[f.squadron_id]
-                sq.available = max(0, sq.available - lost)
-                lost_by[f.id] = lost
-                lines.append(f"   {f.callsign} lost {lost} aircraft")
+        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y, skills=self.skills), lines, lost_by)
         for ln in lines:
             state.note(ln.strip())
         return {"success": ok, "odds": p, "lines": lines, "objective": pkg.objective.description, "roll": {"success": ok}, "lost_by": lost_by}
@@ -722,11 +913,14 @@ class WarSimulator:
         strength = sum(f.count * flight_weight(f) for f in pkg.flights)
         esc = pkg.extra.get("escorts", 0)
         kh59_ = raids.is_kh59(pkg.extra)                                    # S48: a Kh-59M raid is a standoff raid like the SEAD package. S211: stopped before launch, salvo shot down, or arrived (`raids.KH59_*`)
+        fighter_part = strength                                             # S234b: blue's fighters' part of what meets the raid (red learns from it), the field's air defence apart
+        ad_part = 0.0
         if pkg.extra.get("land") and not pkg.extra.get("sead") and not kh59_:           # v0.41.30: the batteries round the raid's target fight it too (sams.covering_ad, AD_RAID_WEIGHT); S36b: not a SEAD raid, which fires its Kh-31P from standoff, outside the site's reach; S48: nor a Kh-59M raid, which launches from about 50 nm, outside the point defences
             from .sams import covering_ad, AD_RAID_WEIGHT
             from .raids import aim_xy
             ad_share = raids.SEAD_FLANK_AD_SHARE if pkg.extra.get("flank_of") else 1.0          # S186: a flank raid came in on the Patriot's blind side: the field's air defence counts less
-            strength += AD_RAID_WEIGHT * ad_share * covering_ad(state, *aim_xy(state, pkg.objective.aim, state.bases[pkg.objective.target_id]))
+            ad_part = AD_RAID_WEIGHT * ad_share * covering_ad(state, *aim_xy(state, pkg.objective.aim, state.bases[pkg.objective.target_id]))
+            strength += ad_part
         up_, psq_ = False, None
         from . import blue_barcap
         if pkg.extra.get("land") and pkg.extra.get("bomber_wing"):        # v0.41.86: a base patrol on station on the side the raid comes from adds a pair
@@ -737,6 +931,7 @@ class WarSimulator:
                 up_, psq_ = blue_barcap.patrol_up(state, rng, fb_, (wa_.x, wa_.y), window=(s0_ - blue_barcap.LEAD_MIN, s0_ + blue_barcap.PACKAGE_WINDOW_MIN) if s0_ is not None else None)
                 if up_:
                     strength += blue_barcap.PATROL_RAID_WEIGHT * ROLE_WEIGHT[Role.CAP]
+                    fighter_part += blue_barcap.PATROL_RAID_WEIGHT * ROLE_WEIGHT[Role.CAP]
         live_ = [state.assets[x] for x in (pkg.extra.get("prep_sites") or []) if x in state.assets
                  and not state.assets[x].destroyed and state.assets[x].health > 0.25 and not getattr(state.assets[x], "suppressed", False)]
         if live_:                                                          # v0.41.305 (XO 2026-11-05: "the war planner takes into account what happened on those packages"): each SAM site still threatening the lane (the SEAD / DEAD packages ahead of the raid did not take it down) costs blue's fighters reach
@@ -762,14 +957,17 @@ class WarSimulator:
                 shot_down = not ok and rng.random() < raids.KH59_SALVO_STOP
         header = "RAID STOPPED" if ok else ("MISSILES SHOT DOWN" if shot_down else "RAID GOT THROUGH")
         lines = [f"{pkg.objective.description}: {header}"]
+        lines += self._awacs_dash(state, pkg)
         if pkg.extra.get("unseen_raid"):                                    # v0.41.348 (Phase 7b): no AWACS was up, blue's planned patrols alone met it
             lines.append("   not detected: no AWACS was on orbit, only the planned patrols met it")
             ra_ = state.raids if state.raids is not None else {}
             ra_["unseen_n"] = int(ra_.get("unseen_n", 0)) + 1
         tu_ = bool(pkg.extra.get("land")) and pkg.extra.get("raider") == raids.TU22              # v0.41.355 (Phase 10a): the Tu-22M3 land strike: a 2-ship, its own losses and hit size
+        raiders_lost = 0                                                    # S234b: for red's memory (`red_cover_learn`)
         if bw is not None and ok and tu_:
             k_ = rng.randint(1, max(1, nb_))
             k = raids.lose_raiders(state, pkg.extra, k_, rng) if pkg.extra.get("pool") else bw.lose(raids.TU22, k_)        # stopped: 1 or both bombers shot down (the Su-24M raid rule would take 2 to 4); B1: a strike pooled over two bomber fields loses them over both
+            raiders_lost = k
             lines.append(f"   {k} Tu-22M3 shot down before dropping their bombs")
             if up_ and (ln_ := blue_barcap.patrol_fight(state, rng, psq_)):
                 lines.append(ln_)
@@ -777,6 +975,7 @@ class WarSimulator:
             lines += raids.tu_hit(state, pkg.objective.target_id, bw, rng, pkg.objective.aim, nb_)
         elif bw is not None and ok:
             k = raids.lose_raiders(state, pkg.extra, (rng.randint(2, 4) if nb_ <= 4 else max(2, round(nb_ * rng.uniform(0.4, 0.7)))) if pkg.extra.get("land") else max(1, round(pkg.extra.get("bombers", 4) * rng.uniform(0.4, 0.8))), rng)          # S46: a pooled raid loses them over its wings
+            raiders_lost = k
             lines.append(f"   {k} attack aircraft shot down before " + ("dropping their bombs" if pkg.extra.get("land") and not kh59_ else "launching their missiles"))
             if up_ and (ln_ := blue_barcap.patrol_fight(state, rng, psq_)):
                 lines.append(ln_)
@@ -792,7 +991,7 @@ class WarSimulator:
                 lines += raids_hit(state, pkg.objective.target_id, bw, rng, None, pkg.objective.aim, pkg.extra.get("raider"))
             else:                                                                  # v0.41.155: a mass raid that got through puts most of its bombers on target
                 thr_ = max(2, round(nb_ * rng.uniform(0.4, 0.8)))
-                raids.lose_raiders(state, pkg.extra, max(1, thr_ // 3), rng)
+                raiders_lost = raids.lose_raiders(state, pkg.extra, max(1, thr_ // 3), rng)
                 lines += raids_hit(state, pkg.objective.target_id, None, rng, thr_, pkg.objective.aim, pkg.extra.get("raider"))
         elif bw is not None:
             bw.lose(raids.lose_type(pkg.extra, bw), 1)                                  # B1: a bomber field that is also a normal red wing loses a Tu-22M3 (Mozdok's wing: `lose(None)` as before)
@@ -804,6 +1003,9 @@ class WarSimulator:
             elif carriers:
                 sq = rng.choice(carriers); lost = rng.randint(1, 3); sq.available = max(0, sq.available - lost)
                 lines.append(f"   missiles hit the fleet: {lost} aircraft lost on deck ({sq.name})")
+        lost_by = {}
+        if bw is not None:
+            lost_by = self._escort_fight(state, pkg, lines)
         for ln in lines:
             state.note(ln.strip())
         prevented = ok or shot_down                      # for blue it is a success either way: nothing was hit
@@ -814,7 +1016,69 @@ class WarSimulator:
         if kh59_:
             stopped_odds = p * raids.KH59_PRELAUNCH_SHARE
             odds = stopped_odds + (1.0 - stopped_odds) * raids.KH59_SALVO_STOP
-        return {"success": prevented, "odds": odds, "lines": lines, "objective": pkg.objective.description, "roll": roll}
+        # S234b: what red learns from this raid: blue's fighters' share of what met it and the raiders it lost
+        fighter_share = 0.0
+        if fighter_part + ad_part > 0:
+            fighter_share = fighter_part / (fighter_part + ad_part)
+        red_learn = {"share": round(fighter_share, 3), "raiders_lost": int(raiders_lost), "stopped": bool(ok)}
+        return {"success": prevented, "odds": odds, "lines": lines, "objective": pkg.objective.description, "roll": roll, "lost_by": lost_by, "red_learn": red_learn}
+
+    def _awacs_dash(self, state: CampaignState, pkg: Package) -> list:
+        """S181 P3b: the MiG-31 / MiG-25PD dash at the E-3 that rides with this raid (`raids.plan_awacs_dash`), settled on its own seeded dice (campaign, turn, raid) so no other
+        result moves. The E-3's guard (an HVAACAP pair or four-ship this turn) shoots some down (INTERCEPT_ESCORT_LOSS_P each, as the interceptors do against escorts); every survivor
+        then gets one shot at the E-3, which is lost with AWACS_DASH_KILL_P (guarded) or AWACS_DASH_KILL_P_ALONE. Blue's own losses to the dash are not modelled (judgment call). -> log lines."""
+        dash = (pkg.extra or {}).get("awacs_dash")
+        if not dash:
+            return []
+        from . import support_assets
+        rng = random.Random(f"{state.campaign_id}:{state.turn}:{pkg.objective.id}:dash")
+        guards = (getattr(state, "barcap", None) or {}).get("blue_flights") or []
+        guarded = False
+        for flight in guards:
+            if flight.get("turn") == state.turn and flight.get("kind") == "HVAACAP" and flight.get("asset") == "bl_e3":
+                guarded = True
+        wing = state.enemy_air_at(dash.get("wing", ""))
+        n = int(dash.get("n", 0))
+        lost = 0
+        if guarded and wing is not None:
+            lost = wing.lose(dash.get("type", ""), count_roll(rng, n, INTERCEPT_ESCORT_LOSS_P, self.d.variance))
+        survivors = max(0, n - lost)
+        lines = []
+        if lost:
+            lines.append(f"   the E-3's guard shot down {lost} of the {n} interceptors that went for it")
+        kill_p = AWACS_DASH_KILL_P if guarded else AWACS_DASH_KILL_P_ALONE
+        e3 = support_assets.ensure(state).get("bl_e3")
+        if survivors > 0 and e3 is not None and int(e3.get("available", 0)) > 0:
+            if rng.random() < 1.0 - (1.0 - kill_p) ** survivors:
+                line = support_assets.lose(state, e3["label"])
+                if line:
+                    lines.append("   " + line.replace("shot down", "shot down by red interceptors"))
+            else:
+                lines.append("   red interceptors went for the E-3 and missed")
+        return lines
+
+    def _escort_fight(self, state: CampaignState, pkg: Package, lines: list) -> dict:
+        """S215b: the interceptors and the raid's escorts and sweep fight each other. Nothing happens without red fighters, or with no blue flight to meet them.
+        Adds its log lines to `lines`. -> {flight id: jets blue lost} (the sortie book counts them)."""
+        fighters = raids.escort_members(pkg.extra) + raids.sweep_members(pkg.extra)
+        if not fighters or not pkg.flights:
+            return {}
+        red_lost = 0
+        for wing_id, aircraft_type, count in fighters:
+            wing = state.enemy_air_at(wing_id)
+            if wing is not None:
+                red_lost += wing.lose(aircraft_type, count_roll(self.rng, count, INTERCEPT_ESCORT_LOSS_P, self.d.variance))
+        if red_lost:
+            lines.append(f"   {red_lost} escorting fighters shot down")
+        lost_by = {}
+        for flight in pkg.flights:
+            lost = count_roll(self.rng, flight.count, INTERCEPT_BLUE_LOSS_P, self.d.variance)
+            squadron = state.squadrons.get(flight.squadron_id)
+            if lost and squadron is not None:
+                squadron.available = max(0, squadron.available - lost)
+                lost_by[flight.id] = lost
+                lines.append(f"   {flight.callsign} lost {lost} aircraft")
+        return lost_by
 
     def sead_p(self, state: CampaignState, pkg: Package) -> float:
         """Odds that this package's SEAD flights blind the site's radars."""
@@ -872,6 +1136,8 @@ class WarSimulator:
                 lines.append("   DEAD: no effect observed")
         success = (killed if dead else blinded)
         loss_base = d.loss_rate * 2
+        if pkg.objective.aim == "STANDOFF":
+            loss_base = loss_base * STANDOFF_DEAD_LOSS_FACTOR      # S230: as flown in DCS
         lost_by = {}                                            # v0.41.337: losses by flight id, for Session's refit commit (refit.commit_turn)
         for f in pkg.flights:
             if f.tag:
@@ -883,14 +1149,16 @@ class WarSimulator:
                 exposure = 0.5 if blinded else 1.8          # an unsuppressed site shoots at the DEAD flight
             elif _suppressor(f, pkg):
                 exposure = 1.0 if blinded else 1.3
-            lp = min(0.9, loss_base * exposure * (1.0 - ecm.LOSS_CUT * ecm.package_cover(pkg)) * (defense / (s_dead + s_sead + defense) if (s_dead + s_sead + defense) else 0.0))
+            # S251: the SAM / ground part of the defence only (the air fight below decides the losses to red fighters)
+            sam_defense = max(0.0, defense - air)
+            lp = min(0.9, loss_base * exposure * (1.0 - ecm.LOSS_CUT * ecm.package_cover(pkg)) * (sam_defense / (s_dead + s_sead + sam_defense) if (s_dead + s_sead + sam_defense) else 0.0))
             n_lost = count_roll(rng, f.count, lp, d.variance)
             if n_lost:
                 sq = state.squadrons[f.squadron_id]
                 sq.available = max(0, sq.available - n_lost)
                 lost_by[f.id] = n_lost
                 lines.append(f"   {f.callsign} lost {n_lost} aircraft")
-        self._red_reaction(state, pkg, lines, sum(lost_by.values()))
+        air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y, skills=self.skills), lines, lost_by)        # S251: the air fight (replaces the reaction pair)
         for ln in lines:
             state.note(ln.strip())
         return {"success": success, "odds": p_dead if dead else p_sead, "lines": lines, "objective": pkg.objective.description,
@@ -966,7 +1234,13 @@ class WarSimulator:
             elif success:
                 hit = d.base_damage * (0.5 + p)
                 if is_follow_attack(obj):
-                    hit = FOLLOW_ATTACK_DAMAGE            # S212: measured
+                    hit = FOLLOW_ATTACK_DAMAGE            # S212 / S251 stage 4: measured
+                if is_plain_supply_strike(state, obj):
+                    hit = PLAIN_STRIKE_DAMAGE             # S251 stage 4: measured
+                if is_sead_escort_strike(obj):
+                    hit = SEAD_ESCORT_STRIKE_DAMAGE       # S251 stage 4: measured
+                if is_standoff_strike(state, obj):
+                    hit = STANDOFF_STRIKE_DAMAGE          # S251 stage 4: measured
                 if z is not None:
                     hit = hit * ground.AIR_EFFECT
                 t.health = max(0.0, t.health - hit * works.damage_factor(state, t))
@@ -985,7 +1259,21 @@ class WarSimulator:
                 k = min(w.available, 1 + int(rng.random() < 0.5))
                 w.available -= k
                 lines.append(f"   {k} enemy fighters shot down by the patrol")
-        loss_p = d.loss_rate * 2 * (defense / (strength + defense) if strength + defense else 0.0)
+        # S251: the roll covers the SAM / ground part of the defence only; the losses to red fighters come from the air fight below
+        sam_defense = max(0.0, defense - self._air_term(state, pkg))
+        loss_p = d.loss_rate * 2 * (sam_defense / (strength + sam_defense) if strength + sam_defense else 0.0)
+        # S230: the two kinds of strike measured in DCS lose jets as they did there
+        if is_plain_supply_strike(state, obj):
+            loss_p = loss_p * PLAIN_STRIKE_LOSS_FACTOR
+        elif is_follow_attack(obj):
+            loss_p = loss_p * FOLLOW_ATTACK_LOSS_FACTOR
+        elif is_sead_escort_strike(obj):
+            loss_p = loss_p * SEAD_ESCORT_STRIKE_LOSS_FACTOR       # S251 stage 4
+        elif is_standoff_strike(state, obj):
+            loss_p = loss_p * STANDOFF_STRIKE_LOSS_FACTOR          # S251 stage 4
+        elif obj.type == ObjectiveType.CAS:
+            loss_p = loss_p * CAS_LOSS_FACTOR                      # S251 stage 4
+        loss_p = min(0.9, loss_p)
         lost_by = {}
         for f in pkg.flights:
             lost = count_roll(rng, f.count, loss_p, d.variance)
@@ -994,8 +1282,10 @@ class WarSimulator:
                 sq.available = max(0, sq.available - lost)
                 lost_by[f.id] = lost
                 lines.append(f"   {f.callsign} lost {lost} aircraft")
-        if obj.type != ObjectiveType.BARCAP:                       # v0.41.344 (Phase 6b): a patrol's own kills are rolled above; the sweep and raid branches fight the fighters / bombers themselves
-            self._red_reaction(state, pkg, lines, sum(lost_by.values()))
+        if obj.type != ObjectiveType.BARCAP:                       # a patrol's own kills are rolled above; the sweep and raid branches fight the fighters / bombers themselves
+            # S251: the air fight as DCS showed it (who meets whom from n_def, the exchange from S249's duels); it replaces the reaction pair (Phase 6b)
+            t = state.assets[obj.target_id]
+            air_fight.apply(state, pkg, air_fight.fight(state, pkg, t.x, t.y, skills=self.skills), lines, lost_by)
         for ln in lines:
             state.note(ln.strip())
         return {"success": success, "odds": p, "lines": lines, "objective": obj.description, "roll": {"success": success}, "lost_by": lost_by}

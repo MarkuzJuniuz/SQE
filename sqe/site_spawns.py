@@ -11,6 +11,7 @@ import math
 
 from dcs import mapping, planes, ships, task
 
+from . import battery_parts
 from . import carcass, ground, road_sites, sams
 from . import seacheck as seac
 from . import threatmap as tm
@@ -19,6 +20,23 @@ from .models import SEAD_AIMS, AssetKind, BaseKind, ObjectiveType
 from .raid_spawns import supply_parts
 from .routes import FT, NM, bearing, dist, offset
 from .strike_tasks import KPH
+
+
+# S216: [(pydcs vehicle name, how many)] of one blue Patriot or HAWK: the parts standing by the site's record; without a record, the full set when the old rule
+# (`wanted`, from sams.blue_battery) says one stands, a Patriot with the launchers it says.
+def _battery_units(site, key: str, wanted) -> list:
+    units = []
+    if site is not None and site.lost_parts is not None:
+        for part, count in battery_parts.standing(site).items():
+            units.append((part.replace(" ", "_"), count))
+        return units
+    if not wanted:
+        return units
+    for part, count in battery_parts.full_parts(key):
+        if part == "Patriot ln":
+            count = int(wanted)
+        units.append((part.replace(" ", "_"), count))
+    return units
 
 
 class SiteSpawns:
@@ -139,7 +157,41 @@ class SiteSpawns:
 
     def _base_def_group(self, keep, base, label, comp, x, y, ang, form, ring, spacing=None):
         """One blue base-defence group (`BASEDEF <field> <label>`, always Excellent) handed to `keep`, which records it with its ring; returns what `keep` returns."""
-        return keep(self._platoon(self.usa, f"BASEDEF {base.name} {label}", comp, x, y, ang, form, spacing=spacing, base_def=True), x, y, ring)
+        group = self._platoon(self.usa, f"BASEDEF {base.name} {label}", comp, x, y, ang, form, spacing=spacing, base_def=True)
+        # S215a: remember which of the campaign's blue sites this group is, so the debrief can read its losses
+        if group is not None:
+            site_key = "aaa"
+            if label == "Patriot":
+                site_key = "pat"
+            elif label == "HAWK":
+                site_key = "hawk"
+            self._blue_site_groups.append((base.id, site_key, group))
+        return keep(group, x, y, ring)
+
+    def _record_blue_sites(self, manifest):
+        """S215a: one manifest row for each blue air-defence site this mission built: its unit names and DCS types, the site's health at build and its field.
+        The debrief takes health off a site from the units of the row that died. The two AAA groups of a field are one site."""
+        names_by_site = {}
+        types_by_site = {}
+        field_by_site = {}
+        for base_id, site_key, group in self._blue_site_groups:
+            site_id = sams.blue_site_id(base_id, site_key)
+            if site_id not in names_by_site:
+                names_by_site[site_id] = []
+                types_by_site[site_id] = []
+                field_by_site[site_id] = base_id
+            for unit in group.units:
+                names_by_site[site_id].append(str(unit.name))
+                types_by_site[site_id].append(str(unit.type))
+        for site_id, names in names_by_site.items():
+            site = (self.state.blue_sams or {}).get(site_id)
+            if site is None:
+                continue
+            lost_before = {}                              # S216: what the battery was already missing when the mission was built
+            for part, days in (site.lost_parts or {}).items():
+                lost_before[part] = len(days)
+            manifest.add("blue_sam", site_id, names, types=types_by_site[site_id], health_before=site.health, label=site.name, field=field_by_site[site_id],
+                         lost_before=lost_before)
 
     def _place_airfield_defences(self, base, tx, ty, near, keep):
         """The Patriot, the AAA pair and the HAWK of one blue airfield (`bt` from `sams.blue_battery`; a covering neighbour (`near`) only gets what reaches the raid's target)."""
@@ -156,7 +208,16 @@ class SiteSpawns:
                 bt["hawk"] = False
             if dn_ > COVER_AAA_NM:
                 bt["aaa"] = 0
-        if o.base_defenses and (bt["patriot_ln"] or bt["aaa"] or bt["hawk"]):
+        # S216: a Patriot or HAWK is built from the parts standing, also one that cannot fire (what is left of it is on the map)
+        sites_now = sams.blue_sites(self.state, base)
+        patriot_units = _battery_units(sites_now.get("pat"), "pat", bt["patriot_ln"])
+        hawk_units = _battery_units(sites_now.get("hawk"), "hawk", bt["hawk"])
+        if near is not None:
+            if dist(base.x, base.y, near[0], near[1]) / NM > PATRIOT_NM:
+                patriot_units = []
+            if dist(base.x, base.y, near[0], near[1]) / NM > HAWK_NM:
+                hawk_units = []
+        if o.base_defenses and (patriot_units or bt["aaa"] or hawk_units):
             p = self.apt[base.id].position
             # v0.41.7: the Patriot faces the threat (the nearest enemy fighter field; was a direction picked from the base's name: a Patriot
             # radar covers about 120 degrees, so a raid from the wrong side met none). Short-range sites on both sides of the field, and a
@@ -178,19 +239,19 @@ class SiteSpawns:
                 px, py = (a_.x, a_.y) if a_ is not None else sams.place_blue_site(self.state, base, key)
                 return (px, py) if seac.site_ok(px, py, 300.0) and not self._on_runway(px, py, 150.0) else dry(a0, d0)
             x, y = site_at("pat", ang, 4500)
-            if bt["patriot_ln"]:
-                self.base_ad.setdefault(base.id, {})["pat"] = self._base_def_group(keep, base, "Patriot", [("Patriot_str", 1), ("Patriot_ECS", 1), ("Patriot_cp", 1),
-                              ("Patriot_EPP", 1), ("Patriot_ln", bt["patriot_ln"])], x, y, ang, F.Star, PATRIOT_NM, spacing=sams.BLUE_SPACING_M)
+            if patriot_units:
+                self.base_ad.setdefault(base.id, {})["pat"] = self._base_def_group(keep, base, "Patriot", patriot_units, x, y, ang, F.Star, PATRIOT_NM,
+                                                                                   spacing=sams.BLUE_SPACING_M)
             x, y = site_at("aaa", ang + 120, 3500)
             if bt["aaa"]:
                 self._base_def_group(keep, base, "AAA", [("Vulcan", 2), ("M1097_Avenger", 2 if bt["aaa"] >= 2 else 1)], x, y, ang, F.Line, BLUE_AAA_NM)
             if bt["aaa"] >= 2:
                 x, y = site_at("aaa2", ang - 120, 3500)
                 self._base_def_group(keep, base, "AAA 2", [("Vulcan", 1), ("M1097_Avenger", 2)], x, y, ang, F.Line, BLUE_AAA_NM)
-            if bt["hawk"]:
+            if hawk_units:
                 x, y = site_at("hawk", ang + 50, 6000)
-                self.base_ad.setdefault(base.id, {})["hawk"] = self._base_def_group(keep, base, "HAWK", [("Hawk_sr", 1), ("Hawk_tr", sams.BLUE_HAWK_TR), ("Hawk_pcp", 1), ("Hawk_cwar", 1),
-                              ("Hawk_ln", sams.BLUE_HAWK_LN)], x, y, ang, F.Star, HAWK_NM, spacing=sams.BLUE_SPACING_M)
+                self.base_ad.setdefault(base.id, {})["hawk"] = self._base_def_group(keep, base, "HAWK", hawk_units, x, y, ang, F.Star, HAWK_NM,
+                                                                                   spacing=sams.BLUE_SPACING_M)
 
     def _place_carrier_group(self, base, tx, ty):
         """The carrier (legacy free CVN-74: no deck crew) under way with its beacon, ICLS, Link 4 and ACLS, and the cruiser and two escorts station-keeping on it."""
@@ -279,7 +340,7 @@ class SiteSpawns:
             load = enemy_cap_loadout(pf["type"])
             names = []
             for j, u in enumerate(g.units, 1):
-                u.name = f"ENM-FM-{pf['wing']}-{n}-{j}"; u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
+                u.name = self._red_unit_name(f"ENM-FM-{pf['wing']}-{n}-{j}"); u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
             manifest.add("enemy_air", pf["wing"], names, ac=pf["type"])
 
     def _blind_sites_for(self, package):
@@ -424,7 +485,7 @@ class SiteSpawns:
         self.groups_by_asset[a.id] = g
         if a.kind == AssetKind.ARMOR:
             self.armor_id, self.armor_center = a.id, (cx, cy)
-        self._site_manifest(a, g, names, base_count, primary, manifest)
+        self._site_manifest(a, g, names, base_count, primary, manifest, bld)
 
     def _site_heading_form(self, a, garrison, cx, cy):
         """The heading and formation of a site's group (draws from `vrng`): a column or garrison faces the nearest blue airfield, anything else points at random."""
@@ -438,13 +499,17 @@ class SiteSpawns:
             return int(bearing(cx, cy, fb.x, fb.y)), r.choice([F.Line, F.Rectangle, F.Line])
         return r.randint(0, 359), r.choice([F.Star, F.Scattered, F.Rectangle])
 
-    def _site_manifest(self, a, g, names, base_count, primary, manifest):
-        """The manifest row of a built site group: its unit names, the count at full health, and which of them are track / search radars."""
+    def _site_manifest(self, a, g, names, base_count, primary, manifest, buildings=None):
+        """The manifest row of a built site group: its unit names, the count at full health, and which of them are track / search radars. S224: `buildings` = the statics of a
+        supply site: the site IS its buildings (`debrief.site_targets`), the guard vehicles around them do not count."""
         from .mission_builder import TRACK_RADARS, SEARCH_RADARS  # the builder's module imports this one
         mine = bool(primary) and (not manifest.cur_pkg or manifest.cur_pkg == self._anchor_id)
         def utype(u):
             return str(getattr(u, "type", ""))
         trk = [u.name for u in g.units if utype(u) in TRACK_RADARS]
         srch = [u.name for u in g.units if utype(u) in SEARCH_RADARS]
-        manifest.add("asset", a.id, names, base_count=base_count, health_before=a.health, primary=mine, label=a.name, trk=trk, srch=srch,
-                     primary_pkgs=[manifest.cur_pkg] if (primary and manifest.cur_pkg) else [])
+        row = {"base_count": base_count, "health_before": a.health, "primary": mine, "label": a.name, "trk": trk, "srch": srch,
+               "primary_pkgs": [manifest.cur_pkg] if (primary and manifest.cur_pkg) else []}
+        if buildings:
+            row["buildings"] = list(buildings)
+        manifest.add("asset", a.id, names, **row)

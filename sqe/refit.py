@@ -155,6 +155,21 @@ def replacements(state, now_min: int) -> list:
             else:
                 _add(sq, k)
             sq.repl_due = now_min + period_
+    # S251 (XO 2026-11-29: "maybe for caucasus replacements come faster for red because of proximity, except for their big bomber tu22s"): red's base
+    # period comes from the level (`Difficulty.red_repl_min`, a pack can override it); the Tu-22M3 keeps its own slow rule below
+    # A theatre pack's `red_repl_min` overrides it: one number for every level, or a value per level ({"2": 960, "3": 960}; a level not named keeps the
+    # level's own). Caucasus (XO 2026-11-29): 16 h at Levels 2 and 3, red's own airfields next door; Level 1's insurgents keep 24 h ("Keep it 24": a sponsor
+    # smuggles old jets in slowly)
+    from . import difficulty, theatres
+    level = getattr(state, "level", 2)
+    red_base_min = getattr(difficulty.get(level), "red_repl_min", REPL_BASE_MIN)
+    pack_value = theatres.active().get("red_repl_min")
+    if isinstance(pack_value, dict):
+        if str(level) in pack_value:
+            red_base_min = pack_value[str(level)]
+    elif pack_value:
+        red_base_min = pack_value
+    red_period = int(round(red_base_min / max(FI_MIN, fi["red"])))
     for w in state.enemy_air:
         a = state.assets.get(w.base_asset_id)
         if a is None or a.destroyed:                                    # a destroyed field cannot take new jets (end_day scatters the wing)
@@ -179,7 +194,7 @@ def replacements(state, now_min: int) -> list:
             w.repl_due = 0
             continue
         if not w.repl_due:
-            w.repl_due = now_min + _period(fi["red"])
+            w.repl_due = now_min + red_period
         if now_min >= w.repl_due:
             k = min(REPL_PAIR, short)
             if closed:
@@ -187,7 +202,7 @@ def replacements(state, now_min: int) -> list:
                 out.append(f"{runways._name(state, w.base_asset_id)}: {k} replacement(s) arrived, but the runway is closed; they wait")
             else:
                 w.replenish(k, skip=SLOW_TYPES)
-            w.repl_due = now_min + _period(fi["red"])
+            w.repl_due = now_min + red_period
     return out
 
 

@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from .models import AssetKind
+from . import battery_parts
 from . import refit as _refit
 from .state import CampaignState
 from .runways import RUNWAY_HALF_LEN_M, RUNWAY_HALF_WIDTH_M
@@ -78,7 +79,10 @@ def _umbrella_lua(x: dict) -> str:
     return ", ux=%.1f, uz=%.1f, um=%d" % (float(x["ux"]), float(x["uz"]), int(x["um"]))
 
 
-BOMB_FAR_KM = 20     # S149 (XO 2026-11-22: a jumped AI striker dumps its bombs and the hook called "Bombs away"): a bomb that leaves farther than this from its flight's target point is a jettison. SQE's strikers release inside 5 nm (JDAM, `routes.JDAM_RELEASE_NM`) to the point itself; 20 km is a judgment call with margin for a CAS target that moves
+# S149 (XO 2026-11-22: a jumped AI striker dumps its bombs and the hook called "Bombs away"): a bomb that leaves farther than this from its flight's target point is a jettison: no call, no runway hit.
+# S220: was 20, and real releases were thrown away with it. Measured over the saved server runs (377 bombs): AI JDAM releases reach 23.9 km (32 over 20 km); jettisons were seen from 26 km and mostly
+# past 60. 35 km is a judgment call above any release seen, with room for a player's high, fast JDAM.
+BOMB_FAR_KM = 35
 
 
 # S184: the SA number a MAGNUM call names, by a part of the DCS type name of the radar or launcher the missile goes for (first match wins).
@@ -215,6 +219,12 @@ def read_state_file(path: Path, manifest: Manifest, min_mtime: float | None = No
     return "ok", data
 
 
+def site_targets(group: dict) -> list:
+    """S224 (XO 2026-11-27: "the guard doesn't count, only the buildings / depots themselves"): the units a red site is made of: its buildings where it has them (a supply
+    site), else every unit of its group. A mission built before S224 has no list of buildings: every unit, as before."""
+    return group.get("buildings") or group["units"]
+
+
 def tally(state: CampaignState, manifest: Manifest, data: dict) -> dict:
     """Live casualty counts for the waiting window."""
     lost = set(data.get("dead", [])) | set(data.get("ejected", []))
@@ -231,9 +241,105 @@ def tally(state: CampaignState, manifest: Manifest, data: dict) -> dict:
         elif g["kind"] == "enemy_air":
             t["red_landed"] += sum(1 for u in g["units"] if u in down)
             t["red_air_total"] += len(g["units"]); t["red_air_lost"] += n_dead
-        elif g["kind"] == "asset":
+        elif g["kind"] in ("asset", "enemy_front"):
             t["red_ground_total"] += len(g["units"]); t["red_ground_lost"] += n_dead
     return t
+
+
+# S215a: what the debrief calls a unit of a blue air-defence site (DCS type -> words)
+BLUE_UNIT_WORDS = {**battery_parts.PART_WORDS, "Vulcan": "Vulcan gun", "M1097 Avenger": "Avenger"}
+
+
+def _target_in_mission(manifest: Manifest, ref: str) -> bool:
+    """S215a: True when this mission put units of `ref` (a blue SAM site, supply site, garrison or friendly sector) on the map, so what it lost can be read."""
+    for group in manifest.groups:
+        if group["kind"] in ("blue_sam", "blue_site") and group["ref"] == ref and group["units"]:
+            return True
+    return False
+
+
+def _field_defences_in_mission(manifest: Manifest, base_id: str) -> bool:
+    """S215a: True when this mission built any air-defence site of the blue field `base_id`."""
+    for group in manifest.groups:
+        if group["kind"] == "blue_sam" and group.get("field") == base_id and group["units"]:
+            return True
+    return False
+
+
+def _lost_words(unit_types: list) -> str:
+    """"radar, 2 launchers and command post" from the DCS types of the dead units."""
+    counts = {}
+    for unit_type in unit_types:
+        word = BLUE_UNIT_WORDS.get(unit_type, "vehicle")
+        counts[word] = counts.get(word, 0) + 1
+    parts = []
+    for word, count in counts.items():
+        if count == 1:
+            parts.append(word)
+        else:
+            parts.append(f"{count} {word}s")
+    if len(parts) == 1:
+        return parts[0]
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _score_blue_sams(state: CampaignState, manifest: Manifest, lost: set, out: dict) -> None:
+    """S215a / S216: what a blue air-defence site lost is what died in the mission. A Patriot or HAWK records the parts (`battery_parts`): the next mission is built without
+    them and they are replaced over time. An AAA site is at most as healthy as the share of its units still standing. Applied after any early-exit raid roll."""
+    from . import sams
+    for group in manifest.groups:
+        if group["kind"] != "blue_sam" or not group["units"]:
+            continue
+        dead_types = []
+        for unit_name, unit_type in zip(group["units"], group["types"]):
+            if unit_name in lost:
+                dead_types.append(unit_type)
+        site = (state.blue_sams or {}).get(group["ref"])
+        if not dead_types or site is None:
+            continue
+        before = site.health
+        could_fire = battery_parts.can_fire(site)
+        if battery_parts.key_of(site):
+            missing = dict(group.get("lost_before") or {})       # what it was missing when built, plus what died here
+            for unit_type in dead_types:
+                missing[unit_type] = missing.get(unit_type, 0) + 1
+            for part, count in missing.items():
+                while battery_parts.lost_count(site, part) < count:
+                    if not battery_parts.lose(site, part, state.day):
+                        break
+        else:
+            standing = len(group["units"]) - len(dead_types)
+            cap = float(group["health_before"]) * standing / len(group["units"])
+            site.health = max(0.0, min(before, cap))
+        line = f"{site.name}: {_lost_words(dead_types)} destroyed"
+        if could_fire and not battery_parts.can_fire(site) and not site.destroyed:
+            line += ". It cannot fire until the parts are replaced"
+        elif strength_word(site.health) != strength_word(before):
+            line += f" ({strength_word(before)} -> {strength_word(site.health)})"
+        out["lines"].append(line)
+        base = state.bases.get(group.get("field"))
+        if base is not None:
+            sams._sync(state, base)                       # the field's one defence number follows its sites
+
+
+def _score_raided_troops(state: CampaignState, manifest: Manifest, lost: set, out: dict) -> None:
+    """S215a: the friendly troops a raid was aimed at: their dead vehicles cost the sector strength by `ground.front_loss`, the rule for a company's losses in a
+    front battle (the group's size when built stands for the company's size: judgment call)."""
+    from . import ground
+    for group in manifest.groups:
+        ref = str(group.get("ref", ""))
+        if group["kind"] != "blue_site" or not ref.startswith("sector:") or not group["units"]:
+            continue
+        dead = 0
+        for unit_name in group["units"]:
+            if unit_name in lost:
+                dead += 1
+        if dead == 0:
+            continue
+        out["lines"].append(f"Friendly troops under air attack: lost {dead} of {len(group['units'])} vehicles")
+        line = ground.front_loss(state, int(ref.split(":")[1]), dead, len(group["units"]))
+        if line:
+            out["lines"].append(line)
 
 
 def _kh59_runway_debrief(state, data: dict, group: dict, alive: list, where: str, wing, t_now: float, out: dict) -> None:
@@ -305,9 +411,14 @@ def _status_of(obj: dict, manifest: Manifest, data: dict) -> tuple:
             txt += "; radar gate clear"
         return txt, n_dead > 0 or r_dead > 0
     if typ in ("STRIKE", "CAS") and site is not None:
-        n_dead = sum(1 for u in site["units"] if u in lost)
-        what = "vehicles" if typ == "CAS" else "target units"
-        return f"{n_dead} of {len(site['units'])} {what} destroyed", n_dead > 0
+        units = site_targets(site)
+        n_dead = sum(1 for u in units if u in lost)
+        what = "target units"
+        if typ == "CAS":
+            what = "vehicles"
+        if site.get("buildings"):
+            what = "buildings"
+        return f"{n_dead} of {len(units)} {what} destroyed", n_dead > 0
     if typ in ("BARCAP", "FLEET_DEFENSE", "COUNTER_AIR"):
         red = [u for g in manifest.groups if g["kind"] == "enemy_air" for u in g["units"]]
         n_dead = sum(1 for u in red if u in lost)
@@ -500,10 +611,13 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
            "flights": {}}                                  # v0.41.337: friendly flight id -> {squadron, flew, lost, limped}: what Session._flown_sorties hands to refit.commit_turn
     limped_ = set((data.get("limped") or {}).keys())         # the hook's `limped` object: units that landed or were recovered below LIMP_LIFE (unit name -> hit points left, percent)
     site_cap = {}                                           # v0.41.241: blue supply sites / garrisons: the health the destroyed buildings or vehicles leave (applied after the raid's own hit, so one raid is never counted twice)
+    site_lost = {}                                          # S215a: ...and how many of how many were destroyed, for the line
+    front_red_points = {}                                   # S233b: sector -> the strength points a red column lost in passing this mission (its second platoon shares the cap)
     for g in manifest.groups:
         dead = [u for u in g["units"] if u in lost]
         if g["kind"] == "blue_site" and dead and g["units"] and g.get("health_before") is not None:
             site_cap[g["ref"]] = min(site_cap.get(g["ref"], 1.0), float(g["health_before"]) * (len(g["units"]) - len(dead)) / len(g["units"]))
+            site_lost[g["ref"]] = (len(dead), len(g["units"]))
         if g["kind"] == "friendly":
             sq = state.squadrons[g["squadron"]]
             sq.available = max(0, sq.available - len(dead))
@@ -546,17 +660,34 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
                         from . import sams as _sams
                         _sams.hit_field(state, nb, 0.10)
                         out["lines"].append(f"The position was overrun; the column presses on toward {nb.name}")
+        elif g["kind"] == "enemy_front":
+            if g["units"]:                                         # S233b: red's second platoon in a front battle (placed after its column, so the column's loss is known)
+                from . import ground as _gr4
+                sector_ = g.get("sector")
+                out["lines"].append(f"Front, {g.get('label') or g['ref']}: the enemy's forward platoon lost {len(dead)} of {len(g['units'])} vehicles")
+                gl4 = _gr4.front_loss_red(state, sector_, len(dead), int(g.get("base_count") or len(g["units"])), front_red_points.get(sector_, 0.0))
+                if gl4:
+                    out["lines"].append(gl4)
         elif g["kind"] == "asset":
             a = state.assets[g["ref"]]
-            frac = (len(g["units"]) - len(dead)) / max(1, g["base_count"])
             before = a.health
             from . import ground as _gr2
-            a.health = _gr2.column_health(state, a, before, frac)
+            buildings = g.get("buildings")
+            if buildings:                                    # S224: the site loses the share of its standing buildings that burned; the guard does not count
+                standing = 0
+                for unit_name in buildings:
+                    if unit_name not in lost:
+                        standing += 1
+                a.health = before * standing / len(buildings)
+            else:
+                frac = (len(g["units"]) - len(dead)) / max(1, g["base_count"])
+                a.health = _gr2.column_health(state, a, before, frac)
             from . import works as _wk
             if _wk.is_works(a):                                         # S111: a works takes only a share of what the same bombs take off a depot
                 a.health = before - (before - a.health) * _wk.damage_factor(state, a)
             if not g.get("primary") and _gr2.zone_of(state, a.id) is not None:      # S83: a red column hit only in passing loses no more than FRONT_CAP points (as blue's company), a CAS target is not capped
                 a.health = max(a.health, before - _gr2.FRONT_CAP / _gr2.MAX_FORCE)
+                front_red_points[_gr2.zone_of(state, a.id)] = (before - a.health) * _gr2.MAX_FORCE      # S233b: red's second platoon shares what is left of the cap
             dmg = before - a.health
             ra_ = {"name": a.name, "before": before, "after": a.health, "kind": a.kind.value, "primary": bool(g.get("primary")),
                    "destroyed": bool(a.destroyed or a.health <= _gr2.DOWN_HEALTH)}          # v0.41.171: tempo credits (tempo.credits)
@@ -583,7 +714,8 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
                 w.lose(g.get("ac"), len(dead))                    # v0.41.53: the loss comes off the squadron that flew that type
                 out["red_air_lost"] += len(dead)
                 out["lines"].append(f"{len(dead)} enemy aircraft from {state.assets[g['ref']].name} destroyed")
-    # a raid you were sent to stop: bombers still alive when they reached their base got through
+    # a raid you were sent to stop. S215a: a target whose units are in the mission is scored from what it lost (after this loop), whatever happened to the bombers;
+    # the bombers still alive count only for what the mission has no units for (a field's parked jets, the carrier, a target not built) and when you left early
     t_now = float(data.get("time", 0) or 0)
     from . import fleet as _fleet
     cv_sunk_ = _fleet.sunk_in(state, data)                      # v0.41.257: the carrier went down in this mission: the ship's loss replaces the old deck-hit model
@@ -601,6 +733,9 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
             if g.get("raid_kh59") and not g.get("raid_aim"):
                 _kh59_runway_debrief(state, data, g, alive, where, wing, t_now, out)          # S209: the runway hits are what the mission counted
                 continue
+            aim_ = g.get("raid_aim", "")
+            read_from_units = bool(aim_) and _target_in_mission(manifest, aim_)
+            defences_read = not aim_ and _field_defences_in_mission(manifest, g["raid_base"])
             rg_ = (data.get("rgate") or {}).get(g.get("raid_group", ""), {}) if g.get("raid_gate_s") is not None else {}
             arrive_ = g.get("raid_arrive_s", 0.0)
             if rg_.get("open") is not None:                       # v0.41.126: held at the gate until the radars went down: it can arrive no sooner than that plus the leg in
@@ -609,11 +744,14 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
                 out["lines"].append(f"Raid on {where}: the radars were still up, so the attack aircraft turned back at the gate; no {weapons} fell")
             elif alive and g.get("raid_gate_s") is not None and rg_.get("open") is None:
                 out["lines"].append(f"Raid on {where}: the attack aircraft were still held outside the defences; no {weapons} fell")
-            elif alive and t_now >= arrive_:
+            elif alive and read_from_units and t_now >= arrive_ + float(g.get("raid_weapons_s", 0.0)):
+                out["lines"].append(f"Raid on {where}: {len(alive)} attack aircraft got through")
+            elif alive and not read_from_units and t_now >= arrive_:
                 from . import raids as _rd
                 import random as _rnd
                 out["lines"].append(f"Raid on {where}: {len(alive)} attack aircraft got through")
-                out["lines"] += [x.strip() for x in _rd.hit(state, g["raid_base"], wing, _rnd.Random(f"{state.campaign_id}:{state.day}:through"), len(alive), g.get("raid_aim", ""), g.get("ac"))]
+                through_rng = _rnd.Random(f"{state.campaign_id}:{state.day}:through")
+                out["lines"] += [x.strip() for x in _rd.hit(state, g["raid_base"], wing, through_rng, len(alive), aim_, g.get("ac"), defences=not defences_read)]
             elif alive:
                 from . import raids as _rd
                 import random as _rnd
@@ -623,13 +761,18 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
                     out["lines"] += [x.strip() for x in _rd.hit(state, g["raid_base"], wing, rr, len(alive), g.get("raid_aim", ""), g.get("ac"))]
                 else:
                     out["lines"].append("Raid: you left before the raiders arrived; the defences stopped them")
+            elif read_from_units or defences_read:
+                out["lines"].append(f"Raid on {where}: every attack aircraft was shot down")
             else:
                 out["lines"].append(f"Raid on {where}: stopped, no {weapons} fell")
     for aid_, cap_ in site_cap.items():                     # ...the buildings that really burned count: the site is at most that healthy
         a_ = (getattr(state, "blue_assets", None) or {}).get(aid_)
         if a_ is not None and cap_ < a_.health - 1e-6:
-            out["lines"].append(f"{a_.name}: {strength_word(a_.health)} -> {strength_word(cap_)} (buildings destroyed)")
+            dead_n, total_n = site_lost[aid_]
+            out["lines"].append(f"{a_.name}: {strength_word(a_.health)} -> {strength_word(cap_)} ({dead_n} of {total_n} destroyed)")
             a_.health = max(0.0, cap_)
+    _score_blue_sams(state, manifest, lost, out)
+    _score_raided_troops(state, manifest, lost, out)
     follow_ = any((p_.get("objective") or {}).get("after") for p_ in (state.plan or []) if p_.get("id") == data.get("package"))      # v0.41.158: a strike / CAS behind a SEAD
     for ref in data.get("aborted", []) or []:
         a = state.assets.get(ref)

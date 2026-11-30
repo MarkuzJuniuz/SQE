@@ -17,6 +17,7 @@ import math
 import random
 from .models import Objective, ObjectiveType, BaseKind, Role, AssetKind
 from .words import strength_word
+from . import battery_parts
 from . import clock, fraction, redair, runways, theatres
 from .loadouts import BOMBER_TYPES
 
@@ -402,6 +403,8 @@ def candidates(state, kind: str, tu: bool = False, d_=None) -> list:
         for a in sorted((getattr(state, "blue_sams", None) or {}).values(), key=_asset_id):          # S36b: a blue Patriot or HAWK site a SEAD package can fire on (the AAA is not a target)
             if a.destroyed or a.id.rsplit("_", 1)[1] not in ("pat", "hawk"):
                 continue
+            if not battery_parts.can_fire(a):          # S216: a battery that cannot fire shows red no radar: not a SEAD target
+                continue
             home = state.bases.get(a.guards)
             if home is None or home.id in fallen:
                 continue
@@ -536,9 +539,37 @@ def pick_aim(state, d, rng: random.Random, taken=frozenset()):
             continue
         if kind not in ("sam", "sam_alone"):
             found = shy(state, d, found)
+        if kind == "field":
+            found = awacs_field_first(state, d, found)
         base, aim, _weight = _best(rng, found)
         return base, aim
     return None
+
+
+# S181 P3 (XO 2026-11-24: "red has to prioritize shooting the runway where the awacs come from"): at Levels 2 and 3 a raid on blue's fields goes for the E-3's
+# home field first while an E-3 can still fly from it: cutting that runway grounds the AWACS (S181 P1) and blinds blue to raids the E-2C does not reach (P2).
+# Soviet writing puts the enemy's air control and warning first in the air operation (see KINDS_WHILE_COVERED above); the weight is a judgment call, large
+# enough to outrank every other field after `shy`.
+AWACS_FIELD_WEIGHT = 10.0
+
+
+def awacs_field_first(state, d, found: list) -> list:
+    """The field candidates with the E-3's home field weighted AWACS_FIELD_WEIGHT times, while an E-3 airframe is in service and its runway is open. Level 1 (no SEAD doctrine): unchanged."""
+    from . import runways, support_assets
+    if getattr(d, "raid_arm", 0) <= 0:
+        return found
+    e3 = support_assets.ensure(state).get("bl_e3")
+    if e3 is None or int(e3.get("available", 0)) <= 0:
+        return found
+    home_id = e3.get("base_id", "")
+    if runways.is_closed(state, home_id):
+        return found
+    out = []
+    for base, aim, weight in found:
+        if base.id == home_id and not aim:
+            weight = weight * AWACS_FIELD_WEIGHT
+        out.append((base, aim, weight))
+    return out
 
 
 PATRIOT_NM = 40          # v0.41.20: a full-strength field's Patriot covers its own field and what lies this close to it
@@ -886,8 +917,14 @@ def _plan_sead(state, d, base, aim: str, oid: str, turn: int):
     bw, raider = r[1], r[2]
     rnd = random.Random(f"{state.campaign_id}:{turn}:{oid}:{base.id}:{aim}:raid")
     rdy = redair.ready_of(state, bw, (raider,))
-    want = min(sead_jets(state, aim, d), POOL_MAX_RAIDERS)
-    want -= want % 2                                                                 # S59b: never more raiders than the mass cap (L3: three packages of six are 18, they fly 16)
+    # S234b: what red learned from its last SEAD raids on this site (blue's fighters stopped them): more escorts, then a bigger wave and sweep
+    from . import red_cover_learn
+    learned_step = red_cover_learn.step(state, base.id, aim, True)
+    sead_wanted = sead_jets(state, aim, d)
+    if learned_step >= red_cover_learn.SEAD_WAVE_STEP:
+        sead_wanted += sead_n(d)
+    want = min(sead_wanted, POOL_MAX_RAIDERS)
+    want -= want % 2                                                                # S59b: never more raiders than the mass cap (L3: three packages of six are 18, they fly 16)
     nb = min(want, rdy)
     nb -= nb % 2
     pool = []
@@ -901,6 +938,7 @@ def _plan_sead(state, d, base, aim: str, oid: str, turn: int):
     if nb < (sead_n(d) * SEAD_PATRIOT_MIN_PACKAGES if full_ else sead_n(d)):
         return None                                                                  # too few: nothing is booked, red keeps the jets
     want_e = int(round(nb * SEAD_ESCORT_RATIO[max(1, min(3, int(getattr(d, "level", 3))))]))
+    want_e += red_cover_learn.ESCORTS_PER_STEP * learned_step
     esc, esc_avail = _escort_for(state, bw, ax, ay, rnd, want=want_e)
     esc_even = esc_avail - esc_avail % 2
     escorts = min(want_e - want_e % 2, esc_even) if esc else 0
@@ -927,7 +965,10 @@ def _plan_sead(state, d, base, aim: str, oid: str, turn: int):
         redair.spend(state, p["wing"], p["n"])
     escorts += sum(p["n"] for p in esc_pool)
     lvl_ = max(1, min(3, int(getattr(d, "level", 3))))
-    swp = _book_sweep(state, bw, ax, ay, f"{state.campaign_id}:{turn}:{oid}:{base.id}:{aim}:sweep", lvl_, SEAD_RAID_AC_MAX - nb - escorts, sweep_target(nb, lvl_))          # S66: what is left after the escorts
+    sweep_wanted = sweep_target(nb, lvl_)
+    if learned_step >= red_cover_learn.SEAD_WAVE_STEP:
+        sweep_wanted += red_cover_learn.SWEEP_PER_WAVE_STEP          # S234b: a bigger sweep ahead (still within SEAD_SWEEP_MAX and SEAD_RAID_AC_MAX)
+    swp = _book_sweep(state, bw, ax, ay, f"{state.campaign_id}:{turn}:{oid}:{base.id}:{aim}:sweep", lvl_, SEAD_RAID_AC_MAX - nb - escorts, sweep_wanted)          # S66: what is left after the escorts
     if swp is not None:
         sw_w, sw_t, sw_n0, sw_pool, sw_n = swp
         jets += [[sid, n, "swp"] for sid, n in redair.take_ready(state, sw_w, (sw_t,), sw_n0)]
@@ -989,6 +1030,10 @@ def plan_raid(state, d, base, aim: str, oid: str, turn: int, ignore_cover: bool 
     alone_ = (raider in attack_types() and all(p["raider"] in attack_types() for p in pool) and aim_kind(aim) == "supply" and SU25_SUPPLY                          # v0.41.359 (Phase 10c): no blue fighter squadron can reach the site's field (blue's own patrol rule, `blue_barcap._cap_squadrons`): the Su-25s go alone
               and not blue_barcap._cap_squadrons(state, base))
     want_e = 0 if alone_ else max(4 if nb >= 4 else 2, nb // 2 + (2 if nb >= 8 else 0))
+    # S234b: red's last raids on this target were stopped by blue's fighters: more escorts this time
+    if not alone_:
+        from . import red_cover_learn
+        want_e += red_cover_learn.extra_escorts(state, base.id, aim, False)
     esc, esc_avail = _escort_for(state, bw, ax, ay, rnd, alone_, want_e)
     brg = math.degrees(math.atan2(ba.y - ay, ba.x - ax)) % 360                      # they come from where they took off
     esc_even = esc_avail - esc_avail % 2
@@ -1307,13 +1352,146 @@ def turn_raids(state, d, rng: random.Random, turn: int, planned: bool = True) ->
                 booked[flank_obj.id] = flank_plan
                 warned.append(flank_obj)
                 credit -= flank_plan["bombers"]
+    if planned:
+        plan_awacs_dash(state, d, turn, warned, booked)
     if state.raids is not None:
         state.raids["credit"] = credit
     return warned, surprise
 
 
-def hit(state, base_id: str, wing, rng: random.Random, through: int | None = None, aim: str = "", ac: str | None = None, kh59: bool = False) -> list:
-    """Bombs fall on one of our airfields, a supply site, a garrison or on friendly troops. The raiders lose a jet to the defences. Log lines. S48: `kh59` = the jets fired Kh-59M from standoff: each counts `KH59_HIT_EQUIV` bomber jets on a supply site or garrison."""
+# S181 P3b (XO 2026-11-24, red goes after blue's AWACS; Crew Chief's option 1 under XO's autonomy 2026-11-27): ahead of a big raid, at Levels 2 and 3, a pair (L2) or a four-ship (L3) of
+# MiG-31s / MiG-25PDs dashes high and fast at the E-3 on orbit, fires its long-range missiles (R-33 / R-40) and turns home. Soviet planning of the 1980s had MiG-25 / MiG-31 dashes against AWACS
+# (ausairpower.net "Counter ISR Programs"; secondary, firmness low to medium). At most one a day; it rides with the biggest raid of the turn (its intercept mission), so no new kind of job.
+AWACS_DASH_TYPES = ("MiG_31", "MiG_25PD", "Su_27", "Su_30")    # in this order: the first type a wing can field flies (the Caucasus Level 3 roster has no MiG-31: its Su-27s go, as the Su-27 sweeps at high-value air assets of the plan doc)
+AWACS_DASH_JETS = {2: 2, 3: 4}           # judgment call (plan doc `s181-red-awacs-shot-plan.md`)
+AWACS_DASH_MIN_BOMBERS = 4               # the SEAD raid it rides with must have at least this many bombers (a big raid; judgment call)
+AWACS_DASH_SEAD_NM = 150                 # ...and its target must be this close to the E-3's station: the blue fighters drawn to that fight are the ones on the AWACS's side (judgment call, XO 2026-11-27)
+AWACS_DASH_MIN_JETS = 2                  # a pair at least; fewer free than AWACS_DASH_JETS: it flies with what is free
+# XO 2026-11-27: red dashes only when it thinks it can get through: the line from its field to the launch point must be clear of blue's long-range SAMs.
+# Server runs 2026-11-27 (`test-runs/S181e/REPORT.md`): every dash whose line crossed them died before its launch point (6 of 10 jets to SM-2ER and Patriots, 0 shots at the E-3).
+AWACS_DASH_LAUNCH_NM = 60                # the launch point, this far from the E-3's station toward the field (the same figure as `raid_spawns.AWACS_DASH_LAUNCH_NM`)
+AWACS_DASH_ALT_FT = 40000                # the height it flies (the Patriot ring is read at this height: 63 nm)
+AWACS_DASH_SHIP_SAM_NM = 70              # the carrier group's SM-2ER reach against it (measured 2026-11-27: Ticonderoga / Arleigh Burke shots at 122 to 130 km)
+AWACS_DASH_SAMPLE_NM = 10                # the line is tested at a point every this many nm
+# ...out to where the type can fire at the E-3 (the line is tested from the field to this far from the station). MiG-31 R-33 and MiG-25PD R-40: from memory (public data sheets), firmness low;
+# Su-27 R-27ER: measured (server run 2026-11-27: first shot at the E-3 at 36 km). Round 4 of that run: a Su-27 pair whose launch point was clear died to the Tbilisi Patriots closing in.
+AWACS_DASH_SHOT_NM = {"MiG_31": 60, "MiG_25PD": 25, "Su_27": 20, "Su_30": 17}      # S241: the Su-30's R-77 at 20,000 ft, 16.9 nm (S236c duels; it dashes in the Caucasus Level 3 roster, which is all Su-30)
+
+
+def dash_way_defended(state, field_x: float, field_y: float, launch_x: float, launch_y: float) -> bool:
+    """Does a live blue Patriot (its ring at AWACS_DASH_ALT_FT) or the carrier group (AWACS_DASH_SHIP_SAM_NM) reach the straight line from the field to the launch point?"""
+    from . import fleet, samtier
+    from .sams import blue_battery
+    length_nm = math.hypot(launch_x - field_x, launch_y - field_y) / NM
+    steps = max(1, int(length_nm // AWACS_DASH_SAMPLE_NM))
+    sample_points = []
+    for step in range(steps + 1):
+        share = step / steps
+        sample_points.append((field_x + (launch_x - field_x) * share, field_y + (launch_y - field_y) * share))
+    # the Patriots at blue's fields (the site itself when it has moved, else the field)
+    patriot_reach_m = samtier.ring_nm("Patriot", AWACS_DASH_ALT_FT) * NM
+    for base in state.bases.values():
+        if base.kind != BaseKind.AIRFIELD:
+            continue
+        if not blue_battery(base, state)["patriot_ln"]:
+            continue
+        patriot = (getattr(state, "blue_sams", None) or {}).get("bsam_%s_pat" % base.id)
+        patriot_x = base.x
+        patriot_y = base.y
+        if patriot is not None:
+            patriot_x = patriot.x
+            patriot_y = patriot.y
+        for point_x, point_y in sample_points:
+            if math.hypot(patriot_x - point_x, patriot_y - point_y) <= patriot_reach_m:
+                return True
+    # the carrier group, while it is afloat
+    boat = fleet.carrier(state)
+    if boat is not None:
+        for point_x, point_y in sample_points:
+            if math.hypot(boat.x - point_x, boat.y - point_y) <= AWACS_DASH_SHIP_SAM_NM * NM:
+                return True
+    return False
+
+
+def dash_launch_point(station: tuple, field_x: float, field_y: float, out_nm: float = AWACS_DASH_LAUNCH_NM) -> tuple:
+    """The point `out_nm` from the E-3's station on the line toward the field (the default: the dash's launch point)."""
+    distance = math.hypot(field_x - station[0], field_y - station[1])
+    if distance <= 0:
+        return (station[0], station[1])
+    share = min(1.0, out_nm * NM / distance)
+    return (station[0] + (field_x - station[0]) * share, station[1] + (field_y - station[1]) * share)
+
+
+def plan_awacs_dash(state, d, turn: int, warned: list, booked: dict) -> None:
+    """Attach the AWACS dash to the biggest raid booked this turn: when an E-3 is on orbit, the level has a dash, none flew today and a wing has the jets in reach of the E-3's station.
+    Books the jets off the wing like any raid (`redair.take_ready`, `spend`) and adds plan["awacs_dash"] = {wing, type, n, station}. No dice: it follows from the state."""
+    from . import detection, redair, threatmap
+    from .loadouts import ENEMY_RADIUS_NM
+    n_wanted = AWACS_DASH_JETS.get(int(getattr(d, "level", 1)), 0)
+    if n_wanted <= 0 or state.raids is None:
+        return
+    if int(state.raids.get("dash_day", -1)) == state.day:
+        return
+    from . import support_assets
+    support_assets.plan(state, turn)                     # this turn's AWACS windows (the planner plans them right after the raids; planning a turn twice replaces its windows)
+    if not detection._on_orbit(state, "bl_e3", turn):
+        return
+    station = threatmap.awacs_station(state)
+    if station is None:
+        return
+    # XO 2026-11-27: it goes with a big SEAD raid near the AWACS, while blue's fighters are busy there; the biggest such raid this turn
+    biggest = None
+    for objective in warned:
+        plan = booked.get(objective.id) or {}
+        if not plan.get("sead"):
+            continue
+        if int(plan.get("bombers", 0)) < AWACS_DASH_MIN_BOMBERS:
+            continue
+        dest = plan.get("dest")
+        if not dest:
+            continue
+        if math.hypot(float(dest[0]) - station[0], float(dest[1]) - station[1]) / NM > AWACS_DASH_SEAD_NM:
+            continue
+        if biggest is None or int(plan["bombers"]) > int(booked[biggest.id]["bombers"]):
+            biggest = objective
+    if biggest is None:
+        return
+    best = None
+    for aircraft in AWACS_DASH_TYPES:
+        for wing in state.enemy_air:
+            field = state.assets.get(wing.base_asset_id)
+            if field is None or field.destroyed or runways.is_closed(state, wing.base_asset_id, turn):
+                continue
+            ready = redair.ready_of(state, wing, (aircraft,))
+            reach_nm = ENEMY_RADIUS_NM.get(aircraft, 0)
+            distance_nm = math.hypot(station[0] - field.x, station[1] - field.y) / NM
+            if ready < AWACS_DASH_MIN_JETS or distance_nm > reach_nm:
+                continue
+            # red goes only where it thinks it can get through (XO 2026-11-27): no blue Patriot or carrier SAM over its way in
+            shot_nm = AWACS_DASH_SHOT_NM.get(aircraft, 20)
+            shot_x, shot_y = dash_launch_point(station, field.x, field.y, shot_nm)
+            if dash_way_defended(state, field.x, field.y, shot_x, shot_y):
+                continue
+            if best is None or ready > best[0]:
+                best = (ready, wing, aircraft)
+        if best is not None:
+            break                                          # the first type in the list that a wing can field
+    if best is None:
+        return
+    ready, wing, aircraft = best
+    n_wanted = min(n_wanted, ready - ready % 2)             # a pair at least; what the wing has free, in pairs
+    taken = redair.take_ready(state, wing, (aircraft,), n_wanted)
+    plan = booked[biggest.id]
+    for sid, n in taken:
+        plan.setdefault("jets", []).append([sid, n, "dash"])
+    redair.spend(state, wing.base_asset_id, n_wanted)
+    plan["awacs_dash"] = {"wing": wing.base_asset_id, "type": aircraft, "n": n_wanted, "station": [round(station[0]), round(station[1])]}
+    state.raids["dash_day"] = state.day
+
+
+def hit(state, base_id: str, wing, rng: random.Random, through: int | None = None, aim: str = "", ac: str | None = None, kh59: bool = False, defences: bool = True) -> list:
+    """Bombs fall on one of our airfields, a supply site, a garrison or on friendly troops. In an unflown raid the raiders lose a jet to the defences. Log lines. S48: `kh59` = the jets fired Kh-59M from standoff: each counts `KH59_HIT_EQUIV` bomber jets on a supply site or garrison.
+    S215a: `defences` False = a flown raid on a field whose air-defence units were in the mission: their losses are read from the mission, only the parked jets are taken here."""
     b = state.bases[base_id]
     k = through if through is not None else rng.randint(1, 3)
     if kh59 and aim_kind(aim) == "field":
@@ -1321,8 +1499,9 @@ def hit(state, base_id: str, wing, rng: random.Random, through: int | None = Non
     ke = eff(k * KH59_HIT_EQUIV if (kh59 and aim_kind(aim) in KH59_KINDS) else k)
     from .sams import covering_ad
     ad = covering_ad(state, *aim_xy(state, aim, b))
-    if wing is not None:                                # v0.41.30: a full Patriot + HAWK takes a second jet (was always one)
-        wing.lose(ac, 1 + (round(ad) if through is None else 0))    # (a flown raid's real kills are counted by the debrief)
+    # v0.41.30: a full Patriot + HAWK takes a second jet. S221: only in a raid nobody flew (`through` not given). A flown raid's dead jets are counted by the debrief, so taking one here too killed a jet that landed.
+    if wing is not None and through is None:
+        wing.lose(ac, 1 + round(ad))
     kind = aim_kind(aim)
     if kind == "sector":
         g, i = state.ground, int(aim.split(":")[1])
@@ -1330,10 +1509,19 @@ def hit(state, base_id: str, wing, rng: random.Random, through: int | None = Non
         return [f"   {g['names'][i]}: friendly strength down to {g['blue'][i]:.0f} after the air attack"]
     if kind == "sam":                                   # S36b: Kh-31P from a SEAD package that got through: the site's health, the field's defence follows
         from .sams import _sync
+        from . import battery_parts
         a = state.blue_sams[aim]
-        a.health = max(0.0, a.health - SEAD_SITE_HIT * k)
+        if battery_parts.key_of(a):                    # S216: the missiles that get through take parts, the radars first
+            battery_parts.set_share(a, battery_parts.share(a) - SEAD_SITE_HIT * k, state.day, battery_parts.ARM_ORDER)
+        else:
+            a.health = max(0.0, a.health - SEAD_SITE_HIT * k)
         _sync(state, b)
-        return [f"   {a.name} {'destroyed' if a.destroyed else strength_word(a.health)}"]
+        word = strength_word(a.health)
+        if a.destroyed:
+            word = "destroyed"
+        elif not battery_parts.can_fire(a):
+            word = "cannot fire"
+        return [f"   {a.name} {word}"]
     if kind in ("supply", "garrison"):
         a = state.blue_assets[aim]
         a.health = max(0.0, a.health - ASSET_HIT * ke)
@@ -1341,11 +1529,16 @@ def hit(state, base_id: str, wing, rng: random.Random, through: int | None = Non
     gar = state.blue_assets.get(f"bgar_{base_id}") if getattr(state, "blue_assets", None) else None
     shield = 1.0 - GARRISON_SHIELD * (gar.health if gar is not None and not gar.destroyed else 0.0)
     gone = []
-    if b.kind != BaseKind.CARRIER:
+    if b.kind != BaseKind.CARRIER and defences:
         from .sams import hit_field
         gone = hit_field(state, b, BASE_LOSS * ke * shield * (1.0 - 0.4 * ad))     # v0.41.30: batteries soak part of the damage (judgment call)
     sqs = sorted((s for s in state.squadrons.values() if s.base_id == base_id and s.available > 0), key=_most_available_first)
-    lines = [f"   bombs fell on {b.name}: its defences are {strength_word(b.defense)}{' (' + ', '.join(gone) + ' destroyed)' if gone else ''}" if b.kind != BaseKind.CARRIER else f"   missiles hit {b.name}"]
+    if b.kind == BaseKind.CARRIER:
+        lines = [f"   missiles hit {b.name}"]
+    elif defences:
+        lines = [f"   bombs fell on {b.name}: its defences are {strength_word(b.defense)}{' (' + ', '.join(gone) + ' destroyed)' if gone else ''}"]
+    else:
+        lines = [f"   bombs fell on {b.name}"]
     if sqs:
         sq = sqs[0]
         lost = min(sq.available, rng.randint(1, 1 + int(ke)))

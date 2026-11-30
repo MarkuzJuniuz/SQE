@@ -1019,12 +1019,21 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
             QMessageBox.critical(self, "Could not build the mission", traceback.format_exc()); return
         QApplication.restoreOverrideCursor()
-        if getattr(sess.settings, "dcs_server_fly", False):       # S161b (experimental): the sortie runs on the local DCS dedicated server
+        on_server = bool(getattr(sess.settings, "dcs_server_fly", False))
+        server_up = True
+        if on_server:       # S161b (experimental): the sortie runs on the local DCS dedicated server
             ok, text = sess.server_start()
+            server_up = ok
             if not ok:
                 QMessageBox.warning(self, "DCS server", "The sortie is built, but the local DCS server did not start:\n\n" + text
                                     + "\n\nThe sortie has a client slot, so it cannot be flown in single player. Fix the problem above and press Abort mission, then Fly again; "
                                     + "or turn the server option off in Settings and Fly again.")
+        # S255 (experimental): start DCS into the sortie (single player straight to the briefing, or joined to the local server)
+        if getattr(sess.settings, "dcs_auto_launch", False) and server_up:
+            from .. import dcs_launch
+            started, text = dcs_launch.launch(sess.settings.dcs_install, sess.settings.dcs_saves, sess.settings.sortie_miz, on_server)
+            if not started:
+                QMessageBox.information(self, "Launch DCS", text)
         self.refresh_all(); self.wait_for_results()
 
     def eventFilter(self, obj, ev):
@@ -1196,6 +1205,10 @@ class MainWindow(QMainWindow):
         self.banner.setVisible(bool(self.banner.text()))
         from .. import bombers as _bombers
         it = _bombers.intel(st) if st.status == "ACTIVE" else None          # S115: the staged carrier raid's intelligence pickup (None: no banner, no space)
+        if not it:
+            # S181 P4: else the runway banner (your field or the E-3's field: a raid expected, or the runway cut)
+            from .. import runway_intel
+            it = runway_intel.intel(st)
         if it:
             self.intel_head.setText(it["head"]); self.intel_text.setText(it["text"]); self.intel_sub.setText(it["sub"])
             for p, t in zip(self.intel_pills, it["pills"]):

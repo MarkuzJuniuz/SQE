@@ -83,8 +83,6 @@ class AppSettings:
     situation_open: bool = True          # v0.41.149: the Overview's Situation panel is open (day 1 starts open; it remembers the last state)
     list_filter: str = "squadron"        # v0.41.93: the Missions page list: "squadron" (packages with a flight of yours) or "all" (every package, for looking only)
     merge_mode: str = "area"              # "off" | "area" (default): fold packages in the same area, starting within 30 min, into one mission
-    shore_margin_m: int = 1500            # ground sites keep this far from the sea and lakes
-    river_margin_m: int = 100             # ...and this far from rivers and shallow water (terrain scan only)
     ai_skill_red: str = "level"            # v0.41.70: "level" (the difficulty level decides) or Average / Good / High / Excellent: Red's pilots and ground units
     ai_skill_blue: str = "level"           # ...and Blue's AI flights ("level" = High); see difficulty.ai_skill
     # S88 R3 (XO 2026-11-18): the two Tactical Edge switches are per campaign now (`state.ground`), no longer settings; an old settings file's keys for them are ignored on load (the load filter drops unknown keys)
@@ -114,12 +112,12 @@ class AppSettings:
     fighter_standoff: bool = True         # AI escorts and sweeps stop short of live SAM cover
     auto_patch_scripting: bool = False    # patch DCS MissionScripting.lua when SQE starts, restore it when SQE exits. Off until the user agrees on first run
     patch_asked: bool = False
-    terrain_asked: bool = False           # the one-time 'scan the map?' offer has been shown
     autoskip_stand_down: bool = False     # Phase 11 (XO): AUTOMATICALLY SKIP under Skip Turn: keep skipping turns with nothing to fly
     autoskip_night: bool = False          # ...also night turns, even when a flight is on offer
     autoskip_crew_rest: bool = False      # ...stop after autoskip_crew_rest_hours of campaign time (unticked: no limit, a week at most)
     autoskip_crew_rest_hours: int = 12  # 4 to 24, step 4 (S25: a turn is four hours; `load` rounds an older value to a multiple of 4)
     dcs_server_fly: bool = False          # S161a (Experimental, default OFF): Fly builds the sortie with a client slot for the flight lead and runs it on the local DCS dedicated server (sqe/dcs_server.py)
+    dcs_auto_launch: bool = False         # S255 (Experimental, default OFF): after Fly, SQE starts DCS into the sortie: single player with --mission, or joined to the local server (sqe/dcs_launch.py)
     persist: bool = True          # False in tests: never write %APPDATA%\\SQE\\settings.json
 
     # ---- derived paths ------------------------------------------------------------------
@@ -215,6 +213,7 @@ class _ExportScript:
 
 _ECM = _ExportScript("--[[SQE ECM EXPORT]]", "sqe_ecm_export.lua", "SQE_ecm.flag")
 _F14_TURNPOINTS = _ExportScript("--[[SQE F14 TURNPOINTS EXPORT]]", "sqe_f14_turnpoints_export.lua", "SQE_turnpoints.req")
+_F14_RADAR = _ExportScript("--[[SQE F14 RADAR EXPORT]]", "sqe_f14_radar_export.lua", "SQE_radar.req")      # S219: RIO Radar ("Hunt Bandit")
 ECM_LINE = _ECM.line
 
 
@@ -313,10 +312,6 @@ def f14_turnpoints_state(saves: str) -> str:
     return _script_state(_F14_TURNPOINTS, saves)
 
 
-def f14_turnpoints_status(saves: str) -> str:
-    return _script_status(f14_turnpoints_state(saves))
-
-
 def f14_turnpoints_installed(saves: str) -> bool:
     """An older copy still counts: the mission only has to know that something on this PC will read its request."""
     return f14_turnpoints_state(saves) in ("ok", "old")
@@ -328,6 +323,67 @@ def install_f14_turnpoints(saves: str) -> tuple[bool, str]:
 
 def remove_f14_turnpoints(saves: str) -> tuple[bool, str]:
     return _remove_script(_F14_TURNPOINTS, saves)
+
+
+def f14_radar_state(saves: str) -> str:
+    return _script_state(_F14_RADAR, saves)
+
+
+def f14_radar_installed(saves: str) -> bool:
+    """An older copy still counts: the mission only has to know that something on this PC will read its request."""
+    return f14_radar_state(saves) in ("ok", "old")
+
+
+def install_f14_radar(saves: str) -> tuple[bool, str]:
+    return _install_script(_F14_RADAR, saves)
+
+
+def remove_f14_radar(saves: str) -> tuple[bool, str]:
+    return _remove_script(_F14_RADAR, saves)
+
+
+# S223: "RIO Enhancements" = the two F-14 scripts (navigation and radar), installed and removed as one. The mission builder still looks at each on its own, so a PC with only one of
+# them keeps that one working until Install is clicked again.
+_RIO_SCRIPTS = (_F14_TURNPOINTS, _F14_RADAR)
+
+
+def rio_state(saves: str) -> str:
+    """The two scripts together, in `_script_state`'s words: 'partial' = something is missing, 'old' = all there but not SQE's current copy."""
+    states = []
+    for script in _RIO_SCRIPTS:
+        states.append(_script_state(script, saves))
+    if "nofolder" in states:
+        return "nofolder"
+    if states.count("none") == len(states):
+        return "none"
+    if states.count("ok") == len(states):
+        return "ok"
+    if "none" in states or "partial" in states:
+        return "partial"
+    return "old"
+
+
+def rio_status(saves: str) -> str:
+    return _script_status(rio_state(saves))
+
+
+def install_rio(saves: str) -> tuple[bool, str]:
+    for script in _RIO_SCRIPTS:
+        ok, message = _install_script(script, saves)
+        if not ok:
+            return ok, message
+    text = "Installed. Restart DCS (or start a new flight) to load it."
+    if (Path(saves) / "Scripts" / "Export.lua.sqe.bak").exists():
+        text += " Export.lua backup: Export.lua.sqe.bak."
+    return True, text
+
+
+def remove_rio(saves: str) -> tuple[bool, str]:
+    for script in _RIO_SCRIPTS:
+        ok, message = _remove_script(script, saves)
+        if not ok:
+            return ok, message
+    return True, "Removed."
 
 
 # ---- MissionScripting.lua: patched while SQE is open, restored on exit -------------------------------------------------

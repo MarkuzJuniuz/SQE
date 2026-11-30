@@ -3,7 +3,7 @@
 What the war is, what happens each turn, and the rules behind it. For installing and running SQE see `docs/GUIDE.md`
 (section 4 there is the short "how a turn works"); for adding a map see `docs/THEATRES.md`.
 
-Checked against the code as of v0.41.529, for both maps (the Caucasus, and Syria in section 10). The mod is still evolving, so things may change (see the last section). Numbers are
+Checked against the code as of v0.41.741 (the level tables, the planner, the ground war, the clock and the Syria section rechecked on 2026-11-29), for both maps (the Caucasus, and Syria in section 10). The mod is still evolving, so things may change (see the last section). Numbers are
 tuning values in the code and change between versions: where one matters it is named, so you can find it. Several are the author's judgment calls with no public source, and
 where that is the case the code says so next to the number.
 
@@ -14,7 +14,12 @@ where that is the case the code says so next to the number.
 SQE runs a small background war and gives you short missions out of it. The war tracks both sides' airfields, jets,
 SAM sites, supply sites and ground forces. Every turn it plans a handful of **packages** (a job with the flights that
 fly it) for both sides. You fly one flight of one package; everything you do not fly is settled by the war simulation
-from the odds. Your results change the war, and the war changes what the next turn offers.
+from the odds. Your results change the war, and the war changes what the next turn offers. In those odds each fighter counts by its type, from DCS
+head-to-head tests with the AI at High skill: the F-15C is the strongest blue fighter, then the F-16C, the F/A-18C and the F-14s (strong first shots,
+caught once the fight closes); on red, the MiG-29S and Su-30 count about three times a MiG-23 or MiG-25 and five times a MiG-21.
+A package nobody flies also has its own air fight, measured on whole turns flown all-AI in DCS: about as many red fighters come up against it as its briefing
+expects, more for a DEAD package lingering by red's SAM sites, few for a strike that is in and out; both sides lose jets there as they did in DCS, so red's
+air force wears down when it contests the air.
 
 It is built to give light missions: few units, only the flights your squadron's jets can actually fill, and nothing
 that needs a hundred aircraft in the air. The war underneath is not scaled down: red and blue lose and replace real jets
@@ -32,9 +37,9 @@ You pick the level when you start a campaign. It sets how strong red is and how 
 
 | | Level 1, Insurgent | Level 2, Regional power | Level 3, Near-peer |
 |---|---|---|---|
-| Red airfields | 4: Sukhumi, Gudauta, Sochi, Gelendzhik | 10, the whole red coast and the north | 10, the whole red coast and the north |
-| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 284, modern (MiG-29S, Su-27, Su-24M, Su-25; on the Caucasus no MiG-31 or MiG-29A), plus the Mozdok bombers and escorts |
-| Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA | SA-10, SA-11, SA-6, SA-15, SA-19 |
+| Red airfields | 4: Sukhumi, Gudauta, Sochi, Gelendzhik | 12, the whole red coast and the north | 14: Level 2's and Novorossiysk, Krasnodar-Pashkovsky |
+| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 324, modern (MiG-29S, Su-30, Su-24M, Su-25; on the Caucasus no MiG-31, MiG-29A or Su-27: the Su-30 with R-77 missiles is red's heavy fighter), plus the Mozdok bombers and their Su-30 escorts |
+| Red SAMs (sites at each field) | SA-2, SA-3, AAA, MANPADS (4) | SA-2, SA-3, SA-6, SA-11, AAA (3) | SA-10, SA-11, SA-6, SA-15, SA-19 (5) |
 | Air defence integration (`iads`) | 0.15 | 0.55 | 0.90 |
 | Red AI skill | Average | Good | High |
 | Bomber wing (Tu-22M3 at Mozdok) | none | 14, raids the carrier only when red is desperate | 24, raids the carrier as a normal part of its plan |
@@ -43,7 +48,7 @@ You pick the level when you start a campaign. It sets how strong red is and how 
 
 Blue is the same at every level: 18 squadrons with 284 jets in total across the coalition fields and the carrier (F-14B(U), F/A-18C, F-16C, F-15C
 and A-10C squadrons, plus F-15E and HVAACAP squadrons and the F-117A squadron that the AI flies). A person can fly the F-14B(U),
-F/A-18C, F-16C, F-15C and A-10C; the F-15E and F-117A are AI only. You can change the AI skill of each side in Settings.
+F/A-18C, F-16C, F-15C and A-10C; the F-15E and F-117A are AI only. You can change the AI skill of each side in Settings. The war's own air fights count it as DCS flies it (measured in mixed-skill AI duels): an Average side fights at about half the strength of High, while Good, High and Excellent fight about the same, so Level 1's Average pilots lose more of the fights you do not fly.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -68,7 +73,7 @@ or after a week.
 At the start of each (day) turn the planner builds the turn's tasking list, in this order:
 
 1. **Red moves first.** Red plans its standing patrols (CAP pairs over its fighter fields, a Fighter Sweep now and then
-   where the ground is contested) and draws its raids on you.
+   where the ground is contested) and picks its raids on you.
 2. **Blue's standing cover** is planned (section 8): BARCAP pairs over a share of the BARCAP areas and a guard pair for the
    AWACS and each tanker.
 3. **The planner picks the jobs.** It scores every target red has that can be hit (a SAM site, an EWR, a runway, a supply
@@ -110,13 +115,18 @@ A package is a set of flights with one target. The basic shapes (from `sqe/packa
 | CAS | 4 CAS, 2 SEAD if the target is under a SAM, TARCAP when red has fighters that can reach it |
 | Standoff DEAD | one HARM flight (2 jets, 4 near a big cluster), 4 JSOW jets, and a second HARM flight (2 or 4) |
 | EWR strike (stand-off) | 4 strikers with stand-off weapons, 2 TARCAP |
+| Strike on red's artillery | a plain strike (4 strikers, bombs from medium altitude); a **Standoff Strike** with 4 F-16C or F/A-18C JSOW-A jets and 2 TARCAP when a radar SAM (SA-6, SA-8, Tor, Tunguska and the like) covers the guns |
 | Fighter Sweep | 4-jet sweep flights, one more for every 4 bandits beyond what the other packages' own cover can take |
 | Night F-117A job (AI) | a pair or a four-ship of F-117A, no escort, no SEAD |
 | Intercept (raid) | the fighters that cover what red is raiding |
 
 The TARCAP (up to 4 jets) is sized to the fighters red can field near the target. Where red has more than that, the package
-gets an escort as well, or a separate Fighter Sweep is planned ahead of it. A **Standoff** job (a site under a long-range SAM such as the SA-10) uses JSOWs,
+gets an escort as well, or a separate Fighter Sweep is planned ahead of it. When a strike, DEAD or CAS package you did not fly fails
+or loses jets, mostly to red's fighters, blue expects one more red pair in that area next time (two after a second such loss), so the
+TARCAP grows and then a Fighter Sweep goes in ahead; it fades one step every two days without a new such loss. A **Standoff** job (a site under a long-range SAM such as the SA-10) uses JSOWs,
 SLAM-ERs or similar weapons released far outside the SAM's reach, with HARM shooters timed on the same minute.
+
+**Bomb fuzes.** Blue's bombs, AI and yours, have their fuze delay set for the target: none against vehicles, SAM sites, artillery and fuel (a burst on the surface), a short delay against buildings so the bomb goes off inside, and a longer one against runways. AI bombers keep their planned height over the target rather than climbing into the drop, so over high ground they still release their whole load. In the F-14, the RIO's Setup Bombs sets the cockpit fuze switches to match (see the Player Guide).
 
 **Routes round the SAM rings.** An AI flight, and you, fly round every live SAM ring on the way out to the marshal point, to the IP or the station, and home. The ring is the SAM's reach plus a margin: SA-10 35 nm,
 SA-5 71, SA-2 26, SA-11 20, SA-6 16, SA-3 15 (the map draws the same rings). A flight that starts or ends inside a ring (a base near the front, an IP inside the target's ring) leaves or enters it by the nearest edge when that cuts its time inside.
@@ -145,6 +155,22 @@ other's force in a sector withdraws from it (`BREAK_RATIO`) and nobody is hunted
 red at the ratio in section 2's table (lower while its works feed the war), blue once its force in the sector is at least 30 and at least 0.9 times red's. Both sides get
 reinforcements, scaled by their **Force Index** (see below), and a dug-in **garrison** in each sector gives its side a bonus and a CAS target.
 
+**What you see on the map.** Up to two sectors near your target or route show their battle: red's armour column and a blue company 2 km apart.
+Where the sides are evenly matched it is an artillery duel: a gun battery 10 km behind each line, and rocket launchers 14 km back (blue at every
+level, red at Level 3), fire into the other side every few minutes, with smoke burning at both lines. Where one side is clearly stronger it moves
+up into a direct-fire clash. A side with 40 or more strength in the sector also has a second, dug-in platoon in reserve 800 m behind its first
+group (blue M113s and a Humvee, red BMP-1s and a BTR), and the guns fire at both of the other side's groups. A group that loses half its vehicles
+pulls back 800 m instead of fighting to the last one. A battle you see costs strength like the daily fight: each side's losses there take up to
+20 points off its sector strength. The second platoons and the guns fill whatever room the unit limit has left after every flight (platoons first),
+so in a crowded mission some or all of them are left out.
+
+**Red's artillery.** Red's gun battery behind each sector (three 2S1s with a Shilka and two Igla teams, 10 km behind the sector centre) is a real
+target. Where our troops are in contact, blue plans a strike on it: one a turn takes its place right after the CAS jobs when red presses at least
+as hard as we do, otherwise it waits its turn like any job. Under an SA-10 or SA-11 it waits for the DEAD job first; under a shorter radar SAM it is a
+stand-off JSOW job; otherwise a plain bombing strike. A battery's health shapes the sector's nightly fight: with its guns gone red fights there at 80%
+of its strength. A battery is rebuilt by a quarter a day. When you fly the strike and the battle in that sector is on the map, the guns you see
+firing at our line are the ones you are bombing.
+
 Blue's CAS and strike work lowers red's force in a sector and lowers its Force Index; red's raids do the same to blue. When
 blue holds a sector in front of a red airfield and red has nothing organised there, **the airfield falls**: it and its
 ground units go down for good, its jets withdraw to the nearest standing red field with 30% lost, and its depots and fuel
@@ -162,22 +188,34 @@ The Force Index sets the pace of nearly everything that rebuilds:
 
 * **Reinforcements** of the ground forces in each sector scale with it. (On the Caucasus at Level 3 red's daily reinforcement is more than three times the other levels', so the line toward Sochi and Krymsk can be pushed back.)
 * **Jet replacements:** a squadron below strength gets a replacement pair every 24 hours divided by the Force Index (every 24 hours at 100%, about 69 hours
-  at the 35% floor). The Tu-22M3 and the E-3 are the exception (section 7).
+  at the 35% floor). On the Caucasus red's wings at Levels 2 and 3 get theirs every 12 hours (their own airfields are next door); Level 1's insurgents keep 24.
+  The Tu-22M3 and the E-3 are the exception (section 7).
 * **Site repair:** a damaged or destroyed supply site mends by the Force Index divided by 6 of a full site each night, so a destroyed one is back in 6 days
   at 100% and about 17 days at the 35% floor. A site that was struck that night does not mend.
 * **Limping jets** take twice as long to refit, scaled by the Force Index.
 
 Red's road sites are extra supply sites scattered along the roads (15 at Level 1, 30 at Levels 2 and 3, but 20 at Levels 2 and 3 in Syria), some guarded,
 some a parked truck only. Hitting them, and the depots and fuel farms, is how blue lowers red's Force Index.
+A depot, fuel farm or plant is its buildings: the share you destroy is the share of its health it loses, and with none left it is destroyed.
+The vehicles guarding it do not count.
+A strike on a depot or fuel farm with no SEAD in or before it, resolved by the war (not flown by you), damages it about eight times in ten and takes
+about half of a full site's health when it does; a strike with its own SEAD escort hits less than half the time but harder, and a Standoff Strike two times in three
+(all measured on 56 whole turns flown all-AI in DCS). The Lutorin works are resolved as before.
 
 ### Air defence
 
 Red's SAM sites are **suppressed** (their radars blinded by SEAD) for two turns, then recover, or **destroyed** by DEAD. A
 destroyed site is rebuilt later, at the pace of red's Force Index, and mobile sites move after being hurt. A strike or close air support package that goes
-in behind a SEAD and is resolved by the war (not flown by you) is held if the radars were not suppressed; if it goes in, it damages its target about nine
-times in ten and takes a little under half of the target's health (measured in DCS test missions). A **belt** of overlapping long-range
+in behind a SEAD and is resolved by the war (not flown by you) is held if the radars were not suppressed; if it goes in, it damages its target about seven
+times in ten and takes about half of the target's health (measured in DCS test missions). Such packages lose about one jet each to SAMs and ground fire, as in DCS. A **belt** of overlapping long-range
 sites protects what is behind it: a site inside an intact belt cannot be offered as a target until the belt site covering
 it falls.
+
+**Your Patriot and HAWK batteries keep count of their parts.** Each radar, launcher, control station, command post and power plant that is destroyed, in your mission or in the
+war's own results, stays destroyed: the next mission is built without it. A Patriot with no radar, or a HAWK with no tracking radar (or nothing to search with), **cannot fire**: it
+does not count as cover, red does not send anti-radiation missiles at it, and the Overview says "no radar". A replacement radar is an order from home (5 to 7 days by your Force
+Index); anything else is back in about a day. Anti-radiation and stand-off missiles that get through take the radars first; bombs wear the launchers down first. A battery with
+nothing left is destroyed and rebuilt as before. AAA sites keep a single figure, as do red's sites.
 
 The planner runs **SAM waves**: on every planned day turn it first takes a fixed number of SAM jobs (Level 3: two on the sea side, one on the
 mountain side, one runway crater; Level 2: two, two, one; Level 1: one). The SEAD stages of a turn go in at least five
@@ -193,14 +231,14 @@ Blue's small night squadron: 12 F-117A of the 8th FS 'Black Sheep', AI only, bas
 only, one pair or four-ship at a time with no escort, and only against targets no red fighter can reach: a radar, a SAM site (the long-range ones first)
 or an airfield runway with no patrol station or ready alert pair within 40 nm. It ignores a SAM belt in front of the target (stealth) but is not
 safe over a covered target: each jet is lost with a small chance that grows with the SAM sites that cover it. At most 2 jobs a night turn, one runway
-strike a night, and the same target is not offered again for 7 days. It is the highest-maintenance airframe: 16 hours of refit after a sortie and one
+strike a night, and the same target is not offered again for 2 days (a day to see what the bombs did, then the re-attack). It is the highest-maintenance airframe: 16 hours of refit after a sortie and one
 replacement airframe per 96 hours. Because red keeps fighters at almost every field, it flies rarely.
 In a mission, red can still scramble against the strike, but red's early-warning radars and AWACS do not point its fighters at an F-117A: a red
 fighter goes after one only once its own radar has picked it up.
 
 ### Runways
 
-A runway strike that lands at least 4 of its bombs on the runway **craters the field** (fewer is damage the repair crews fix overnight): nothing launches from it, scrambles or lands there for 6
+A runway strike that lands at least 3 of its bombs on the runway **craters the field** (fewer is damage the repair crews fix overnight): nothing launches from it, scrambles or lands there for 6
 turns (24 hours); a field that holds a Tu-22M3 squadron (Mozdok, Damascus, Bassel Al-Assad) is repaired in 2 turns (8 hours), because red's bomber fields are its
 best-repaired. A closed field's squadrons cannot fly from it and red's wings skip it.
 
@@ -210,8 +248,9 @@ Red flies standing **CAP pairs** over its fighter fields, **Fighter Sweeps** whe
 It holds back **25%** of each squadron's ready fighters as a **reaction reserve** that is the only source of scrambles and
 reinforcements; the rest are free for patrols and raids. Jets that fly go to refit; shot-down jets are gone until replaced.
 
-**How red's jets are laid out.** At Levels 2 and 3 red fields about as many jets as blue (the Tu-22M3 wing not counted): on the Caucasus about 240 at Level 2 and 284 at
-Level 3, on Syria 270 and 284 (blue has 284). Level 3 is harder than Level 2 through its types, its pilots and its SAMs, not through the count. Each field has a fixed
+**How red's jets are laid out.** At Level 2 red fields about as many jets as blue (the Tu-22M3 wing not counted): on the Caucasus about 240, on Syria 270 (blue has 284).
+At Level 3 red has more fields and more jets: on the Caucasus 324 on 14 fields (Novorossiysk and Krasnodar-Pashkovsky join); on Syria about 390 on 15 fields
+(Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah join), its fields filled to 75% of their parking, mostly MiG-29S because Syria's fields have few slots big enough for a Su-30 or Su-24M. With the air fights as DCS showed them, red needs the numbers to keep contesting the air. Each field has a fixed
 share of the jets, sized to its parking, and the fields have room left for squadrons that fall back from a lost field. Level 1 fills its four fields to about 70% (Gelendzhik about 60%). (These are the Caucasus figures; Syria's are in section 10.) The jets are grouped into squadrons of a few types per field, up to 6 jets at
 Level 1, and 14 at Levels 2 and 3 (about 10 to 12 is the Soviet and Russian norm, so these are big squadrons), so a field flies one or two types in full squadrons, not
 two or three jets of everything. The Forces screen lists them with in-universe names such as "Sochi-Adler MiG-21Bis Sqn #2"; a squadron that withdraws keeps its name.
@@ -230,11 +269,20 @@ Fly. Some raids are **unwarned** (25%, 35% and 45% at Levels 1, 2, 3) and come w
 (the E-3 or the E-2C) is on orbit that turn; with none up it still sees one in a quarter of cases. A raid blue does not see
 is not listed as an Intercept job and is settled by the war simulation against blue's planned patrols alone.
 
+An intercept you do not fly is a fighter fight when the raid has an escort: about one intercepting jet in seven is lost, and well over half of red's escorts and
+sweep, whether or not the bombers get through (the figures measured in DCS test missions).
+
+**Red learns from its raids** (Levels 2 and 3). When blue's fighters, not the field's own air defence, stop a raid you did not fly
+(or it gets through but loses two or more bombers), red's next raid on that target brings one more escort pair. After a second such loss
+it brings two, and a SEAD raid also gets one more package of anti-radiation jets and a bigger sweep, within the raid's limits
+(16 jets, 40 aircraft). The extra comes out of red's same wings, so other raids that turn get fewer jets (a sweep can shrink to pay for
+the escorts). It fades one step every two days without a new such loss.
+
 **What red carries.** A raid's kit follows what it attacks. A Su-24M raid on a runway carries four BetAB-500ShP (rocket-boosted
 concrete-piercing bombs, on pylons 2, 3, 6 and 7); on troops or a garrison four RBK-500U cluster bombs (126 OAB-2.5RT
 fragmentation bomblets each, same pylons); on a supply site FAB-500 bombs on those four pylons and FAB-250 on the other four. (A
 satellite-guided KAB-500S is planned for supply sites, a Lutorin pull-forward, but the Su-24M's weapon list in pydcs does not
-offer it yet, so the supply kit is still the FAB one.) On Syria the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
+offer it yet, so the supply kit is still the FAB one.) On Syria (Levels 1 and 2; Level 3 flies the Su-25 instead) the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
 (268 PTAB-1M each) on troops and four FAB-500 on a supply site. Red's front-line strike on a blue column carries the troops kit.
 At every level a supply-site or garrison raid carries Kh-59M stand-off missiles whenever a bomber wing that has them can reach,
 under HAWK or Patriot cover too: the bombers come in on the least defended side and fire from about 55 nm, so catch them before
@@ -255,7 +303,7 @@ missiles a jet. Every package fires the **Kh-31P** from about 50 nm out, and the
 missiles reach the site together. Red works from the **outside in**: a SEAD raid goes only for the sites it can attack
 without another live Patriot reaching its attack point (the outermost ones); a site behind them is raided once the ones
 in front are down. At Level 3 red may also send one bomber raid at that field behind its SEAD, from an axis at least 100 degrees away: the Patriot keeps facing the SEAD raid, so the bombers meet only the rest of the field's defences. At Level 3 a raid on an outer Patriot is followed by a second wave on the Patriot behind it (the one only that outer site covers), its missiles due 5 minutes after the first wave's land; it may cross the outer site's ring, but no other live Patriot's.
-Only the **Su-24M** flies SEAD (it carries the pod its anti-radiation missiles need); the Su-17M4 does the CAS and bombing work.
+Only the **Su-24M** flies SEAD (it carries the pod its anti-radiation missiles need); on Syria the Su-17M4 (the Su-25 at Level 3) does the CAS and bombing work.
 
 At Levels 2 and 3 the **Tu-22M3 bomber wing** (at Mozdok on the Caucasus, split over Damascus and Bassel Al-Assad in Syria) can raid the carrier, after a quiet day, and then not again for 8 days (5 when it is desperate). At Level 3 red sends it when it
 estimates a window it judges safe or when it is desperate; at Level 2 only when desperate (red's air arm or command structure is badly
@@ -295,7 +343,7 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   40 to 65 minutes into the next turn (its second or third wave), one from the second wave 100 to 125 minutes in (third wave), one from
   the third wave 160 to 185 in (fourth wave), and one from the fourth wave not before the turn after. A jet that comes back damaged ("limping", under 90% health) takes twice as long to refit.
   A jet that was shot down is gone, and so is one that lands at a field that is not yours: it is captured at an enemy field, interned at a neutral one (the debrief says so, and the squadron loses the airframe).
-* **Replacements** arrive as a pair every 24 hours at a Force Index of 100% (slower below that, see the Force Index). The Tu-22M3 and the E-3 are replaced one airframe every
+* **Replacements** arrive as a pair every 24 hours at a Force Index of 100% (slower below that, see the Force Index; red's Caucasus wings at Levels 2 and 3 every 12 hours). The Tu-22M3 and the E-3 are replaced one airframe every
   48 hours and the F-117A one every 96 hours, regardless of the Force Index.
 * A planned turn draws its jets from the **ledger**: the jets ready now (wave 1), and for each later wave the jets whose refit
   ends by that wave's opening, so a package of wave 3 can use everything ready by the third wave and a package of wave 1 only the
@@ -354,6 +402,10 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   shape.
 * The mission hook writes an `SQE_state.json` of what happened: aircraft lost and landed, ground units destroyed, where bombs
   fell, runway hits. **Accept results** applies exactly that to the war; **Abort** discards the sortie.
+* **A red raid in your mission** is scored from what its target lost (your air-defence units, the buildings of a supply site, a garrison's or your
+  troops' vehicles, the hits on a runway), not from how many attackers survived: bombers shot down after their missiles left can still have cost you,
+  and a raid that got through and hit nothing costs you nothing there. Only what the mission cannot count (aircraft parked on a raided field, hits on
+  the carrier) is still judged by the attackers that got through, and so is a target whose weapons had not landed when you left.
 * **Scrubs.** If the strikers or the cover of an AI package have lost half their jets, the rest of the package goes home.
 * After Accept you get a **debrief**: what was destroyed, your package's success, and the story line for the turn. A SAM
   left suppressed counts as a win for the package (its radars are out).
@@ -362,7 +414,7 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
 
 ## 10. Syria 2001 (Operation LEVANT HORIZON)
 
-The second map. You choose the map in the New Campaign dialog; a Syria campaign needs the DCS Syria map. Everything in sections 1 to 9 works the same there (the same turns, packages, Force Index, refit and ledger); this section is what is different. The Caucasus pages above give the Caucasus numbers; the numbers here are the Syria pack's (`sqe/data/theatres/syria.json`), as of v0.41.518.
+The second map. You choose the map in the New Campaign dialog; a Syria campaign needs the DCS Syria map. Everything in sections 1 to 9 works the same there (the same turns, packages, Force Index, refit and ledger); this section is what is different. The Caucasus pages above give the Caucasus numbers; the numbers here are the Syria pack's (`sqe/data/theatres/syria.json`).
 
 ### The war
 
@@ -374,16 +426,16 @@ Who you fight depends on the level: Level 1 is **the Northern Coastal Command** 
 
 | | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
-| Red airfields | 4: Bassel Al-Assad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 11 |
-| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | 284, plus the bomber wing (all fourth-generation fighters: MiG-29A and S, Su-27, MiG-31; Su-17M4, Su-24M; no MiG-23s or MiG-25s left) |
+| Red airfields | 5: Bassel Al-Assad, Rene Mouawad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 15: Level 2's and Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah |
+| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | about 390 (MiG-29S about 260, Su-30 about 26, MiG-31 8, Su-24M about 70, Su-25 about 28; fields at 75% of their parking), plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4); four more fields around Homs and Damascus (Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah), each with its own SAM sites |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA, two SA-5 batteries | SA-10, SA-11, SA-6, SA-15, SA-19, three SA-5 batteries |
 | Air defence integration, red counter-attacks, ground pressure | as in section 2 (0.15 / 0.10 / 0.15) | 0.55 / 0.30 / 0.45 | 0.90 / 0.55 / 0.80 |
-| Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-27 escorts (6 at each) |
+| Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-30 escorts (6 at each) |
 | Victory | take Bassel Al-Assad | destroy all of Lutorin Works, or red's supply collapses (see below) | destroy all of Lutorin Works, or red's supply collapses |
 
-Red's jets fill each field's parking to about 75% at Level 1 (four small fields) and about 80% at Levels 2 and 3 (270 and 284 jets; the same jets per field; Level 2's types are older, a regional power's, with fewer Su-17M4 than before. Damascus is held back for the bomber wing at Level 3).
+Red's jets fill each field's parking to about 75% at Level 1 (four small fields) and about 80% at Levels 2 and 3 (270 jets at Level 2; at Level 3 about 390 on 15 fields, filled to 75%; Level 2's types are older, a regional power's, with fewer Su-17M4 than before. Damascus is held back for the bomber wing at Level 3).
 
-Red's raids on troops, garrisons and supply sites are led by the cheap **Su-17M4** attack jet. At Level 3 the Tu-22M3 wing raids the carrier along the line from the carrier through Damascus, at most 16 bombers at a time (drawn from both bomber fields, a closed one skipped), flown as a set piece with its SEAD in the turn before, as in section 5. The fleet's station moves and it sails out of the raid's reach on the staging day, as in section 5.
+Red's raids on troops, garrisons and supply sites are led by the cheap **Su-17M4** attack jet (the Su-25 at Level 3). At Level 3 the Tu-22M3 wing raids the carrier along the line from the carrier through Damascus, at most 16 bombers at a time (drawn from both bomber fields, a closed one skipped), flown as a set piece with its SEAD in the turn before, as in section 5. The fleet's station moves and it sails out of the raid's reach on the staging day, as in section 5.
 
 ### Blue in Syria
 
@@ -399,7 +451,7 @@ then on the squadron flies as described in section 5. You do not fly it; you wil
 
 ### Winning and losing in Syria
 
-* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). A war with nobody flying lasts about two weeks at Level 1, about 18 days at Level 2 and about two months at Level 3; flying shortens it.
+* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). With nobody flying (v0.41.745, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: a little over half are won, in about eight weeks, a good third are lost, about half of those after the first month, and a few are still going after 100 days. Your flying is what tips it.
 * **Levels 2 and 3:** no ground victory. The war is won in one of two ways, neither of them a conquest. **Lutorin Works** (below): all of them destroyed at the same time. Or **red's Force Index** (its supply, section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a word: distant, approaching, close, under way); that is the depots, fuel farms and road sites, not the cities. The coalition's stated intent is to break Syria's supply and air defence. With red's air defence as strong as it is, the works are the more likely way.
 * **Defeat:** the coalition's air component below 15% of its strength (as in section 6), or **one** airfield of yours lost (the Caucasus allows three).
 
