@@ -28,6 +28,10 @@ HOLD_EXTEND_MAX_S = 1800      # ...extended at most this much past their own pac
 LRA_BACK_NM = 8               # v0.41.139 (XO 2026-10-27): in a package with a short-range and a long-range fighter flight (TARCAP + escort), the long-range one stands this far behind the short-range one (away from the target)...
 LRA_SIDE_NM = 6               # ...and this far to one side (judgment call: the sweep circles are 25 and 15 nm, so 10 nm between the two sets of jets; the lateral gap is for friendly-fire safety with active missiles in the air, DCS behaviour unverified)
 LRA_SPLIT_MIN_NM = 12         # ...but only when the two stations are closer than this (the SAM-free runs put both on one point; with SAM rings in the way they are already 30 nm apart)
+TRACK_LEG_NM = 10             # S259 (XO 2026-11-30: "spacing cap1 and 2 to 10 nm"): the race-track leg of a TARCAP / escort station, CAP1 (behind) to CAP2 (the station). Halved once (5 nm) when the rear end is not clear
+TRACK_LEG_FLOOR_NM = 5        # ...the shortest leg worth flying (= routes.CAP2_FLOOR_NM)
+TRACK_OVERSHOOT_NM = 7        # S259: the AI flies this far past the end of a race-track before it turns (measured: 8 to 13 km past CAP2, XO's test T1fix, S155). The station end points at red, so the point this far past it must be out of every ring
+TRACK_ROOM_NM = 8             # S259: both ends keep this much SAM room, or as much as the planned station has when that is less (= mission_builder.CAP2_ROOM_NM)
 TRANSIT_CIRCLES_MAX = 4       # S156: at most this many engage circles along a cover flight's way from PUSH to its station (4 x 2 x 25 nm covers a 200 nm leg). Judgment call
 COVER_AXIS_SPLIT_NM = 10.0    # S154: flights whose launch points (or IPs) are farther apart than this are on different axes, each with its own cover. The JSOW flight flies
                               # 30 deg off the HARM axis (routes.JSOW_AXIS_DEG): at a 30 nm launch range that is about 15 nm apart; two SEAD lanes are 1.5 to 4.5 nm apart. Judgment call
@@ -421,6 +425,52 @@ class FighterStations:
                                 most_room = candidate_room
                         geom.stand[lk] = (x, y, ls[2], dist(x, y, tx, ty) / NM) + tuple(ls[4:])
                         break
+
+    def _station_tracks(self, geom, package) -> None:
+        """S259 (XO 2026-11-30: "once on cap1 i begin on my hot leg", "Make cap2 safe, move cap1 further from threats", "CAP2 is the real station"):
+        the race-track of every TARCAP / escort station in geom.stand. The station is the FORWARD end (CAP2); the rear end (CAP1, where the flight
+        arrives and the orbit starts) lies TRACK_LEG_NM behind it, away from red (`_red_approach`). The station is pulled back, a mile at a time, until
+        the point TRACK_OVERSHOOT_NM past it toward red is out of every SAM ring (the AI turns late). The rear end must be clear too (the leg halved once).
+        Result in geom.track {stand key: (x, y) of the rear end}; a moved station is written back to geom.stand. No red approach, or nothing clear:
+        no entry, and the builder's old CAP2 rule (`_add_cap2`) applies."""
+        geom.track = {}
+        for key in list(geom.stand):
+            stand = geom.stand[key]
+            if key[0] not in (Role.TARCAP, Role.ESCORT) or stand is None or len(stand) < 5:
+                continue
+            station_x, station_y = stand[0], stand[1]
+            red_xy = self._red_approach(station_x, station_y)
+            if red_xy is None:
+                continue
+            toward_red = bearing(station_x, station_y, red_xy[0], red_xy[1])
+            need_nm = min(TRACK_ROOM_NM, self._room(station_x, station_y, package))
+            # the forward end: the planned station, pulled back until the late turn stays out of the rings
+            front_xy = None
+            pull_nm = 0
+            while pull_nm <= TRACK_OVERSHOOT_NM:
+                candidate_xy = offset(station_x, station_y, toward_red + 180, pull_nm * NM)
+                overshoot_xy = offset(candidate_xy[0], candidate_xy[1], toward_red, TRACK_OVERSHOOT_NM * NM)
+                if self._room(candidate_xy[0], candidate_xy[1], package) >= need_nm and self._room(overshoot_xy[0], overshoot_xy[1], package) >= 0:
+                    front_xy = candidate_xy
+                    break
+                pull_nm += 1
+            if front_xy is None:
+                continue
+            # the rear end: straight behind the forward end
+            rear_xy = None
+            leg_nm = float(TRACK_LEG_NM)
+            while leg_nm >= TRACK_LEG_FLOOR_NM:
+                candidate_xy = offset(front_xy[0], front_xy[1], toward_red + 180, leg_nm * NM)
+                if self._room(candidate_xy[0], candidate_xy[1], package) >= need_nm:
+                    rear_xy = candidate_xy
+                    break
+                leg_nm = leg_nm / 2.0
+            if rear_xy is None:
+                continue
+            if pull_nm:
+                geom.stand[key] = (front_xy[0], front_xy[1], stand[2], dist(front_xy[0], front_xy[1], geom.tx, geom.ty) / NM) + tuple(stand[4:])
+            geom.track[key] = rear_xy
+            self.__dict__.setdefault("_track_info", []).append((package.id, key[0].value, pull_nm, leg_nm))      # probe only
 
     def _red_approach(self, cx, cy):
         """v0.41.119: where red's fighters most likely come from, seen from (cx, cy): the nearest of red's planned patrol stations and its live

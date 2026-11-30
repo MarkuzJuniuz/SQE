@@ -43,6 +43,7 @@ class Wpt:
     rad: bool = False       # alt_ft is height above the ground (the LOW tier): DCS "radio altitude", so the flight follows the terrain
     orbit: bool = False     # a fighter stand-off point: the flight holds here (an orbit) instead of flying on to the target
     aim: tuple | None = None  # v0.41.299: a release point short of the target (JDAM, SLAM-ER): the (x, y) the bombing task is aimed at; None = this point itself
+    station: bool = False   # S259: CAP2 of a hot-leg-first race-track: the real station (the forward end); the orbit point CAP1 lies behind it
     hold_to: float | None = None  # S38: an AI SEAD's HARM point: the flight orbits here until this time (the strikers' time over target + a window), then goes on to EGR
 
 
@@ -64,6 +65,7 @@ class Geometry:
     sa10_avoid: list = None # [(x, y, nm)]: live medium / long-range SAMs (not the target) an AI flight's route bends around (v0.41.11; all gate SAMs since v0.41.20)
     prefer: tuple = None    # S140e: (x, y) of red's nearest patrol station or fighter field seen from the target (`FighterStations._red_approach`): a detour with two ways of about the same length takes the side away from it
     shared: dict = None     # S140b2: {(start, end) of a lane-0 leg: its turn points}, the package's one PUSH -> IP detour (`shared_leg`); the builder gives each package's geometry one
+    track: dict = None      # S259: {stand key: (x, y)} the rear end (CAP1) of a TARCAP / escort station's race-track (`FighterStations._station_tracks`); the station itself becomes CAP2
     all_rings: list = None  # S140b1: [(x, y, nm)] EVERY live, unsuppressed SAM in AVOID_NM (the fighters' `_zone_sams` set, no skip): the rings an AI flight's transit, fighter and home legs go round
 
 
@@ -256,6 +258,20 @@ def plan_route(role: Role, own_base: tuple, g: Geometry, p: RouteProfile, *, is_
             wp.append(Wpt("CAP1", sx_, sy_, alt, p.cover_kts or p.cap_kts, f"ESCORT: hold {short_:.0f} nm short of the target{why_} until the strikers are off; do not chase", "ESCORT", orbit=True))
             if egr_ok_:
                 wp.append(Wpt("EGR", *egr_xy(g.egr), ialt, p.egress_kts, "Exit with the package", rad=irad))
+        # S259 (XO 2026-11-30): the race-track starts BEHIND the station. CAP1 (the orbit point) is the rear end, CAP2 is the station, so the first leg
+        # after arriving is the hot one, nose on red. Only when the builder found a clear rear end and the airframe has room for one more point.
+        rear_xy = (g.track or {}).get(stand_key)
+        if rear_xy is not None and not g.sweep and len(wp) + 1 + 2 <= p.max_points:
+            station_i = None
+            for k_, w_ in enumerate(wp):
+                if w_.orbit:
+                    station_i = k_
+            station_wp = wp[station_i]
+            leg_nm = dist(rear_xy[0], rear_xy[1], sx_, sy_) / NM
+            front_wp = Wpt("CAP2", sx_, sy_, alt, station_wp.speed_kts, station_wp.note, station=True)
+            station_wp.x, station_wp.y = rear_xy
+            station_wp.note = f"{station_wp.action}: race-track start, {leg_nm:.0f} nm behind the station (CAP2); the first leg is the hot one"
+            wp.insert(station_i + 1, front_wp)
         if g.all_rings:                                         # S140b1 / S140c: PUSH -> station round every live ring, for a person's route too (the leg after the station is the builder's: CAP2 comes first)
             ci_ = next(k for k, w in enumerate(wp) if w.orbit)
             wp[:ci_ + 1] = avoid_circles(wp[:ci_ + 1], g.all_rings, p.max_points - (len(wp) - ci_ - 1), 1, edge=True, start=own_base, prefer=g.prefer)

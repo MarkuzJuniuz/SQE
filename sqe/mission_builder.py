@@ -1818,7 +1818,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         (CAP1). It lies CAP_SPREAD_NM[job] from the station across the line to the target, on the side with more SAM room, the leg halved (floor 5 nm) until it is clear. S141c: a TARCAP / escort station
         first tries the point straight BEHIND the station on red's line (`_red_approach`), the same halving; only when that is not clear (or there is no red approach) the across-the-line point.
         No clear point, or no room in the airframe's route: nothing is added and the station keeps its circle. The point is never an objective (no action, no orbit):
-        the station stays the one place the flight is timed to. -> True when CAP2 was added."""
+        the station stays the one place the flight is timed to. -> True when CAP2 was added.
+        S259: a TARCAP / escort station that has a hot-leg-first race-track (`FighterStations._station_tracks`, built by plan_route) already has its CAP2: nothing is added here."""
         k = next((i for i, w in enumerate(wps) if w.orbit and w.action in CAP_SPREAD_NM), None)
         if k is None or any(w.name == "CAP2" for w in wps):
             return False
@@ -1864,6 +1865,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             w = wps[k]
             if station:
                 if w.orbit and w.action in ("TARCAP", "ESCORT"):
+                    # S259: with a hot-leg-first race-track the real station is CAP2, the point after the orbit point
+                    if k + 1 < len(wps) and wps[k + 1].station:
+                        t += leg_seconds(w, wps[k + 1])
                     return t
             elif w.name in names:
                 return t
@@ -2272,15 +2276,20 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             # no chasing. A sweep engages inside a circle round its station (25 nm for the long-range shooters, 15 for the rest). A TARCAP or
             # escort covers the package: the circle is round the package's launch points (HARM / JSOW points, or the IP), COVER_ZONE_NM, and
             # always takes in its own station. Until the hold ends.
-            back_ = bearing(stw.x, stw.y, base.x, base.y)
+            # S259: the circles are round the REAL station: CAP2 of a hot-leg-first race-track, else the orbit point itself
+            stn_ = stw
+            for w_ in wps:
+                if w_.station:
+                    stn_ = w_
+            back_ = bearing(stn_.x, stn_.y, base.x, base.y)
             cover_lo_ = False
             if stw.action == "SWEEP" or not self._launch_pts.get(package.id):
                 # v0.41.10: a sweep engages within 25 nm whatever it flies (the v0.41.8 F-16 sweep, 15 nm, never fired while MiGs went past it)
-                zone_ = (stw.x, stw.y, max(COVER_REACH_NM[True], cover_reach_nm(f.aircraft)) if stw.action == "SWEEP" else cover_reach_nm(f.aircraft))      # S157
+                zone_ = (stn_.x, stn_.y, max(COVER_REACH_NM[True], cover_reach_nm(f.aircraft)) if stw.action == "SWEEP" else cover_reach_nm(f.aircraft))      # S157
                 if stw.action == "SWEEP":
                     # v0.41.14: the circle stops short of every live SA-10's reach (31 nm measured): the v0.41.13 sweep chased a MiG to 10 nm of
                     # the Sukhumi SA-10 and lost Venom 9-2. Let red come out to it.
-                    d10_ = min([dist(stw.x, stw.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm") for a in st.assets.values()
+                    d10_ = min([dist(stn_.x, stn_.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm") for a in st.assets.values()
                                 if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25] + [999.0 - SA10_REACH_NM])
                     zone_ = (zone_[0], zone_[1], max(8.0, min(zone_[2], d10_)))
                 # v0.41.23: moved, not only shrunk: the circle's centre may shift (toward home or to either side) to keep its full size clear of
@@ -2288,8 +2297,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 # v0.41.33: a sweep's circle also takes in the red station it was sent after (sweep.station_for puts it REACH_NM away), as far
                 # as that stays clear of SAMs (its own station first)
                 vs_ = package.extra.get("sweep_vs") if stw.action == "SWEEP" else None
-                cpts_ = [(stw.x, stw.y)] + ([(vs_["x"], vs_["y"])] if vs_ else [])
-                c0_ = ((stw.x + vs_["x"]) / 2, (stw.y + vs_["y"]) / 2) if vs_ else (stw.x, stw.y)
+                cpts_ = [(stn_.x, stn_.y)] + ([(vs_["x"], vs_["y"])] if vs_ else [])
+                c0_ = ((stn_.x + vs_["x"]) / 2, (stn_.y + vs_["y"]) / 2) if vs_ else (stn_.x, stn_.y)
                 zone_ = self._cover_circle(cpts_, c0_, package, zone_[2], back_)
             else:
                 lp_ = self._launch_pts[package.id]
@@ -2300,10 +2309,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 # reach TARCAP_FWD_NM past the station toward red's nearest patrol station or fighter base (last in the list: the launch points and the station
                 # come first, and the circle is never bigger than TARCAP_COVER_MAX_NM)
                 fpts_ = []
-                thr_ = self._red_approach(stw.x, stw.y) if stw.action == "TARCAP" else None
+                thr_ = self._red_approach(stn_.x, stn_.y) if stw.action == "TARCAP" else None
                 fwd_nm_ = {ObjectiveType.CAS: TARCAP_FWD_CAS_NM, ObjectiveType.STRIKE: TARCAP_FWD_STRIKE_NM}.get(package.objective.type, TARCAP_FWD_NM)
-                if thr_ is not None and dist(stw.x, stw.y, *thr_) > fwd_nm_ * NM:
-                    fpts_ = [offset(stw.x, stw.y, bearing(stw.x, stw.y, *thr_), fwd_nm_ * NM)]
+                if thr_ is not None and dist(stn_.x, stn_.y, *thr_) > fwd_nm_ * NM:
+                    fpts_ = [offset(stn_.x, stn_.y, bearing(stn_.x, stn_.y, *thr_), fwd_nm_ * NM)]
                 # v0.41.138 (XO 2026-10-27, engagement circles): the circle meets the nearest BARCAP circle (a point just inside its edge, listed after the
                 # station and before the forward point, so the shooters and the station come first and the reach toward red is what gives way). A TARCAP
                 # is wanted at the sweep size for its type (25 nm long-range shooters, 15 nm the rest); the launch points still make it bigger.
@@ -2312,24 +2321,24 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     want_ = cover_reach_nm(f.aircraft)      # S45: the Tomcat's circle is the Phoenix's reach; S157: COVER_REACH_NM
                     pkg_zone_ = package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE)      # v0.41.185: protects the package, does not hunt
                     # S137: a strike / CAS TARCAP is no longer capped at TARCAP_PKG_ZONE_NM: its circle is tethered round what it protects instead
-                    bz_ = [] if pkg_zone_ else [z_ for z_ in getattr(self, "_barcap_zones", []) if dist(stw.x, stw.y, z_[0], z_[1]) / NM > z_[2] - TARCAP_BARCAP_OVERLAP_NM]
+                    bz_ = [] if pkg_zone_ else [z_ for z_ in getattr(self, "_barcap_zones", []) if dist(stn_.x, stn_.y, z_[0], z_[1]) / NM > z_[2] - TARCAP_BARCAP_OVERLAP_NM]
                     if bz_:
                         bx_, by_, br_ = None, None, None
                         barcap_zone_best_nm = None
                         for barcap_zone in bz_:
-                            barcap_zone_nm = dist(stw.x, stw.y, barcap_zone[0], barcap_zone[1]) / NM - barcap_zone[2]
+                            barcap_zone_nm = dist(stn_.x, stn_.y, barcap_zone[0], barcap_zone[1]) / NM - barcap_zone[2]
                             if barcap_zone_best_nm is None or barcap_zone_nm < barcap_zone_best_nm:
                                 bx_, by_, br_ = barcap_zone
                                 barcap_zone_best_nm = barcap_zone_nm
-                        bpts_ = [offset(bx_, by_, bearing(bx_, by_, stw.x, stw.y), max(0.0, br_ - TARCAP_BARCAP_OVERLAP_NM) * NM)]
+                        bpts_ = [offset(bx_, by_, bearing(bx_, by_, stn_.x, stn_.y), max(0.0, br_ - TARCAP_BARCAP_OVERLAP_NM) * NM)]
                 # S137 (tethered aggression): round what the package protects (the strikers' IP, TGT and egress), full reach, then the station
                 pp_ = self._protect_pts.get(package.id) or []
                 if pp_ and package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE):
                     cx_, cy_ = sum(p_[0] for p_ in pp_) / len(pp_), sum(p_[1] for p_ in pp_) / len(pp_)
-                    cpts_ = list(pp_) + [(stw.x, stw.y)] + bpts_ + fpts_
+                    cpts_ = list(pp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
                 else:
-                    cpts_ = list(lp_) + [(stw.x, stw.y)] + bpts_ + fpts_
-                zone_ = self._cover_circle(cpts_, (cx_, cy_), package, want_, bearing(cx_, cy_, stw.x, stw.y),
+                    cpts_ = list(lp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
+                zone_ = self._cover_circle(cpts_, (cx_, cy_), package, want_, bearing(cx_, cy_, stn_.x, stn_.y),
                                            long_only=True, max_nm=TARCAP_COVER_MAX_NM)
                 cover_lo_ = True            # v0.41.42 (XO): the circle takes in the shooters first; only an SA-10 keeps it out (an SA-11 / SA-6 no longer pushes it off the launch points)
             zct_ = self._limit_engage(g, 0, hold_end, self._clear_zone(zone_, package, long_only=cover_lo_))
@@ -2366,18 +2375,18 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 # Springfield (F-14s, 5 of about 40 missiles fired) home after the hold ended and fired four R-27s while they only defended.
                 # v0.41.15: a fixed circle over the way home (station to home field), not one that moves with the jet: the v0.41.14 run, flights
                 # chasing a MiG north under the moving 20 nm circle ended up over Gudauta and Sochi
-                hcx_, hcy_ = (stw.x + base.x) / 2, (stw.y + base.y) / 2
-                hr_ = dist(stw.x, stw.y, base.x, base.y) / 2 + HOMEWARD_ENGAGE_NM * NM
+                hcx_, hcy_ = (stn_.x + base.x) / 2, (stn_.y + base.y) / 2
+                hr_ = dist(stn_.x, stn_.y, base.x, base.y) / 2 + HOMEWARD_ENGAGE_NM * NM
                 circles_ = [(hcx_, hcy_, hr_ / NM)]
                 if self._room(hcx_, hcy_, package) < hr_ / NM - 0.5:
                     # v0.41.23: one big circle would reach a SAM (v0.41.22 cut 136 of 320 short, 60 down to 20 nm): up to three smaller circles
                     # along the way home instead, each HOMEWARD_ENGAGE_NM where it can be, each clear of SAMs (moved toward home if need be)
-                    leg_nm_ = dist(stw.x, stw.y, base.x, base.y) / NM
+                    leg_nm_ = dist(stn_.x, stn_.y, base.x, base.y) / NM
                     n_ = max(2, min(3, math.ceil(leg_nm_ / (2 * HOMEWARD_ENGAGE_NM)) + 1))
-                    hb_ = bearing(stw.x, stw.y, base.x, base.y)
+                    hb_ = bearing(stn_.x, stn_.y, base.x, base.y)
                     circles_ = []
                     for k_ in range(n_):
-                        px_, py_ = offset(stw.x, stw.y, hb_, leg_nm_ * k_ / (n_ - 1) * NM)
+                        px_, py_ = offset(stn_.x, stn_.y, hb_, leg_nm_ * k_ / (n_ - 1) * NM)
                         circles_.append(self._cover_circle([(px_, py_)], (px_, py_), package, HOMEWARD_ENGAGE_NM, hb_))
                 for k_, (cx2_, cy2_, cr_) in enumerate(circles_):
                     hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(cx2_, cy2_), int(cr_ * NM), [task.Targets.All.Air]))
@@ -3634,6 +3643,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     geom.stand[key] = (ow_[0], ow_[1], [], dist(ow_[0], ow_[1], tx, ty) / NM, profiles.leg_clear(self.state, ow_, geom.egr, alt_))     # S141b: the same tuple shape profiles.station returns
         if not geom.sweep:
             self._stagger_stations(geom, package, tx, ty)        # v0.41.139 (XO 2026-10-27): a long-range TARCAP stands behind and to one side of a short-range escort
+            self._station_tracks(geom, package)                  # S259: after every station has its final place: the race-track behind it
 
     def _commit_register(self, side, g, reach_nm, t0, t1, anchor=None, leash_nm=0, anchor_end=None, guards="") -> None:
         """S160: put an AI air-to-air group on its side's commit script (blue_commit.py). t1 is a mission time, or a hold dict whose (extended) end is used.
