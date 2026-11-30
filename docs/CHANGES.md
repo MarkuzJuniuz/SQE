@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.746, TARCAP and escort stations: the first leg is the hot one
+A TARCAP's or escort's race-track now starts behind its station: you arrive at CAP1, the end away from red's fighters, and fly the hot leg, nose on red, to CAP2, which is the station itself. The leg is 10 nm (the TARCAP's was 5). The station end keeps clear of the SAM rings even when an AI flight turns late past it, and the cover is timed to be on the station (CAP2) before the strikers reach their IP. Sweeps and the support CAPs keep their tracks.
+
 ## v0.41.745, strikes, SAM losses and intercepts you do not fly, as DCS shows them
 More of the war you do not fly now follows the 56 test turns flown all-AI in DCS: supply strikes take about half a site, not four fifths; strikes behind a SEAD hit seven times in ten; strikes with their own SEAD escort and Standoff Strikes have their own measured odds; jets lost to SAMs and ground fire match DCS for each kind of package (more for close air support and strikes behind a SEAD, fewer for Standoff DEAD); intercepts of red's raids cost about one blue jet in seven. Syria's Level 3 red flies mostly MiG-29S now, with room again for its Su-24M bombers (about 70, against 28 Su-25s); Level 3 stays a hard fight on both maps.
 
