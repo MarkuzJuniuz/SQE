@@ -293,10 +293,12 @@ class SettingsDialog(QDialog):
         self.ilslv = tick("Keep ILS Runways Active in Low Visibility", getattr(settings, "ils_low_vis", True),
             "DCS lights the ILS only on the runway it counts as active, and the low-level wind picks that runway. When ceiling or visibility is low, the ground wind is turned to favour each field's "
             "ILS runway; the wind aloft keeps the season's real direction. In good weather the wind is left as it is.")
-        self.awt = tick("AWACS Calls Need a Tuned Radio", getattr(settings, "awacs_tuned", True),           # v0.41.215 (XO)
-            "On: you hear the AWACS only while one of your radios is on its frequency (it is in your comms plan); a call that comes due while you are not tuned is held up to a minute, "
-            "then dropped, with one on-screen note. Read from the F-16C and A-10C first radio (UHF), and both radios of the F/A-18C and F-14B; the F-15C (FC3) is always counted tuned. "
-            "Off: you hear every AWACS call whatever your radio is set to.")
+        self.awt = tick("Radio Calls Need a Tuned Radio", getattr(settings, "awacs_tuned", True),           # v0.41.215 (XO); S261: the flight frequency too
+            "On: you hear the AWACS, and the other flights' reports (on station, pushing, a site down), only while one of your radios is on the AWACS frequency (it is in your comms plan); "
+            "a call that comes due while you are not tuned is held up to a minute, then dropped, with one on-screen note. Your wingmen's calls need a radio on your flight's frequency "
+            "(F/A-18C and F-14B; the F-16C and A-10C carry it on the VHF radio, which SQE cannot read, so they always hear their wingmen). Read from the F-16C and A-10C first radio (UHF), "
+            "and both radios of the F/A-18C and F-14B; the F-15C (FC3) is always counted tuned. Off: you hear these calls whatever your radios are set to. "
+            "Other flights' weapon calls (Fox, Magnum, Rifle, Bombs away) are never shown: each flight talks on its own frequency.")
         self.dmgc = tick("Show Damage Calls", getattr(settings, "damage_calls", True),                       # v0.41.215 (XO)
             "On: the other blue aircraft (your wingmen, other flights, the tanker and the AWACS) call when they are hit and when they eject or go down (\"Mayday, mayday, ejecting\"), "
             "each picked at random from a short list. Off: no such calls.")

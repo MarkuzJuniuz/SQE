@@ -37,7 +37,9 @@ from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
 TUNE_PARAMS = {"F-16C": ("COMM1_FREQ",), "A-10C": ("UHF_FREQ",), "A-10C2": ("UHF_FREQ",), "FA-18C": ("COMM1_FREQ", "COMM2_FREQ"), "F-14BU": ("COMM1_FREQ", "COMM2_FREQ"), "F-14B": ("COMM1_FREQ", "COMM2_FREQ")}   # v0.41.215: the player's radios SQE can read (XO's probes 2026-10-28 / 30); the F-15C (FC3) has none
-TUNE_BAND_MHZ = 0.05            # v0.41.215: tuned = within this much of the AWACS frequency (judgment call; the probe used 0.1)
+# S261: jets whose radio that holds the flight frequency (COMM2, the VHF band) SQE can read. The F-16C and A-10C carry it on the VHF radio, which reads nothing: no check, always tuned
+FLIGHT_TUNE_READABLE = ("FA-18C", "F-14B", "F-14BU")
+TUNE_BAND_MHZ = 0.05           # v0.41.215: tuned = within this much of the AWACS frequency (judgment call; the probe used 0.1)
 from .debrief import Manifest, install_hook, site_targets
 from .difficulty import Difficulty, ai_skill
 from .fighter_stations import FighterStations, TARCAP_MIN, ESCORT_AFTER_TOT_S, TARCAP_AFTER_TOT_S, axis_station, ENGAGE_LEAD_S
@@ -867,6 +869,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             tune_flags = self._tune_triggers(pf.aircraft, tune_mhz)           # v0.41.215: [] for a jet whose radio cannot be read: always counts as tuned
         if tune_flags:
             x["tune_mhz"] = tune_mhz
+        # S261 (XO 2026-12-01: "just wingmen, awacs, tower, jtac, etc, and only when tuned"): your wingmen's calls need a radio on your flight's frequency, as the AWACS calls need the AWACS one
+        flight_tune_flags = []
+        if o.awacs_tuned and not o.player_is_ai and pf.aircraft in FLIGHT_TUNE_READABLE:
+            flight_tune_flags = self._tune_triggers(pf.aircraft, float(plan.freq("FLIGHT")))
         t1_ = next((s_ for s_ in package.support if s_.slot == "TANKER1"), None)
         if self._f14ab and t1_ is not None:               # S103d: the plain F-14B has no tanker waypoint: the briefing and the card say where it is by TACAN
             x["tkr_line"] = f"Tanker {t1_.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz. It is not a waypoint: find it on the A/A TACAN."
@@ -895,7 +901,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                         
                          done_after=max([float(ptot)] + [float(m_["tot_s"]) for m_ in (merged or [])]), awacs=awl.upper(), splash=bool(o.splash_damage),
                          rwyq=self._rwyq, prwy=self._prwy, alerts=self._alerts, cover=self._cover, ecm_player=self._ecm_player, ecm_msg=bool(o.ecm_status),
-                         scrub=self._scrub, casdone=self._casdone, tune_flags=tune_flags, tune_mhz=tune_mhz, awacs_unit=f"{awl} 1-1" if any(s.slot == "AWACS" for s in package.support) else "",
+                         scrub=self._scrub, casdone=self._casdone, tune_flags=tune_flags, tune_mhz=tune_mhz, flight_tune_flags=flight_tune_flags, awacs_unit=f"{awl} 1-1" if any(s.slot == "AWACS" for s in package.support) else "",
                          dmg=({**self._ulabels, **{k: "*" + v for k, v in self._support_lbl.items()}} if o.damage_calls else {}), dmg_on=bool(o.damage_calls),
                          cfg={"splash_damage": bool(o.splash_damage), "ecm_script": bool(o.ecm_script), "version": __import__("sqe").__version__,
                               # v0.41.17: your wingmen leave at the boat (10 nm) once you are back, after your TOT

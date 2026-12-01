@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.750, radio calls follow the radio
+You no longer see every flight's Fox, Magnum, Rifle and Bombs away. Only your wingmen's weapon calls, hits and splashes reach you, one call per volley with the count ("Magnum, two, ..."), on your flight's frequency. The AWACS and the other flights' reports (on station, pushing, a site down, damage) come on the AWACS frequency. With Settings > Radio Calls Need a Tuned Radio on (it was AWACS Calls Need a Tuned Radio), each needs a radio on its frequency; the F/A-18C and F-14B are read on both radios.
+
 ## v0.41.749, Campaign guide: PUSH and the race-track
 The Campaign guide now explains where PUSH lies, how a TARCAP's or escort's race-track runs (CAP1 at the rear, hot leg first, CAP2 the station) and the carrier's recovery aids, Link 4 included.
 
