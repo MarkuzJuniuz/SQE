@@ -932,18 +932,28 @@ timer.scheduleFunction(function(_, t)
 end, nil, timer.getTime() + 30)
 -- call-outs for the player's flight: scheduled radio calls from the other flights and the support aircraft, plus weapon and result calls
 local said = {}
+-- DCS-FlightOps voices the calls it reads from the subtitles and sets the global FLIGHTOPS_VOICE to true every half second while it runs;
+-- the chime would play over its voice, so it is skipped then. The subtitle stays, in the "LABEL: text" shape FlightOps reads.
+local function flightOpsVoicing()
+  return rawget(_G, "FLIGHTOPS_VOICE") == true
+end
 function say(text, you)
+  local snd = SOUND
+  if you and SOUND_YOU ~= "" then
+    snd = SOUND_YOU
+  end
+  if flightOpsVoicing() then
+    snd = ""
+  end
   if AITEST then
     trigger.action.outText(text, 8, false)
-    local snd0 = (you and SOUND_YOU ~= "") and SOUND_YOU or SOUND
-    if snd0 ~= "" then trigger.action.outSound(snd0) end
+    if snd ~= "" then trigger.action.outSound(snd) end
     return
   end
   local g = Group.getByName(PGROUP)
   if not g then return end
   local id = g:getID()
   trigger.action.outTextForGroup(id, text, 8, false)
-  local snd = (you and SOUND_YOU ~= "") and SOUND_YOU or SOUND
   if snd ~= "" then trigger.action.outSoundForGroup(id, snd) end
 end
 -- v0.41.215 (XO 2026-10-30): AWACS calls need a tuned radio, and the other aircraft call their own damage.

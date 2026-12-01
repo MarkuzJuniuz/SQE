@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.751, quiet chime under DCS-FlightOps
+While DCS-FlightOps is running and voicing the radio calls, SQE no longer plays its chime over the voice. The subtitles stay as they were, so FlightOps can read them; without FlightOps nothing changes.
+
 ## v0.41.750, radio calls follow the radio
 You no longer see every flight's Fox, Magnum, Rifle and Bombs away. Only your wingmen's weapon calls, hits and splashes reach you, one call per volley with the count ("Magnum, two, ..."), on your flight's frequency. The AWACS and the other flights' reports (on station, pushing, a site down, damage) come on the AWACS frequency. With Settings > Radio Calls Need a Tuned Radio on (it was AWACS Calls Need a Tuned Radio), each needs a radio on its frequency; the F/A-18C and F-14B are read on both radios.
 
