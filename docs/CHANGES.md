@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.752, the war's air fight refitted on the new cover track
+The war sim's air fights for packages nobody flies were fitted before the cover race-track changed. With the new track, plain strikes and CAS meet far fewer red fighters, and blue loses fewer jets to air, in DCS. The sim now follows: plain strikes lose and cost red far fewer jets, DEAD and SEAD packages meet a little fewer fighters, and blue's air losses are lower.
+
 ## v0.41.751, quiet chime under DCS-FlightOps
 While DCS-FlightOps is running and voicing the radio calls, SQE no longer plays its chime over the voice. The subtitles stay as they were, so FlightOps can read them; without FlightOps nothing changes.
 
