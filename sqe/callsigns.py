@@ -12,6 +12,8 @@ EXTRA = {
 }
 TANKER = {"Texaco": 1, "Arco": 2, "Shell": 3}
 AWACS = {"Overlord": 1, "Magic": 2, "Wizard": 3, "Focus": 4, "Darkstar": 5}
+# S262: the flight number every tanker / AWACS group flies with ("Shell 1-1"); the COMMS card uses the same, so the card says what DCS says on the radio
+SUPPORT_FLIGHT_NO = 1
 
 
 def table(aircraft_key: str) -> dict:

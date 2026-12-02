@@ -146,7 +146,9 @@ class SupportCaps:
                 x, y = offset(*offset(ax, ay, fh + 180, 6 * NM), fh - 90, 20 * NM)
                 grp = self.m.awacs_flight(self.usa, f"{s.label} 1", cls, None, pt(x, y), race_distance=40 * NM, heading=int(fh + 90) % 360,
                                           altitude=alt, speed=spd, frequency=freq)
-                callsigns.apply(grp, s.label, 1, callsigns.AWACS); grp.units[0].name = f"{s.label} 1-1"
+                callsigns.apply(grp, s.label, callsigns.SUPPORT_FLIGHT_NO, callsigns.AWACS); grp.units[0].name = f"{s.label} 1-1"
+                # S262: pydcs puts the plan frequency in a Set Frequency task and leaves the group's own field at the type's default; the Editor and readers of the .miz show that field
+                grp.set_frequency(freq)
                 self._hvaa_groups.append(grp.name)             # S176b
                 self._support_lbl[grp.units[0].name] = s.label.upper()
                 self._support_units[BY_CLASS_.get(s.dcs_class, s.slot)] = grp.units[0].name
@@ -185,7 +187,9 @@ class SupportCaps:
                         self._tanker_c = offset(x, y, g.hdg + 90, race / 2); self._tanker_race = race
                 grp = self.m.refuel_flight(self.usa, f"{s.label} 1", cls, None, pt(x, y), race_distance=race, heading=int(g.hdg + 90) % 360,
                                            altitude=alt, speed=spd, frequency=freq, tacanchannel=plan.tacan[s.slot])
-                callsigns.apply(grp, s.label, 1, callsigns.TANKER); grp.units[0].name = f"{s.label} 1-1"
+                callsigns.apply(grp, s.label, callsigns.SUPPORT_FLIGHT_NO, callsigns.TANKER); grp.units[0].name = f"{s.label} 1-1"
+                # S262: the group's own frequency field matches the plan (it was the type's default, 251 MHz for the S-3B; the Set Frequency task already switched it in flight)
+                grp.set_frequency(freq)
                 self._hvaa_groups.append(grp.name)             # S176b
                 self._support_lbl[grp.units[0].name] = s.label.upper()
                 self._support_units[BY_CLASS_.get(s.dcs_class, s.slot)] = grp.units[0].name
