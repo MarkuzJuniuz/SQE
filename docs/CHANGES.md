@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.753, F-14 Setup Bombs with the pod already on
+If the LANTIRN is already on when the mission starts, the RIO's Setup Bombs menu now shows within a couple of seconds. Before, a pod that was up at spawn never brought the menu.
+
 ## v0.41.752, the war's air fight refitted on the new cover track
 The war sim's air fights for packages nobody flies were fitted before the cover race-track changed. With the new track, plain strikes and CAS meet far fewer red fighters, and blue loses fewer jets to air, in DCS. The sim now follows: plain strikes lose and cost red far fewer jets, DEAD and SEAD packages meet a little fewer fighters, and blue's air losses are lower.
 

@@ -18,6 +18,7 @@ from .rio_nav import MENU_LUA, MENU_TITLE
 
 REQUEST_FILE = "SQE_bombs.req"
 READY_FILE = "SQE_bombs.res"            # the RIO export script writes SQEBOMBREADY here once the LANTIRN is on
+CLOCK_FILE = "SQE_bombs.clk"            # S242b: the mission script writes it at its start; the file's time gives the mission's start in wall-clock time
 SETUP_TITLE = "Setup Bombs"
 SINGLES_TITLE = "Arm Singles"
 PAIRS_TITLE = "Arm Pairs"
@@ -177,7 +178,6 @@ local function add_menu()
   missionCommands.addCommandForGroup(GROUP, "__PAIRS__", bombs_menu, function() ask(__PAIRS_ORDERS__, __PAIRS_WORDS__) end)
 end
 -- XO 2026-11-28: the menu waits for the cockpit: the RIO export script on the player's PC writes SQEBOMBREADY into Logs\__READY__ once the LANTIRN is on.
--- What the file holds when the mission starts is old (an earlier flight): only a change counts.
 local ready_path = lfs.writedir() .. [[Logs\__READY__]]
 local function read_ready()
   local file = io.open(ready_path, "r")
@@ -186,11 +186,37 @@ local function read_ready()
   file:close()
   return text
 end
+-- Fallback (no file clock): what the file holds when the script starts is old, only a change counts.
 local old_ready = read_ready()
+-- S242b (XO 2026-12-01): the export writes the ready file once, at mission time 0 when the pod is on at spawn; a text compare then saw "no change" and the menu never came.
+-- So the file counts when it was WRITTEN DURING THIS MISSION. os is sanitized, so the mission's start in wall-clock time comes from a small file written now:
+-- its modification time (lfs) minus the mission time.
+local clock_path = lfs.writedir() .. [[Logs\__CLOCK__]]
+local READY_SLACK_S = 10   -- lfs times are whole seconds and the export writes at mission time 0; an earlier flight's file is a mission load (about 60 s) older
+local mission_start_wall = nil
+local clock_file = io.open(clock_path, "w")
+if clock_file then
+  clock_file:write("SQE " .. tostring(math.floor(timer.getTime())))
+  clock_file:close()
+  local clock_time = lfs.attributes(clock_path, "modification")
+  if clock_time then
+    mission_start_wall = clock_time - timer.getTime()
+  end
+end
+local function ready_counts(text)
+  if not string.find(text, "SQEBOMBREADY", 1, true) then return false end
+  if mission_start_wall then
+    local ready_time = lfs.attributes(ready_path, "modification")
+    if ready_time then
+      return ready_time >= mission_start_wall - READY_SLACK_S
+    end
+  end
+  return text ~= old_ready
+end
 -- XO 2026-11-28: "How about just waiting for the lantirn to be on? No more waypoint and my button tests?": the LANTIRN on is the only condition
 local function watch_ready()
   local text = read_ready()
-  if text ~= old_ready and string.find(text, "SQEBOMBREADY", 1, true) then
+  if ready_counts(text) then
     add_menu()
     trigger.action.outTextForGroup(GROUP, "RIO: pod's up. Setup Bombs is in the RIO menu.", 10)
     return nil
@@ -226,7 +252,7 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
     menu = MENU_LUA.replace("__MENU_TITLE__", MENU_TITLE)
     script = _SCRIPT.replace("__MENU_LUA__", menu)
     values = {
-        "__UNIT__": _lua_text(unit_name), "__GROUP__": str(int(group_id)), "__REQUEST__": REQUEST_FILE, "__READY__": READY_FILE,
+        "__UNIT__": _lua_text(unit_name), "__GROUP__": str(int(group_id)), "__REQUEST__": REQUEST_FILE, "__READY__": READY_FILE, "__CLOCK__": CLOCK_FILE,
         "__SETUP__": SETUP_TITLE, "__SINGLES__": SINGLES_TITLE, "__PAIRS__": PAIRS_TITLE,
         "__SINGLES_ORDERS__": _lua_text(_orders_text(singles)), "__PAIRS_ORDERS__": _lua_text(_orders_text(pairs)),
         "__SINGLES_WORDS__": _lua_text(singles_words), "__PAIRS_WORDS__": _lua_text(pairs_words),
