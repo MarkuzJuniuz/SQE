@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.754, F-14 Setup Bombs in every F-14
+The RIO's Setup Bombs menu was never built into F-14B(U) missions (the target waypoint has another name in that jet) or into plain F-14B missions (the target is a navigation point there, not a waypoint). Every F-14 strike that carries bombs now gets it; in the plain F-14B Jester points the LANTIRN at the ST point.
+
 ## v0.41.753, F-14 Setup Bombs with the pod already on
 If the LANTIRN is already on when the mission starts, the RIO's Setup Bombs menu now shows within a couple of seconds. Before, a pod that was up at spawn never brought the menu.
 
