@@ -797,7 +797,22 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         tp_labels = {point["index"]: point["label"] for point in tp_points}
         rows.append(("DIVERT", div.x, div.y, 0, "-", "", div.name))
         if tanker_xy:
-            rows.append(("TKR", tanker_xy[0], tanker_xy[1], 0, f"{pspec.profile.aar_alt_ft // 1000}K", pspec.profile.aar_kts, "Top off. See COMMS for TACAN"))
+            # S262 (Boss 2026-12-02): the point said the player's own refuelling height (20K in the F-14) while the S-3B flew 12,000 ft, and "See COMMS for TACAN"
+            # pointed at a page without it: the point now carries the tanker's own height, speed, TACAN and channel
+            tanker_plan = None
+            for support in package.support:
+                if support.slot == "TANKER1" and tanker_plan is None:
+                    tanker_plan = support
+            tanker_alt_ft = pspec.profile.aar_alt_ft
+            tanker_kts = pspec.profile.aar_kts
+            if tanker_plan is not None:
+                tanker_alt_ft = tanker_plan.altitude_ft
+                tanker_kts = tanker_plan.speed_kts
+            tanker_note = "Top off. TACAN " + plan.tacan.get("TANKER1", "?")
+            tanker_channel = plan.where("TANKER1")
+            if tanker_channel:
+                tanker_note = tanker_note + ", " + tanker_channel
+            rows.append(("TKR", tanker_xy[0], tanker_xy[1], 0, f"{tanker_alt_ft // 1000}K", tanker_kts, tanker_note))
         rows.append(("BULLS", bx, by, 0, "", "", "Bullseye reference"))
         player_wps = [Wpt(r[0], r[1], r[2], 0 if (r[4] in ("", "-", "AGL 0") or str(r[4]).endswith("AGL")) else int(str(r[4]).rstrip("K")) * 1000,
                           int(r[5]) if str(r[5]).isdigit() else 0, r[6]) for r in rows]

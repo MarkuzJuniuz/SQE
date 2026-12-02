@@ -14,6 +14,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 from dataclasses import dataclass as _dc
+from . import callsigns
 from .aircraft import AIRCRAFT
 from .models import BaseKind
 
@@ -121,7 +122,10 @@ def build_radio_plan(package, state, atc_mhz: float, rng: random.Random,
             continue
         f = alloc.pick(*FrequencyAllocator.UHF)
         s = sup.get(label)
-        callsign = f"{s.label} {package.number}-1" if s else ""
+        # S262 (Boss 2026-12-02): the card said "Shell 31-1" (the package number) while the group flies as "Shell 1-1": use the group's own flight number
+        callsign = ""
+        if s:
+            callsign = f"{s.label} {callsigns.SUPPORT_FLIGHT_NO}-1"
         note = ""
         if label.startswith("TANKER") and s:
             tac = _free_tacan(tacans_used, rng)

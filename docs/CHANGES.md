@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.755, one set of tanker numbers
+The tanker's details now agree everywhere. The kneeboard's tanker point gives the height and speed the tanker really flies (it gave your own jet's refuelling height, 20,000 ft in the F-14, while the S-3B orbits at 12,000), plus its TACAN and radio channel. The COMMS page shows the tanker's TACAN, and the tanker and AWACS are called by the names they answer to on the radio (Shell 1-1, not Shell 31-1). The Mission Editor now shows their real frequency.
+
 ## v0.41.754, F-14 Setup Bombs in every F-14
 The RIO's Setup Bombs menu was never built into F-14B(U) missions (the target waypoint has another name in that jet) or into plain F-14B missions (the target is a navigation point there, not a waypoint). Every F-14 strike that carries bombs now gets it; in the plain F-14B Jester points the LANTIRN at the ST point.
 

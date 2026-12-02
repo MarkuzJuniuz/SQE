@@ -171,7 +171,11 @@ def render_pages(outdir, ctx: dict) -> list:
         else:
             f.band("COMM 1 (UHF)")
             for ch, e in ctx["comm1"].items():
-                f.row([(0, f"CH{ch}"), (4, e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
+                comm1_text = e.callsign or e.note
+                # S262: a tanker row also shows its TACAN (the note, "TACAN 88X Basket"), so the TKR point's TACAN can be found here too
+                if e.callsign and e.note.startswith("TACAN"):
+                    comm1_text = e.callsign + "  " + e.note
+                f.row([(0, f"CH{ch}"), (4, e.label), (14, f"{e.mhz:7.3f}"), (23, comm1_text.replace("carrier control", "CVN").strip()[:36])], True)
             f.band("COMM 2 (VHF)")
             for ch, e in ctx["comm2"].items():
                 f.row([(0, f"CH{ch}"), (4, "TOWER" if e.label == "ATC" else e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
