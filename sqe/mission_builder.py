@@ -1309,15 +1309,29 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         stations, wheel, jdam = rio_bombs.bomb_stations(pylon_weapons)
         if not stations:
             return ""
+        # S242c: the F-14B(U)'s special-point names rename the target point "TGTXST" (_f14_special_namer); the plain F-14B keeps "TGT"
+        target_names = ("TGT", "TGTXST")
         tgt_index = None
         for index, point in enumerate(group.points):
             name = str(getattr(point, "name", "") or "")
-            if name == "TGT" and tgt_index is None:
+            if name in target_names and tgt_index is None:
                 tgt_index = index
-        if tgt_index is None:
+        # S242c: the plain F-14B's three-waypoint scheme (_f14ab_scheme) drops the target point from the group and saves it as the ST
+        # navigation target point; the zone then goes on ST. There is no waypoint number for Jester, which only the JDAM order needs (B(U) only)
+        target_x = None
+        target_y = None
+        if tgt_index is not None:
+            tgt = group.points[tgt_index]
+            target_x = tgt.position.x
+            target_y = tgt.position.y
+        elif self._f14ab:
+            for code, _name, point_x, point_y in self._f14ab.get("ntp", []):
+                if code == "ST" and target_x is None:
+                    target_x = point_x
+                    target_y = point_y
+        if target_x is None:
             return ""
-        tgt = group.points[tgt_index]
-        self.m.triggers.add_triggerzone(self._pt(tgt.position.x, tgt.position.y), radius=150, hidden=True, name=rio_bombs.LANTIRN_ZONE)
+        self.m.triggers.add_triggerzone(self._pt(target_x, target_y), radius=150, hidden=True, name=rio_bombs.LANTIRN_ZONE)
         # the fuze follows the bombs and the target (rio_bombs.fuze_orders): the target asset's kind, a runway strike's aim
         target_kind = ""
         runway = False
