@@ -186,7 +186,7 @@ def render_pages(outdir, ctx: dict) -> list:
             if r["name"] == "TGT":
                 note = _tgt_note(r, bool(ctx.get("target_data")))
             else:
-                note = " ".join(x for x in (r["win"], r["note"]) if x) if (hot or r["name"] in ("TKR", "RTB", "DIVERT", "TAKEOFF")) else ""
+                note = " ".join(x for x in (r["win"], r["note"]) if x) if (hot or r["name"] in ("TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS")) else ""
             if note:
                 f.line(_tol(hms(note)), False, INK if hot else DIM, indent=3, gap=6)
             if positions_inline and r.get("pos"):

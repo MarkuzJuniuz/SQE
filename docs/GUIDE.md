@@ -96,7 +96,7 @@ apart, so the start times on the Missions tab are spread over the turn's four ho
    fired from about 50 nm on a SAM site); the list is in CAMPAIGN.md, section 5.
 2. Start DCS, **Mission > Open > Missions > SQE_Sortie.miz**, fly it. The kneeboard carries comms and waypoints numbered the
    way your jet's cockpit numbers them, the timeline, bingo/joker, IFF, laser code, the package who's-who, threats and bullseye.
-   The divert field and the bullseye are on the card only (WP "-"), not loaded as waypoints after home. The tanker is not a waypoint at all: the card's notes and the briefing give its TACAN, channel, height and speed; find it on the A/A TACAN.
+   The bullseye is a card row with its position (WP "-"), not a waypoint in the jet. The divert field is in the recovery block and on COMM2 CH3, not in the table. The tanker is not a waypoint at all: the card's notes and the briefing give its TACAN, channel, height and speed; find it on the A/A TACAN.
    Where a leg of your route would cut a live SAM ring, SQE adds turnpoints, **TP1**, **TP2** and so on in flying order (the notes line of page 1 says how many
    nm and minutes they add), moves your egress point out of the rings, and puts a strike or SEAD IP outside the rings that hold the
    target. The plain F-14B holds only three waypoints, so every other point of its route (WP column "-", the turnpoints too) has its
