@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.761, AI fuel management for your wingmen too
+With Settings > AI Fuel Management on, your own AI wingmen now get the same fuel rule as the AI flights: unlimited until the push, real fuel in the fight, unlimited again from egress. With the setting off (as before) nothing changes.
+
 ## v0.41.760, no extra waypoints after home when you have wingmen
 Your flight's route no longer carries DIVERT, TKR and BULLS after the landing point when you fly with AI wingmen; they stay on the kneeboard card. A wingman may have counted them when working out its fuel (on a long F-14 strike, Two called bingo before the IP). A jet flying alone keeps them.
 

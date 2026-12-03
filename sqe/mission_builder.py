@@ -2565,6 +2565,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             except Exception:
                 g.set_frequency(plan.freq("FLIGHT"))
             manifest.player_unit = u0.name
+            if o.ai_unlimited_fuel and len(g.units) > 1 and not o.player_is_ai:
+                g.points[0].tasks.append(task.SetUnlimitedFuelCommand(not past_push))      # S266: your AI wingmen, unlimited until the push (as the AI flights)
             g.points[0].ETA = 0; g.points[0].ETA_locked = True       # takeoff pinned at mission start. If it is unlocked while PUSH / the target are locked, DCS back-computes a start time from them and holds the player ("Flight is delayed to start"). The kneeboard still shows the buffered takeoff time.
         else:
             g.set_frequency(next((e.mhz for e in plan.package_flights if e.callsign == f.callsign), 130.0))
@@ -2677,6 +2679,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                             wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + LATE_ATTACK_S)
                     if w.action == "BOMB":
                         wp.tasks += self._bomb_tasks(package, w)
+                    # S266 (XO 2026-12-02: "the same unlimited fuel trick via WP to the player wing too when it's set"): your AI wingmen get the AI flights'
+                    # fuel rule: real fuel from PUSH (or CAP1), unlimited again from EGR. Whether the command also touches your own jet is untested
+                    if o.ai_unlimited_fuel and len(g.units) > 1 and w.name in ("PUSH", "CAP1"):
+                        wp.tasks.insert(0, task.SetUnlimitedFuelCommand(False))
+                    if o.ai_unlimited_fuel and len(g.units) > 1 and w.name == "EGR":
+                        wp.tasks.insert(0, task.SetUnlimitedFuelCommand(True))
                     continue
             if ai_a2g and w.name == "EGR":
                 wp.tasks.append(task.OptROE(task.OptROE.Values.ReturnFire))                      # and no chasing on the way home either
