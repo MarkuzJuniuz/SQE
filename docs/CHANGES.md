@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.759, JDAMs go singles
+In the F-14B(U), Arm Pairs with JDAMs now sets up singles, and Jester says so: the F-14 manual wants JDAMs released at least two seconds apart. Laser and iron bombs still arm in pairs.
+
 ## v0.41.758, the LANTIRN goes to the target by itself
 In the F-14, once the LANTIRN is on and ready, Jester now points it at your TGT point, zooms in and designates it without being asked. In the F-14B(U) the TGT waypoint is now one of the pod's LANTIRN waypoints, so the pod steps straight to it; Arm Singles / Arm Pairs leave it there. Reinstall RIO Enhancements (Settings > DCS Integration): the radar script on your PC has changed.
 

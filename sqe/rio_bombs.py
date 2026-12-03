@@ -4,7 +4,7 @@ Once the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other 
 set commands (DCS `Mods/aircraft/F14/Cockpit/command_defs.lua`, Heatblur manual "Jester / Iceman set commands"), sent from the player's PC by the RIO export script
 (`data/sqe_f14_radar_export.lua`, the same one Hunt Bandit used):
 - the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode MAN (10028; S242d, XO 2026-12-02),
-  delivery STEP with singles or pairs (10029);
+  delivery STEP with singles or pairs (10029; JDAMs always singles, S265);
 - the LANTIRN on the target: Jester tracks the trigger zone `LantirnZone01` that the mission places on the TGT point (10013), zoomed to narrow (10035);
 - F-14B(U) with JDAMs: the TGT waypoint selected (10037) and its coordinates sent to each JDAM station (10039).
 Not possible by command: the fuzing (the crew's switch) and the laser code (no command; the LANTIRN and the bombs both default to 1688, from memory: S242's flight check
@@ -130,7 +130,8 @@ def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint, waypoin
     if wheel is not None and not jdam:
         out.append((10027, wheel))
     out.append((10028, ATTACK_MAN))
-    if pairs:
+    # S265: JDAMs always go singles, even on "Arm Pairs" (Heatblur manual p. 1075: release JDAMs only at 2-second intervals, for the fins to deploy)
+    if pairs and not jdam:
         out.append((10029, PAIRS))
     else:
         out.append((10029, SINGLES))
@@ -291,6 +292,8 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
         pod_text = "LANTIRN stays on the target waypoint"
     singles_words = "Setting up singles: %s; %s; %s." % (kind, pod_text, fuze_text)
     pairs_words = "Setting up pairs: %s; %s; %s." % (kind, pod_text, fuze_text)
+    if jdam:
+        pairs_words = "JDAMs go one at a time, two seconds apart, so it's singles: %s; %s; %s." % (kind, pod_text, fuze_text)
     menu = MENU_LUA.replace("__MENU_TITLE__", MENU_TITLE)
     script = _SCRIPT.replace("__MENU_LUA__", menu)
     values = {
