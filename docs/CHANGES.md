@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.767, no tanker row on the kneeboard
+The kneeboard's waypoint table no longer has a TKR row. The tanker's TACAN, radio channel, height and speed are in the card's notes and the briefing, so you find it on the A/A TACAN.
+
 ## v0.41.766, no waypoints after home
 Your flight's route no longer carries DIVERT, TKR and BULLS after the landing point, in any jet. They stay on the kneeboard (WP "-"). The briefing and the card give the tanker's TACAN. Your AI wingmen may have counted those points when working out their fuel, and called bingo early.
 
