@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.771, F-14 Setup Bombs runs by itself
+In the F-14, the RIO's Setup Bombs no longer has an F10 menu item. Once the LANTIRN is on, Jester still points it at the target and designates. Once you are airborne, he checks the pod is on the target, then arms the bomb stations: weapon wheel, attack mode manual, singles, the fuze, and JDAM coordinates in the F-14B(U). Nothing to reinstall: the RIO script in Settings is unchanged.
+
 ## v0.41.770, lettered buildings on supply strikes
 A strike on a supply site with several buildings now marks each one on the F10 map as Building A, B, C and so on. A is your TGT point. Kneeboard page 2 lists them with lat/long and bearing and distance from TGT, so the flight can share them out. To send a wingman at one, designate it with your pod and use Engage > My Target. Routes and AI tasks are unchanged.
 
