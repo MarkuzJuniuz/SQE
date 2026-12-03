@@ -1,10 +1,10 @@
 """F-14 RIO "Setup Bombs" (experimental, S242; XO 2026-11-28, the air-to-ground calls that replace Hunt Bandit).
 
-Once the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements gets "Setup Bombs" (one command since S265, XO 2026-12-02; it arms pairs). The call has Jester set up the bomb run with Heatblur's
+Once the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements gets "Setup Bombs" (one command since S265, XO 2026-12-02; it arms singles). The call has Jester set up the bomb run with Heatblur's
 set commands (DCS `Mods/aircraft/F14/Cockpit/command_defs.lua`, Heatblur manual "Jester / Iceman set commands"), sent from the player's PC by the RIO export script
 (`data/sqe_f14_radar_export.lua`, the same one Hunt Bandit used):
 - the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode MAN (10028; S242d, XO 2026-12-02),
-  delivery STEP with pairs (10029; JDAMs too);
+  delivery STEP with singles (10029; pairs are the crew's call on Jester's own wheel);
 - the LANTIRN on the target: Jester tracks the trigger zone `LantirnZone01` that the mission places on the TGT point (10013), zoomed to narrow (10035);
 - F-14B(U) with JDAMs: the TGT waypoint selected (10037) and its coordinates sent to each JDAM station (10039).
 Not possible by command: the fuzing (the crew's switch) and the laser code (no command; the LANTIRN and the bombs both default to 1688, from memory: S242's flight check
@@ -128,7 +128,7 @@ def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint, waypoin
     if wheel is not None and not jdam:
         out.append((10027, wheel))
     out.append((10028, ATTACK_MAN))
-    # S265 (XO 2026-12-02): the one Setup Bombs call arms pairs, JDAMs too (XO flies JDAM pairs; manual p. 1075: pairs "can theoretically be used", 2 s apart is "most ideal")
+    # S265 (XO 2026-12-02: "not pairs, just singles"): the one Setup Bombs call arms singles; pairs stay possible for other callers
     if pairs:
         out.append((10029, PAIRS))
     else:
@@ -203,8 +203,8 @@ local function ask(orders, words)
   trigger.action.outTextForGroup(GROUP, "RIO: " .. words, 15)
 end
 local function add_menu()
-  -- S265 (XO 2026-12-02): one command straight in RIO Enhancements, no submenu: it arms pairs
-  __MENU_LUA__missionCommands.addCommandForGroup(GROUP, "__SETUP__", rio_menu, function() ask(__PAIRS_ORDERS__, __PAIRS_WORDS__) end)
+  -- S265 (XO 2026-12-02): one command straight in RIO Enhancements, no submenu: it arms singles
+  __MENU_LUA__missionCommands.addCommandForGroup(GROUP, "__SETUP__", rio_menu, function() ask(__SETUP_ORDERS__, __SETUP_WORDS__) end)
 end
 -- XO 2026-11-28: the menu waits for the cockpit: the RIO export script on the player's PC writes SQEBOMBREADY into Logs\__READY__ once the LANTIRN is on.
 local ready_path = lfs.writedir() .. [[Logs\__READY__]]
@@ -266,7 +266,7 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
     """The mission's DoScript text for the player's F-14 group: once the LANTIRN is on, the pod pointed at the target and designated (`point_orders`) and the Setup Bombs menu.
     `weapon_names` / `target_kind` / `runway` choose the fuze; `waypoint_cue` = the target waypoint is a LANTIRN waypoint (the B(U)'s "TGTXSTL")."""
     fuzes = fuze_orders(list(weapon_names), target_kind, runway)
-    pairs = orders(stations, wheel, jdam, True, tgt_waypoint, waypoint_cue) + fuzes
+    setup = orders(stations, wheel, jdam, False, tgt_waypoint, waypoint_cue) + fuzes
     point = point_orders(waypoint_cue)
     if waypoint_cue:
         point_words = "Pod's up. Slewing it to the target waypoint, zooming in and designating."
@@ -286,13 +286,13 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
     pod_text = "LANTIRN on the target, zoomed in"
     if waypoint_cue:
         pod_text = "LANTIRN stays on the target waypoint"
-    pairs_words = "Setting up pairs: %s; %s; %s." % (kind, pod_text, fuze_text)
+    setup_words = "Setting up singles: %s; %s; %s." % (kind, pod_text, fuze_text)
     menu = MENU_LUA.replace("__MENU_TITLE__", MENU_TITLE)
     script = _SCRIPT.replace("__MENU_LUA__", menu)
     values = {
         "__UNIT__": _lua_text(unit_name), "__GROUP__": str(int(group_id)), "__REQUEST__": REQUEST_FILE, "__READY__": READY_FILE, "__CLOCK__": CLOCK_FILE,
         "__SETUP__": SETUP_TITLE,
-        "__PAIRS_ORDERS__": _lua_text(_orders_text(pairs)), "__PAIRS_WORDS__": _lua_text(pairs_words),
+        "__SETUP_ORDERS__": _lua_text(_orders_text(setup)), "__SETUP_WORDS__": _lua_text(setup_words),
         "__POINT_ORDERS__": _lua_text(_orders_text(point)), "__POINT_WORDS__": _lua_text(point_words),
     }
     for mark, value in values.items():

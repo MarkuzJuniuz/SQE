@@ -1,7 +1,7 @@
 # CHANGES.md
 
 ## v0.41.759, a shorter RIO menu
-In the F-14, F10 > Other > RIO Enhancements now lists Turnpoints first, then Your Nav and My Nav. Setup Bombs is one command at the bottom instead of a submenu with Arm Singles and Arm Pairs: it arms pairs for every bomb, JDAMs included.
+In the F-14, F10 > Other > RIO Enhancements now lists Turnpoints first, then Your Nav and My Nav. Setup Bombs is one command at the bottom instead of a submenu with Arm Singles and Arm Pairs: it arms singles for every bomb.
 
 ## v0.41.758, the LANTIRN goes to the target by itself
 In the F-14, once the LANTIRN is on and ready, Jester now points it at your TGT point, zooms in and designates it without being asked. In the F-14B(U) the TGT waypoint is now one of the pod's LANTIRN waypoints, so the pod steps straight to it; Arm Singles / Arm Pairs leave it there. Reinstall RIO Enhancements (Settings > DCS Integration): the radar script on your PC has changed.
