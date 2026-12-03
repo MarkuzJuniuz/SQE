@@ -3,7 +3,7 @@
 What the war is, what happens each turn, and the rules behind it. For installing and running SQE see `docs/GUIDE.md`
 (section 4 there is the short "how a turn works"); for adding a map see `docs/THEATRES.md`.
 
-Checked against the code as of v0.41.741 (the level tables, the planner, the ground war, the clock and the Syria section rechecked on 2026-11-29), for both maps (the Caucasus, and Syria in section 10). The mod is still evolving, so things may change (see the last section). Numbers are
+Checked against the code as of v0.41.769 (the level tables, the planner, the ground war, the clock and the Syria section rechecked on 2026-11-29; the unflown air fights, the routes home, the divert, fuel and the Syria war figures on 2026-12-03), for both maps (the Caucasus, and Syria in section 10). The mod is still evolving, so things may change (see the last section). Numbers are
 tuning values in the code and change between versions: where one matters it is named, so you can find it. Several are the author's judgment calls with no public source, and
 where that is the case the code says so next to the number.
 
@@ -17,8 +17,9 @@ fly it) for both sides. You fly one flight of one package; everything you do not
 from the odds. Your results change the war, and the war changes what the next turn offers. In those odds each fighter counts by its type, from DCS
 head-to-head tests with the AI at High skill: the F-15C is the strongest blue fighter, then the F-16C, the F/A-18C and the F-14s (strong first shots,
 caught once the fight closes); on red, the MiG-29S and Su-30 count about three times a MiG-23 or MiG-25 and five times a MiG-21.
-A package nobody flies also has its own air fight, measured on whole turns flown all-AI in DCS: about as many red fighters come up against it as its briefing
-expects, more for a DEAD package lingering by red's SAM sites, few for a strike that is in and out; both sides lose jets there as they did in DCS, so red's
+A package nobody flies also has its own air fight, measured on whole turns flown all-AI in DCS (with the cover on its current race-track): only a share of the red
+fighters its briefing expects really fight it, a little over half for a DEAD package lingering by red's SAM sites, over a third for a strike or CAS behind its SEAD,
+about one in eight for plain close air support and hardly any for a plain strike that is in and out; both sides lose jets there as they did in DCS, so red's
 air force wears down when it contests the air.
 
 It is built to give light missions: few units, only the flights your squadron's jets can actually fill, and nothing
@@ -128,7 +129,7 @@ SLAM-ERs or similar weapons released far outside the SAM's reach, with HARM shoo
 
 **Bomb fuzes.** Blue's bombs, AI and yours, have their fuze delay set for the target: none against vehicles, SAM sites, artillery and fuel (a burst on the surface), a short delay against buildings so the bomb goes off inside, and a longer one against runways. AI bombers keep their planned height over the target rather than climbing into the drop, so over high ground they still release their whole load. In the F-14, the RIO's Setup Bombs sets the cockpit fuze switches to match (see the Player Guide).
 
-**Marshal, PUSH and the cover's race-track.** PUSH lies 10 nm from the marshal point toward the target (nearer only when the IP is closer than 13 nm), so you have over a minute of straight flight to make your push time. A TARCAP or escort arrives at CAP1, the end of its race-track away from red's fighters, and flies the hot leg first, 10 nm (5 where the SAM rings leave no room) to CAP2, which is the station itself; it is timed to be on CAP2 before the strikers reach their IP. CAP2 is placed so that even a late turn 7 nm past it stays out of the SAM rings. The carrier's recovery line (kneeboard and briefing) gives its TACAN, ICLS and Link 4 (336.0 MHz).
+**Marshal, PUSH and the cover's race-track.** PUSH lies 10 nm from the marshal point toward the target (nearer only when the IP is closer than 13 nm), so you have over a minute of straight flight to make your push time. A TARCAP or escort arrives at CAP1, the end of its race-track away from red's fighters, and flies the hot leg first, 10 nm (5 where the SAM rings leave no room) to CAP2, which is the station itself; it is timed to be on CAP2 before the strikers reach their IP. CAP2 is placed so that even a late turn 7 nm past it stays out of the SAM rings. Every station route (TARCAP, sweep, escort, CAP) goes home through an **EGR** point about 10 nm along the leg home from the station (half the leg when it is shorter), so the shape of the route does not change. A flight going home to the carrier, yours included, holds 10,000 ft to an **RCV** point 30 nm out and only then goes down to the boat (no RCV when its route already ends within about 40 nm). The carrier's recovery line (kneeboard and briefing) gives its TACAN, ICLS and Link 4 (336.0 MHz).
 
 **Routes round the SAM rings.** An AI flight, and you, fly round every live SAM ring on the way out to the marshal point, to the IP or the station, and home. The ring is the SAM's reach plus a margin: SA-10 35 nm,
 SA-5 71, SA-2 26, SA-11 20, SA-6 16, SA-3 15 (the map draws the same rings). A flight that starts or ends inside a ring (a base near the front, an IP inside the target's ring) leaves or enters it by the nearest edge when that cuts its time inside.
@@ -409,6 +410,11 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   and a raid that got through and hit nothing costs you nothing there. Only what the mission cannot count (aircraft parked on a raided field, hits on
   the carrier) is still judged by the attackers that got through, and so is a target whose weapons had not landed when you left.
 * **Scrubs.** If the strikers or the cover of an AI package have lost half their jets, the rest of the package goes home.
+* **The divert field** on your card is an open friendly field (not a cratered one) chosen to be safe to fly to: the one whose straight lines from home and from
+  the IP, target and egress cross the fewest live red SAM rings (each ring 5 nm wider than the SAM's reach, short-range sites and those travelling with the ground
+  columns included), among the fields no more than 100 nm farther from home than the nearest one. A jet that leaves the package (bingo, an ordered RTB) flies straight there.
+* **Fuel.** With Settings > General > AI Fuel Management on (the default) the AI flights, your own wingmen included, have unlimited fuel until the PUSH (CAP1 on a
+  station job), real fuel in the fight, and unlimited fuel again from EGR. With it off, every flight burns real fuel all the way.
 * After Accept you get a **debrief**: what was destroyed, your package's success, and the story line for the turn. A SAM
   left suppressed counts as a win for the package (its radars are out).
 
@@ -453,7 +459,7 @@ then on the squadron flies as described in section 5. You do not fly it; you wil
 
 ### Winning and losing in Syria
 
-* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). With nobody flying (v0.41.745, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: a little over half are won, in about eight weeks, a good third are lost, about half of those after the first month, and a few are still going after 100 days. Your flying is what tips it.
+* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). With nobody flying (v0.41.768, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: about half are won, in six to seven weeks, over two in five are lost, about four in ten of those after the first month, and a few are still going after 100 days. Your flying is what tips it.
 * **Levels 2 and 3:** no ground victory. The war is won in one of two ways, neither of them a conquest. **Lutorin Works** (below): all of them destroyed at the same time. Or **red's Force Index** (its supply, section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a word: distant, approaching, close, under way); that is the depots, fuel farms and road sites, not the cities. The coalition's stated intent is to break Syria's supply and air defence. With red's air defence as strong as it is, the works are the more likely way.
 * **Defeat:** the coalition's air component below 15% of its strength (as in section 6), or **one** airfield of yours lost (the Caucasus allows three).
 
