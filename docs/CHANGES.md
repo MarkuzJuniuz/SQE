@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.770, lettered buildings on supply strikes
+A strike on a supply site with several buildings now marks each one on the F10 map as Building A, B, C and so on. A is your TGT point. Kneeboard page 2 lists them with lat/long and bearing and distance from TGT, so the flight can share them out. To send a wingman at one, designate it with your pod and use Engage > My Target. Routes and AI tasks are unchanged.
+
 ## v0.41.769, guides brought up to date
 The Player Guide and the Campaign guide now describe the EGR point on station routes, the RCV point on the way home to the carrier, how the divert field is chosen, AI Fuel Management for your wingmen and the quiet chime under DCS-FlightOps. The Campaign guide's unflown air fights and its Syria war lengths match the current war sim.
 
