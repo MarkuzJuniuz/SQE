@@ -1323,7 +1323,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return "F10 > Other > RIO Enhancements: Hunt Bandit locks a bandit, Hunt Next another, Hunt Off lets go."
 
     def _add_rio_bombs(self, pf, package=None) -> str:
-        """S242: F10 > Other > RIO Enhancements > Setup Bombs for the player's F-14 (`rio_bombs`): the trigger zone LantirnZone01 on the TGT point and the mission script.
+        """S242: the player's F-14 Setup Bombs (`rio_bombs`; automatic since v0.41.771, no F10 item): the trigger zone LantirnZone01 on the TGT point and the mission script.
         -> the line for the kneeboard, or "" when the jet carries no bombs or the route has no TGT point."""
         from dcs import weapons_data
         group = None
@@ -1379,7 +1379,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         rule = triggers.TriggerStart(comment="SQE F-14 RIO setup bombs")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
-        return "Setup Bombs (once the LANTIRN is on): Jester arms singles on the bomb stations, attack mode MAN, the LANTIRN stays on TGT."
+        return "Setup Bombs (automatic): once the LANTIRN is on Jester designates TGT; once airborne he arms singles on the bomb stations, attack mode MAN."
 
     def _note_jam(self, u) -> None:
         """Remember what jamming equipment this unit has (ecm.py) for the hook's missile roll."""

@@ -507,7 +507,7 @@ if can_write() then
   write_file("__REQUEST__", "")
   write_file("__OVERRIDE__", "")
 end
--- S265 (XO 2026-12-02): Turnpoints on top, then Your Nav, My Nav (Setup Bombs comes last, when the pod is ready)
+-- S265 (XO 2026-12-02): Turnpoints on top, then Your Nav, My Nav (Setup Bombs runs by itself since v0.41.771, no menu item)
 __MENU_LUA__if #turnpoints > 0 then
   local menu = missionCommands.addSubMenuForGroup(GROUP, "__TURNPOINTS_TITLE__", rio_menu)
   local on_page = 0
