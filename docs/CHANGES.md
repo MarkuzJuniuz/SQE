@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.761, an EGR point on every station route
+TARCAP, sweep, CAP and escort flights that go home from their station now have an EGR point on the way home, about 10 nm past the station, so AI Fuel Management can turn unlimited fuel back on when they leave. The route itself does not change shape. In the plain F-14B, a TARCAP's waypoint 3 is now that EGR and the station is the IP nav point, as for escorts.
+
 ## v0.41.760, AI fuel management for your wingmen too
 With Settings > AI Fuel Management on, your own AI wingmen now get the same fuel rule as the AI flights: unlimited until the push, real fuel in the fight, unlimited again from egress. With the setting off (as before) nothing changes.
 

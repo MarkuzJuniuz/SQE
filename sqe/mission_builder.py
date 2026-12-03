@@ -78,7 +78,8 @@ BLUE_BASE_DEF_SKILL = "Excellent"   # v0.41.222 (XO 2026-10-31): blue's base Pat
 # 9 minutes a lap, away through most of the strike window. 5 nm keeps it within about 15 to 20 km and about 4 minutes a lap. Judgment call; 5 is also cap2_point's floor.
 CAP_SPREAD_NM = {"TARCAP": 5, "ESCORT": 10, "SWEEP": 20,
                  "BASE_BARCAP": 25, "CARRIER_BARCAP": 30, "HVAACAP": 20, "TKR_HVAACAP": 20}   # S9 (v0.41.350): the support CAPs, used by support_caps (judgment calls, no public figure); Phase 8 (v0.41.349): the race-track leg from CAP1 (the station) to CAP2, across the threat axis. Judgment calls: no public leg length found (FAA anchor tracks of about 50 nm are civil)
-CAP2_ROOM_NM = 8             # Phase 8: CAP2 must have at least this much SAM room (nm to the nearest SAM ring), or as much as the station itself has when that is less (8 is the cover circle's own floor)
+STATION_EGR_NM = 10.0         # S267 (XO 2026-12-02: "Put EGR on every flight that is player flyable ... just for the unlimited fuel trick"): a station flight's EGR lies this far along its leg home from the station, so unlimited fuel comes back as it leaves (judgment call: just clear of the race-track)
+CAP2_ROOM_NM = 8            # Phase 8: CAP2 must have at least this much SAM room (nm to the nearest SAM ring), or as much as the station itself has when that is less (8 is the cover circle's own floor)
 TARCAP_BEHIND_NM = 8          # v0.41.43 (16; v0.41.115: 8, XO 2026-10-22: it sat 56 nm from red's patrols, too far to snipe): with a JSOW flight the TARCAP holds this far behind the JSOW launch point, further back (stepped) until it is outside live medium-range SAM rings (judgment call)
 TARCAP_FWD_NM = 20           # v0.41.120: the TARCAP's engage circle tries to reach this far past its station toward red (judgment call: red's alert pairs held 24 nm from the station in XO's 2026-10-23 run)
 TARCAP_NEAR_STRIKE_NM = 22   # S231b: only for a type with no measured missile range (`missile_ranges.station_nm`). v0.41.181 (XO 2026-10-28): a STRIKE package's TARCAP holds this far from the shooters' middle (was 26 for all); judgment call: it protects the package, it does not hunt red's patrols
@@ -1730,6 +1731,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         cap_zone = None
         if f.tag:       # support CAP: airborne on station for the whole package
             cap_zone, wps, stop = self._support_cap_route(package, f, geom, hav_xy, tot_s, rtb_s)
+            self._add_station_egr(wps, spec, base, geom)           # S267: its EGR on the leg home, for the fuel rule
             stop, act_s = self._support_sortie(package, f, wps, stop, (plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx))
         else:
             r_ = self._flight_route(package, f, geom, idx, push_s, tot_s)
@@ -1875,6 +1877,36 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             self._spawn_flight(package, nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
             k += 1
             start += step
+
+    def _add_station_egr(self, wps, spec, base, geom) -> bool:
+        """S267: a route with a station (an orbit point, a CAP race-track) and no EGR gets one on its leg home: STATION_EGR_NM past the last station point
+        (CAP2 when there is one) toward the next point, or half way when that leg is shorter. The route's shape does not change. Used by the fuel rule
+        (unlimited again from EGR). No room in the airframe's route: nothing is added. -> True when EGR was added."""
+        for w in wps:
+            if w.name == "EGR":
+                return False
+        last_station = None
+        for index, w in enumerate(wps):
+            if w.orbit or w.station or w.action == "CAPORBIT" or w.name == "CAP2":
+                last_station = index
+        if last_station is None:
+            return False
+        if len(wps) + 1 + 2 > spec.profile.max_points:
+            return False
+        start = wps[last_station]
+        if last_station + 1 < len(wps):
+            next_x = wps[last_station + 1].x
+            next_y = wps[last_station + 1].y
+        else:
+            next_x = base.x                                    # the landing comes next (the builder adds it)
+            next_y = base.y
+        leg_m = dist(start.x, start.y, next_x, next_y)
+        along_m = min(STATION_EGR_NM * NM, leg_m / 2.0)
+        if along_m < 1.0:
+            return False
+        x, y = offset(start.x, start.y, bearing(start.x, start.y, next_x, next_y), along_m)
+        wps.insert(last_station + 1, Wpt("EGR", x, y, start.alt_ft, spec.profile.egress_kts, "Exit: off station, head home", rad=start.rad))
+        return True
 
     def _add_cap2(self, package, wps, spec, geom) -> bool:
         """Phase 8 (v0.41.349, campaign rules plan decision 22): the far end of a TARCAP / escort / sweep station's race-track, a point (CAP2) right after the station
@@ -2034,6 +2066,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._add_cap2(package, wps, spec, geom)          # Phase 8: before the terrain check and the times, so both count it
         if not f.tag:
             wps = self._leg_rules(package, f, wps, spec, shaped_, geom)          # S140b1: the legs the plan did not route (a scramble CAP's way out, what follows a station)
+        self._add_station_egr(wps, spec, base, geom)       # S267: a station flight's EGR on its leg home, for the fuel rule (AI and player alike)
         if not f.is_player or o.player_is_ai:
             terrain_clear(wps)                          # an AI flight climbs on its own schedule: its altitudes must clear the ridges on each leg
         if f.is_player:
