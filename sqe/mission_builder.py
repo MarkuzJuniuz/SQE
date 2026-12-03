@@ -3128,13 +3128,19 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             # CV_PATTERN_NM of the boat for CV_PATTERN_S seconds, and a flight that never gets there is recovered after RECOV_STALE_S.
             rtb = g.add_waypoint(pt(base.x, base.y), 600, 300 * KPH, "RTBXHB" if special else "RTB")
             rtb.type, rtb.action = "Land", PointAction.Landing
-            rtb.link_unit = rtb.helipad = self.ship[base.id].units[0].id
+            # S264b: the boat's unit id goes in both fields, as the Mission Editor writes a carrier landing. pydcs names the second one helipad_id;
+            # without it DCS drops the route at the point before the landing and flies the jets home itself (the AI Two then sank to 6,000 ft)
+            rtb.link_unit = self.ship[base.id].units[0].id
+            rtb.helipad_id = self.ship[base.id].units[0].id
             self._recov_net(g, f, self.ship[base.id].units[0].name if base.id in self.ship else None, base.x, base.y, wps, hold_end, stop,
                             r_nm=CV_PATTERN_NM, dwell_s=CV_PATTERN_S)
         else:
             rtb = g.add_waypoint(pt(base.x, base.y), 600, 300 * KPH, "RTBXHB" if special else "RTB")
             rtb.type, rtb.action = "Land", PointAction.Landing
-            rtb.link_unit = rtb.helipad = self.ship[base.id].units[0].id
+            # S264b: the boat's unit id goes in both fields, as the Mission Editor writes a carrier landing. pydcs names the second one helipad_id;
+            # without it DCS drops the route at the point before the landing and flies the jets home itself (the AI Two then sank to 6,000 ft)
+            rtb.link_unit = self.ship[base.id].units[0].id
+            rtb.helipad_id = self.ship[base.id].units[0].id
         # v0.41.32: used to force the player's landing point speed free here ("so it never closes a locked-speed run"), but the trailing
         # DIVERT/TKR/BULLS steerpoints are appended later (_trailing_steerpoints) with no time lock of their own, so this point was never
         # followed by a locked-time point and the ME refused the save ("Viper 2: Waypoint 8 ... not surrounded by waypoints with locked

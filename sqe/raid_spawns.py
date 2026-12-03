@@ -798,7 +798,8 @@ class RaidSpawns:
             else:
                 rtb = g.add_waypoint(pt(base.x, base.y), 600, 300 * KPH, "RTB")
                 rtb.type, rtb.action = "Land", PointAction.Landing
-                rtb.link_unit = rtb.helipad = self.ship[base.id].units[0].id
+                rtb.link_unit = self.ship[base.id].units[0].id          # S264b: both fields, as the Mission Editor writes a carrier landing (pydcs: helipad_id)
+                rtb.helipad_id = self.ship[base.id].units[0].id
             cs = callsigns.apply(g, sq.callsign, fno, callsigns.table(sq.aircraft))
             load = self.lo.for_role(sq.aircraft, Role.CAP)
             names = []
@@ -923,7 +924,8 @@ class RaidSpawns:
         else:
             rtb = g.add_waypoint(pt(base.x, base.y), 600, 300 * KPH, "RTB")
             rtb.type, rtb.action = "Land", PointAction.Landing
-            rtb.link_unit = rtb.helipad = self.ship[base.id].units[0].id
+            rtb.link_unit = self.ship[base.id].units[0].id          # S264b: both fields, as the Mission Editor writes a carrier landing (pydcs: helipad_id)
+            rtb.helipad_id = self.ship[base.id].units[0].id
 
     # ---- what the raiders are going for: the friendly garrison, supply site or troops they will bomb ---------------------------
     def _place_buildings(self, country, aim, kind, cx, cy, hdg, scale=1.0, variant=""):

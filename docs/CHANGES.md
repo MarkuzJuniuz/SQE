@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.762, carrier flights keep their route home
+The landing point on the carrier now names the ship the way the Mission Editor does. Before, DCS could not use it: flights going home to the boat dropped their route at the point before the landing and flew home on DCS's own course instead.
+
 ## v0.41.761, an EGR point on every station route
 TARCAP, sweep, CAP and escort flights that go home from their station now have an EGR point on the way home, about 10 nm past the station, so AI Fuel Management can turn unlimited fuel back on when they leave. The route itself does not change shape. In the plain F-14B, a TARCAP's waypoint 3 is now that EGR and the station is the IP nav point, as for escorts.
 
