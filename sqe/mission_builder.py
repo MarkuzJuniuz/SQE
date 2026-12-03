@@ -437,6 +437,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bomb_tgt = {}                                             # S149: striker unit name -> (x, y) of its target point (the hook's jettison test)
         self._support_lbl = {}                                          # v0.41.215: tanker / AWACS unit name -> its label, for the damage calls
         self._gates = []                                                # DEAD flights that turn back when the site's radars are still up
+        self._you_rcv = None                                            # S264b: your own flight's RCV point on the way home to the boat (a Wpt), for the card
         self._f14ab = None                                              # S103d: the plain F-14B player's waypoint scheme once built: {"keep": [(name, x, y)], "ntp": [(code, name, x, y)], "extra": [(code, x, y)]} (kneeboard labels)
         self._route_end = {}                                            # v0.41.223: group name -> where its route ended before the SCRUB point was added (the home leg is built from there)
         self._home_via = {}                                             # S140b1: group name -> (index of its route end in g.points, [(x, y)] the AVD points between it and its SCRUB point), for _home_floor
@@ -791,6 +792,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if self._f14ab and w.name == "DEP":                 # S103e: the plain F-14B player skips the climb-out and goes straight to MSHL: no DEP row on the card
                 continue
             rows.append((w.name, w.x, w.y, w.eta_s, "AGL 0" if w.agl else (f"{w.alt_ft}AGL" if w.rad else f"{w.alt_ft // 1000}K"), w.speed_kts, w.note))
+        if self._you_rcv is not None:
+            # S264b: your RCV point on the way home to the boat, where your group has it (the same point, so the jet and the card agree)
+            rcv = self._you_rcv
+            rcv_s = rcv.eta_s
+            if pw:
+                rcv_s = pw[-1].eta_s + leg_seconds(pw[-1], rcv)
+            rows.append((rcv.name, rcv.x, rcv.y, rcv_s, f"{rcv.alt_ft // 1000}K", rcv.speed_kts, rcv.note))
         rows.append(("RTB", pbase.x, pbase.y, rtb_s, "-", 300, self._rtb_note(pspec, pbase)))
         n_route = len(rows)
         # the points round SAM rings are TP1, TP2, ... on the card (the route itself keeps the planner's name, "AVD")
@@ -3087,6 +3095,22 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         home_ = Wpt("HOME", base.x, base.y, wps[-1].alt_ft, wps[-1].speed_kts)
         return avoid_circles(wps + [home_], rings, mp - 4, len(wps), edge=True)[:-1]          # the landing point, DIVERT, TKR and BULLS still follow
 
+    def _player_rcv_point(self, f, g, base, wps):
+        """S264b part 2 (XO 2026-12-03, reverses v0.41.132): your own flight going home to the boat gets the same RCV point the AI flights have, CV_RCV_NM out at CV_RCV_FT.
+        Box runs: on a leg that ends at the carrier's Land point the AI wingman drops to 6,000 ft and falls behind the lead (DCS's own); with this point first it holds the height on the lead's wing.
+        The point goes into the group and into `wps` (the plain F-14B scheme drops it from the jet like a turn point, so it stays on the card only there); the card row is made from `self._you_rcv`.
+        Nothing is tasked on it and its time is not locked."""
+        last = g.points[-1].position
+        if dist(base.x, base.y, last.x, last.y) <= (CV_RCV_NM + 10) * NM:          # already close to the boat: no extra point, as for the AI flights
+            return
+        rcv_x, rcv_y = offset(base.x, base.y, bearing(base.x, base.y, last.x, last.y), CV_RCV_NM * NM)
+        g.add_waypoint(self._pt(rcv_x, rcv_y), CV_RCV_FT * FT, 300 * KPH, "RCV")
+        rcv = Wpt("RCV", rcv_x, rcv_y, CV_RCV_FT, 300, "Recovery: hold the height to here, then down to the boat")
+        if wps:
+            rcv.eta_s = wps[-1].eta_s + leg_seconds(wps[-1], rcv)
+        wps.append(rcv)
+        self._you_rcv = rcv
+
     def _home_leg(self, f, g, base, wps, idx, hold_end, stop, special, package=None):
         """The way home: the recovery entry point, landing or deck recovery."""
         o = self.o
@@ -3111,7 +3135,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 g.land_at(self.apt[base.id])
             if special:
                 g.points[-1].name = "RTBXHB"
-        if base.kind != BaseKind.AIRFIELD and base.id in self.ship and (not f.is_player or o.player_is_ai):          # v0.41.132: the player's own flight keeps its route
+        player_flies = f.is_player and not o.player_is_ai
+        if base.kind != BaseKind.AIRFIELD and base.id in self.ship and player_flies:
+            self._player_rcv_point(f, g, base, wps)
+        if base.kind != BaseKind.AIRFIELD and base.id in self.ship and not player_flies:
             lp_ = self._route_end.get(g.name) or g.points[-1].position
             if dist(base.x, base.y, lp_.x, lp_.y) > (CV_RCV_NM + 10) * NM:          # else it is already close: no extra point
                 cx_, cy_ = offset(base.x, base.y, bearing(base.x, base.y, lp_.x, lp_.y), CV_RCV_NM * NM)
