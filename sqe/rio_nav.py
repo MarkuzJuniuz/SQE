@@ -508,9 +508,8 @@ if can_write() then
   write_file("__REQUEST__", "")
   write_file("__OVERRIDE__", "")
 end
-__MENU_LUA__missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", rio_menu, your_nav)
-missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", rio_menu, my_nav)
-if #turnpoints > 0 then
+-- S265 (XO 2026-12-02): Turnpoints on top, then Your Nav, My Nav (Setup Bombs comes last, when the pod is ready)
+__MENU_LUA__if #turnpoints > 0 then
   local menu = missionCommands.addSubMenuForGroup(GROUP, "__TURNPOINTS_TITLE__", rio_menu)
   local on_page = 0
   for _, item in ipairs(turnpoints) do
@@ -522,6 +521,8 @@ if #turnpoints > 0 then
     on_page = on_page + 1
   end
 end
+missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", rio_menu, your_nav)
+missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", rio_menu, my_nav)
 timer.scheduleFunction(function(_, t)
   local ok, problem = pcall(tick)
   if not ok then env.info("SQE RIO navigation: " .. tostring(problem)) end
