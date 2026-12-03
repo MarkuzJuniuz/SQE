@@ -20,7 +20,7 @@ local previous_stop = LuaExportStop
 local previous_after_frame = LuaExportAfterNextFrame
 
 local function reset()
-  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false, bombs_ready = false }
+  state = { next_poll = 0, seen = {}, queue = {}, next_send = 0, watch = nil, page = nil, log_started = false, bombs_ready = false, oper_since = nil }
 end
 
 
@@ -46,9 +46,14 @@ local function request_paths()
 end
 
 -- S242: the set commands a Setup Bombs request may carry (stations, wheel, attack and delivery mode, LANTIRN zone track and zoom, JDAM waypoint select and transfer)
-local BOMB_ORDERS = { [10013] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
+local BOMB_ORDERS = { [10013] = true, [10014] = true, [10026] = true, [10027] = true, [10028] = true, [10029] = true, [10035] = true, [10037] = true, [10039] = true }
 -- ...and the cockpit switches it may turn, as Jester's wheel does (written "device/command:value"): the RIO Elec Fuse (3152) and Mech Fuse (3155) on the weapons device (55)
-local BOMB_SWITCHES = { [55] = { [3152] = true, [3155] = true } }
+local BOMB_SWITCHES = { [55] = { [3152] = true, [3155] = true }, [7] = { [3510] = true, [3511] = true } }
+-- S242e: the LANTIRN stick's QWP- / QWP+ (device 7, commands 3510 / 3511) point the pod at a LANTIRN waypoint; a press waits until the pod is operational
+-- (OPER light on for POD_SETTLE_S: a pod still starting up ignores it). "W:<seconds>" in a request makes the next order wait that long (the pod's slew).
+local LANTIRN_DEVICE = 7
+local POD_SETTLE_S = 5            -- judgment call (not measured): the OPER light has been on this long
+local POD_WAIT_LIMIT_S = 900      -- a press still waiting after 15 min (pod never operational) is dropped
 
 -- S242 (XO 2026-11-28): the Setup Bombs menu waits for the LANTIRN to be on. The cockpit arguments read (Heatblur Cockpit/draw_args.lua): the LANTIRN power
 -- knob 667 (three positions 0, 0.5, 1) and its OPER light 673. Which knob position is "on" is a flight-check question: the top position or the OPER light counts.
@@ -123,9 +128,37 @@ local function radar_mode()
   return nil
 end
 
+-- S242e: the pod is operational when its OPER light has been on for POD_SETTLE_S
+local function pod_operational(now)
+  local oper = argument(LANTIRN_OPER)
+  if oper and oper > 0.5 then
+    if not state.oper_since then state.oper_since = now end
+    return now - state.oper_since >= POD_SETTLE_S
+  end
+  state.oper_since = nil
+  return false
+end
+
 local function send_next(now)
   local order = state.queue[1]
   if not order or now < state.next_send then return end
+  if order.wait then
+    table.remove(state.queue, 1)
+    state.next_send = now + order.wait
+    log(string.format("waiting %.1f s", order.wait))
+    return
+  end
+  if order.device == LANTIRN_DEVICE and not pod_operational(now) then
+    if not order.held_since then
+      order.held_since = now
+      log("LANTIRN press held until the pod is operational")
+    end
+    if now - order.held_since > POD_WAIT_LIMIT_S then
+      log("pod never operational: the LANTIRN orders are dropped")
+      state.queue = {}
+    end
+    return
+  end
   table.remove(state.queue, 1)
   local device = order.device or COMMAND_DEVICE
   local ok, problem = pcall(function() GetDevice(device):performClickableAction(order.command, order.value) end)
@@ -156,7 +189,10 @@ local function poll(now)
         for word in string.gmatch(text, "%S+") do
           local device, switch, switch_value = string.match(word, "^(%d+)/(%d+):(%-?[%d%.]+)$")
           local command, value = string.match(word, "^(%d+):(%-?[%d%.]+)$")
-          if device then
+          local wait_s = string.match(word, "^W:([%d%.]+)$")
+          if wait_s then
+            state.queue[#state.queue + 1] = { wait = math.min(tonumber(wait_s) or 0, 30), path = path, count = bomb_count }
+          elseif device then
             local allowed = BOMB_SWITCHES[tonumber(device)]
             if allowed and allowed[tonumber(switch)] then
               state.queue[#state.queue + 1] = { device = tonumber(device), command = tonumber(switch), value = tonumber(switch_value), watch = false, path = path, count = bomb_count }

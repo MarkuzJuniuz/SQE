@@ -1324,8 +1324,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         stations, wheel, jdam = rio_bombs.bomb_stations(pylon_weapons)
         if not stations:
             return ""
-        # S242c: the F-14B(U)'s special-point names rename the target point "TGTXST" (_f14_special_namer); the plain F-14B keeps "TGT"
-        target_names = ("TGT", "TGTXST")
+        # S242c: the F-14B(U)'s special-point names rename the target point "TGTXSTL" (S242e; "TGTXST" before) (_f14_special_namer); the plain F-14B keeps "TGT"
+        target_names = ("TGT", "TGTXST", "TGTXSTL")
         tgt_index = None
         for index, point in enumerate(group.points):
             name = str(getattr(point, "name", "") or "")
@@ -1355,7 +1355,11 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if target is not None:
                 target_kind = target.kind.value
             runway = package.objective.aim == "RUNWAY"
-        script = rio_bombs.mission_script(group.id, group.units[0].name, stations, wheel, jdam, tgt_index, list(pylon_weapons.values()), target_kind, runway)
+        # S242e: the B(U)'s target waypoint is a LANTIRN waypoint ("TGTXSTL"): the pod is pointed at it with the LANTIRN stick, the zone track is not used
+        waypoint_cue = False
+        if tgt_index is not None and str(getattr(group.points[tgt_index], "name", "")) == "TGTXSTL":
+            waypoint_cue = True
+        script = rio_bombs.mission_script(group.id, group.units[0].name, stations, wheel, jdam, tgt_index, list(pylon_weapons.values()), target_kind, runway, waypoint_cue)
         rule = triggers.TriggerStart(comment="SQE F-14 RIO setup bombs")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
@@ -3167,8 +3171,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if "IP" in by:
             plan[id(by["IP"])] = "IPXIP"
         # a station keeps its own name (CAP1), as on the card: it is not a surface target
+        # S242e (XO 2026-12-02: "point the lantirn to the tgt wpt always"): "X##L" also makes it a LANTIRN waypoint (Heatblur manual "LTS Designation", p. 1003),
+        # the only one in the pod's list, so one QWP+ press on the LANTIRN stick points the pod at the target
         if tgt is not None and tgt.name != "CAP1":
-            plan[id(tgt)] = "TGTXST"
+            plan[id(tgt)] = "TGTXSTL"
         if "RTB" in by:
             plan[id(by["RTB"])] = "RTBXHB"
         if "BULLS" in by:
