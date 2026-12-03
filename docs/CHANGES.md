@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.760, AI fuel management for your wingmen too
+With Settings > AI Fuel Management on, your own AI wingmen now get the same fuel rule as the AI flights: unlimited until the push, real fuel in the fight, unlimited again from egress. With the setting off (as before) nothing changes.
+
 ## v0.41.759, a shorter RIO menu
 In the F-14, F10 > Other > RIO Enhancements now lists Turnpoints first, then Your Nav and My Nav. Setup Bombs is one command at the bottom instead of a submenu with Arm Singles and Arm Pairs: it arms singles for every bomb.
 
