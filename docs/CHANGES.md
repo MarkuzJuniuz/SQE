@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.758, the LANTIRN goes to the target by itself
+In the F-14, once the LANTIRN is on and ready, Jester now points it at your TGT point, zooms in and designates it without being asked. In the F-14B(U) the TGT waypoint is now one of the pod's LANTIRN waypoints, so the pod steps straight to it; Arm Singles / Arm Pairs leave it there. Reinstall RIO Enhancements (Settings > DCS Integration): the radar script on your PC has changed.
+
 ## v0.41.757, a safer divert
 The divert field on your card is no longer simply the one nearest home. SQE now prefers a field whose straight line from the target area and from home stays clear of red SAM sites, short-range ones and those travelling with the ground columns included, as long as it is no more than 100 nm farther than the nearest. A jet that leaves the package flies straight there.
 

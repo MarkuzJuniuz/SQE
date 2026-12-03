@@ -25,6 +25,11 @@ PAIRS_TITLE = "Arm Pairs"
 LANTIRN_ZONE = "LantirnZone01"
 LANTIRN_ZONE_VALUE = 0.01          # 10013: 0.01 = the zone named LantirnZone01
 ZOOM_NARROW = 0.66                 # 10035: 0 auto, 0.33 wide, 0.66 narrow, 1.0 expanded
+# S242e: the LANTIRN stick's QWP+ (Heatblur Cockpit/devices.lua LANTIRN = 7, command_defs.lua LANTIRN_QWP_Plus = 3511, read 2026-12-02 with lupa; a Heatblur update can renumber them)
+LANTIRN_DEVICE = 7
+LANTIRN_QWP_PLUS = 3511
+POINT_SLEW_WAIT_S = 4.0            # judgment call: the pod's slew to the waypoint before the zoom (not measured)
+ZOOM_WAIT_S = 2.0                  # judgment call: the zoom settles before Jester designates (not measured)
 # 10028 ATTK MODE knob: 0.0 CMPTR TGT, 0.1 CMPTR IP, 0.2 CMPTR PLT, 0.3 MAN (Jester set commands). S242d (XO 2026-12-02: "i prefer manual"): MAN for every bomb;
 # the Heatblur manual (p. 1075) allows JDAMs only Manual or Computer Pilot, so CMPTR TGT was wrong for them
 ATTACK_MAN = 0.3
@@ -116,8 +121,9 @@ def bomb_stations(pylon_weapons: dict) -> tuple:
     return stations, wheel, jdam
 
 
-def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint) -> list:
-    """The set commands of one call, in order: [(command, value)]."""
+def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint, waypoint_cue: bool = False) -> list:
+    """The set commands of one call, in order: [(command, value)]. `waypoint_cue` (S242e, the F-14B(U)): the pod is already on the target waypoint
+    (`point_orders`), so the zone track, which would pull it off, is left out."""
     out = []
     for station in stations:
         out.append((10026, round(station / 10.0 + 0.01, 2)))          # 0.x1 = station x up
@@ -128,7 +134,8 @@ def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint) -> list
         out.append((10029, PAIRS))
     else:
         out.append((10029, SINGLES))
-    out.append((10013, LANTIRN_ZONE_VALUE))
+    if not waypoint_cue:
+        out.append((10013, LANTIRN_ZONE_VALUE))
     out.append((10035, ZOOM_NARROW))
     if jdam and tgt_waypoint:
         out.append((10037, round(int(tgt_waypoint) / 100.0, 2)))
@@ -138,11 +145,31 @@ def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint) -> list
     return out
 
 
+def point_orders(waypoint_cue: bool) -> list:
+    """S242e (XO 2026-12-02: "once lantirn is on point it to wp already regardless of anything ... automatically designates the waypoint coordinates"):
+    sent by itself once the pod is on, before any menu call. F-14B(U): one QWP+ press on the LANTIRN stick (the target waypoint "TGTXSTL" is the pod's only
+    LANTIRN waypoint), a wait for the pod to slew, zoom narrow, Jester's manual designate (10014: what is under the cross). Plain F-14B: QWp steps through
+    every WCS waypoint and how many presses reach ST is not documented, so Jester tracks the zone on the target instead (10013), then the same wait and designate.
+    The export holds a LANTIRN stick press until the pod is operational."""
+    out = []
+    if waypoint_cue:
+        out.append((LANTIRN_DEVICE, LANTIRN_QWP_PLUS, 1.0))
+    else:
+        out.append((10013, LANTIRN_ZONE_VALUE))
+    out.append(("wait", POINT_SLEW_WAIT_S))
+    out.append((10035, ZOOM_NARROW))
+    out.append(("wait", ZOOM_WAIT_S))
+    out.append((10014, 1.0))
+    return out
+
+
 def _orders_text(pairs_list: list) -> str:
-    """"10026:0.31 ..." for proxy set commands (command, value); "55/3152:0.50" for a cockpit switch (device, command, value)."""
+    """"10026:0.31 ..." for proxy set commands (command, value); "55/3152:0.50" for a cockpit switch (device, command, value); "W:4.00" = the export waits 4 s."""
     parts = []
     for order in pairs_list:
-        if len(order) == 3:
+        if order[0] == "wait":
+            parts.append("W:%.2f" % order[1])
+        elif len(order) == 3:
             parts.append("%d/%d:%.2f" % order)
         else:
             parts.append("%d:%.2f" % order)
@@ -161,6 +188,7 @@ end
 local PLAYER, GROUP = __UNIT__, __GROUP__
 local request_path = lfs.writedir() .. [[Logs\__REQUEST__]]
 local requests = 0
+local mission_start_wall = nil
 local function ask(orders, words)
   local unit = Unit.getByName(PLAYER)
   if not (unit and unit:isExist()) then return end
@@ -170,7 +198,8 @@ local function ask(orders, words)
     trigger.action.outTextForGroup(GROUP, "RIO: could not reach the jet (no file access).", 10)
     return
   end
-  file:write(string.format("SQEBOMB %d %d %s", requests, math.floor(timer.getTime()), orders))
+  -- S242e: "M<wall clock start>" makes the text new in every mission, so the export never takes it for an earlier flight's identical request (it skips that token)
+  file:write(string.format("SQEBOMB %d %d M%d %s", requests, math.floor(timer.getTime()), math.floor(mission_start_wall or 0), orders))
   file:close()
   trigger.action.outTextForGroup(GROUP, "RIO: " .. words, 15)
 end
@@ -195,7 +224,6 @@ local old_ready = read_ready()
 -- its modification time (lfs) minus the mission time.
 local clock_path = lfs.writedir() .. [[Logs\__CLOCK__]]
 local READY_SLACK_S = 10   -- lfs times are whole seconds and the export writes at mission time 0; an earlier flight's file is a mission load (about 60 s) older
-local mission_start_wall = nil
 local clock_file = io.open(clock_path, "w")
 if clock_file then
   clock_file:write("SQE " .. tostring(math.floor(timer.getTime())))
@@ -220,7 +248,9 @@ local function watch_ready()
   local text = read_ready()
   if ready_counts(text) then
     add_menu()
-    trigger.action.outTextForGroup(GROUP, "RIO: pod's up. Setup Bombs is in the RIO menu.", 10)
+    -- S242e (XO 2026-12-02: "once lantirn is on point it to wp already regardless of anything"): the pod goes to the target and Jester designates, no menu needed
+    ask(__POINT_ORDERS__, __POINT_WORDS__)
+    trigger.action.outTextForGroup(GROUP, "RIO: Setup Bombs is in the RIO menu.", 10)
     return nil
   end
   return timer.getTime() + 2
@@ -233,11 +263,18 @@ FUZE_WORDS = {(MECH_FUSE, MECH_NOSE): "mech fuze nose", (MECH_FUSE, MECH_NOSE_TA
               (ELEC_FUSE, ELEC_INST): "elec fuze INST", (ELEC_FUSE, ELEC_DLY1): "elec fuze DLY1", (ELEC_FUSE, ELEC_DLY2): "elec fuze DLY2"}
 
 
-def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: bool, tgt_waypoint, weapon_names=(), target_kind: str = "", runway: bool = False) -> str:
-    """The mission's DoScript text for the player's F-14 group: the Setup Bombs menu once the LANTIRN is on. `weapon_names` / `target_kind` / `runway` choose the fuze."""
+def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: bool, tgt_waypoint, weapon_names=(), target_kind: str = "", runway: bool = False,
+                   waypoint_cue: bool = False) -> str:
+    """The mission's DoScript text for the player's F-14 group: once the LANTIRN is on, the pod pointed at the target and designated (`point_orders`) and the Setup Bombs menu.
+    `weapon_names` / `target_kind` / `runway` choose the fuze; `waypoint_cue` = the target waypoint is a LANTIRN waypoint (the B(U)'s "TGTXSTL")."""
     fuzes = fuze_orders(list(weapon_names), target_kind, runway)
-    singles = orders(stations, wheel, jdam, False, tgt_waypoint) + fuzes
-    pairs = orders(stations, wheel, jdam, True, tgt_waypoint) + fuzes
+    singles = orders(stations, wheel, jdam, False, tgt_waypoint, waypoint_cue) + fuzes
+    pairs = orders(stations, wheel, jdam, True, tgt_waypoint, waypoint_cue) + fuzes
+    point = point_orders(waypoint_cue)
+    if waypoint_cue:
+        point_words = "Pod's up. Slewing it to the target waypoint, zooming in and designating."
+    else:
+        point_words = "Pod's up. Putting it on the target, zooming in and designating."
     if jdam:
         kind = "JDAMs, target coordinates sent to the bombs, attack mode manual"
     else:
@@ -249,8 +286,11 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
         fuze_text = ", ".join(fuze_parts)
     else:
         fuze_text = "fuze is yours"
-    singles_words = "Setting up singles: %s; LANTIRN on the target, zoomed in; %s." % (kind, fuze_text)
-    pairs_words = "Setting up pairs: %s; LANTIRN on the target, zoomed in; %s." % (kind, fuze_text)
+    pod_text = "LANTIRN on the target, zoomed in"
+    if waypoint_cue:
+        pod_text = "LANTIRN stays on the target waypoint"
+    singles_words = "Setting up singles: %s; %s; %s." % (kind, pod_text, fuze_text)
+    pairs_words = "Setting up pairs: %s; %s; %s." % (kind, pod_text, fuze_text)
     menu = MENU_LUA.replace("__MENU_TITLE__", MENU_TITLE)
     script = _SCRIPT.replace("__MENU_LUA__", menu)
     values = {
@@ -258,6 +298,7 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
         "__SETUP__": SETUP_TITLE, "__SINGLES__": SINGLES_TITLE, "__PAIRS__": PAIRS_TITLE,
         "__SINGLES_ORDERS__": _lua_text(_orders_text(singles)), "__PAIRS_ORDERS__": _lua_text(_orders_text(pairs)),
         "__SINGLES_WORDS__": _lua_text(singles_words), "__PAIRS_WORDS__": _lua_text(pairs_words),
+        "__POINT_ORDERS__": _lua_text(_orders_text(point)), "__POINT_WORDS__": _lua_text(point_words),
     }
     for mark, value in values.items():
         script = script.replace(mark, value)
