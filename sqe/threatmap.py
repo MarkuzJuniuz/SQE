@@ -9,7 +9,7 @@ import math
 from .models import AssetKind, BaseKind
 from . import samtier
 from .samtier import RANGE_NM, UMBRELLA_VARIANTS      # S90 P4: the long-range tier is data (samtier.py; a theatre pack names it); RANGE_NM is the one ring table
-from .routes import AVOID_NM, RAID_SA11_NM, RAID_THREAT_OUT_NM, dist, offset
+from .routes import AVOID_NM, RAID_SA11_NM, RAID_THREAT_OUT_NM, dist, offset, ring_nm
 
 NM = 1852.0
 
@@ -676,3 +676,35 @@ def first_safe_egress(state, tx, ty, hdg_to_target, skip_ids=(), min_nm: float =
                 break
             r += 2
     return best
+
+
+DIVERT_RING_MARGIN_NM = 5.0      # S264 (judgment call, no source): a line to the divert keeps this far outside a SAM's ring; a jet going home may descend, and an RTB'd AI picks its own height
+DIVERT_EXTRA_NM = 100.0          # S264 (judgment call, no source): a safer divert may be at most this much farther from home than the nearest open field (a divert is also for a jet short of fuel)
+
+
+def divert_threat_circles(state) -> list:
+    """S264: [(x, y, nm)] every live red SAM ring a jet flying straight to its divert must not cross: all variants with a ring (`routes.ring_nm`), short-range Osa / Tor and the
+    column air defence (fsam_) included, since a jet going home can be low (XO 2026-12-02: Two lost to a column Osa on its way to the divert). Suppressed sites count: they wake up."""
+    circles = []
+    for asset in state.assets.values():
+        if asset.kind != AssetKind.SAM or asset.destroyed or asset.health <= 0.25:
+            continue
+        ring = ring_nm(asset.variant)
+        if not ring:
+            continue
+        circles.append((asset.x, asset.y, ring + DIVERT_RING_MARGIN_NM))
+    return circles
+
+
+def divert_ring_hits(starts, end, circles) -> int:
+    """S264: how many of the rings the straight lines start -> end touch (each ring counted once). A ring the start already lies in (the target's own SAMs)
+    is left out for that line: every field shares it, so it says nothing about the choice."""
+    touched = set()
+    for start in starts:
+        for index, (circle_x, circle_y, circle_nm) in enumerate(circles):
+            start_nm = math.hypot(start[0] - circle_x, start[1] - circle_y) / NM
+            if start_nm < circle_nm:
+                continue
+            if _seg_nm(circle_x, circle_y, start[0], start[1], end[0], end[1]) < circle_nm:
+                touched.add(index)
+    return len(touched)
