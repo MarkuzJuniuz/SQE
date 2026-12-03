@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.756, Setup Bombs sets the attack mode to manual
+Arm Singles and Arm Pairs now have Jester turn the attack mode knob to MAN for every bomb. It went to CMPTR TGT before, which the F-14 manual does not allow for JDAMs.
+
 ## v0.41.755, one set of tanker numbers
 The tanker's details now agree everywhere. The kneeboard's tanker point gives the height and speed the tanker really flies (it gave your own jet's refuelling height, 20,000 ft in the F-14, while the S-3B orbits at 12,000), plus its TACAN and radio channel. The COMMS page shows the tanker's TACAN, and the tanker and AWACS are called by the names they answer to on the radio (Shell 1-1, not Shell 31-1). The Mission Editor now shows their real frequency.
 

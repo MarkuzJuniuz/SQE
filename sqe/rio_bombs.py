@@ -3,7 +3,7 @@
 Once the LANTIRN is on (the RIO export script watches the cockpit), F10 > Other > RIO Enhancements > Setup Bombs offers "Arm Singles" and "Arm Pairs". Either call has Jester set up the bomb run with Heatblur's
 set commands (DCS `Mods/aircraft/F14/Cockpit/command_defs.lua`, Heatblur manual "Jester / Iceman set commands"), sent from the player's PC by the RIO export script
 (`data/sqe_f14_radar_export.lua`, the same one Hunt Bandit used):
-- the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode CMPTR TGT (10028),
+- the stations that carry bombs selected (10026), the bomb type on the weapon wheel (10027; the F-14B(U)'s JDAMs have no wheel entry), attack mode MAN (10028; S242d, XO 2026-12-02),
   delivery STEP with singles or pairs (10029);
 - the LANTIRN on the target: Jester tracks the trigger zone `LantirnZone01` that the mission places on the TGT point (10013), zoomed to narrow (10035);
 - F-14B(U) with JDAMs: the TGT waypoint selected (10037) and its coordinates sent to each JDAM station (10039).
@@ -25,7 +25,9 @@ PAIRS_TITLE = "Arm Pairs"
 LANTIRN_ZONE = "LantirnZone01"
 LANTIRN_ZONE_VALUE = 0.01          # 10013: 0.01 = the zone named LantirnZone01
 ZOOM_NARROW = 0.66                 # 10035: 0 auto, 0.33 wide, 0.66 narrow, 1.0 expanded
-ATTACK_CMPTR_TGT = 0.0             # 10028
+# 10028 ATTK MODE knob: 0.0 CMPTR TGT, 0.1 CMPTR IP, 0.2 CMPTR PLT, 0.3 MAN (Jester set commands). S242d (XO 2026-12-02: "i prefer manual"): MAN for every bomb;
+# the Heatblur manual (p. 1075) allows JDAMs only Manual or Computer Pilot, so CMPTR TGT was wrong for them
+ATTACK_MAN = 0.3
 SINGLES, PAIRS = 0.00, 0.01        # 10029: 0.xy, x 0 STP / 1 RPL, y 0 SGL / 1 PRS
 # pydcs pylon of the F-14B / B(U) -> the station number Jester's 10026 / 10039 use (1 to 8): 1A / 1B, 2, the tunnel 3 to 6, 7, 8B / 8A
 PYLON_STATION = {1: 1, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 10: 8}
@@ -121,7 +123,7 @@ def orders(stations: list, wheel, jdam: bool, pairs: bool, tgt_waypoint) -> list
         out.append((10026, round(station / 10.0 + 0.01, 2)))          # 0.x1 = station x up
     if wheel is not None and not jdam:
         out.append((10027, wheel))
-    out.append((10028, ATTACK_CMPTR_TGT))
+    out.append((10028, ATTACK_MAN))
     if pairs:
         out.append((10029, PAIRS))
     else:
@@ -237,9 +239,9 @@ def mission_script(group_id: int, unit_name: str, stations: list, wheel, jdam: b
     singles = orders(stations, wheel, jdam, False, tgt_waypoint) + fuzes
     pairs = orders(stations, wheel, jdam, True, tgt_waypoint) + fuzes
     if jdam:
-        kind = "JDAMs, target coordinates sent to the bombs"
+        kind = "JDAMs, target coordinates sent to the bombs, attack mode manual"
     else:
-        kind = "bombs on the wheel, CMPTR TGT"
+        kind = "bombs on the wheel, attack mode manual"
     fuze_parts = []
     for _device, command, value in fuzes:
         fuze_parts.append(FUZE_WORDS.get((command, value), "fuze set"))
