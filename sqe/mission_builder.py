@@ -3399,6 +3399,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     after = rows[k][0]
                     break
             leg = f"{before} -> {after}"
+        if r[0] == "RCV" and self._you_rcv is not None:
+            # S264c: you fly to the RCV point on the boat's TACAN: its radial (magnetic, as the jet shows TACAN; the pack's variation, east positive) and distance
+            boat = rows[n_route - 1]
+            radial_true = bearing(boat[1], boat[2], r[1], r[2])
+            radial_magnetic = int(round(radial_true - runways.mag_var_deg())) % 360
+            leg = f"boat TACAN R-{radial_magnetic:03d} / {CV_RCV_NM} nm"
         return {"n": str(i - 1), "name": r[0], "leg": leg, "pos": latlon(r[1], r[2], self.t), "alt": r[4]}
 
     def _f14ab_label(self, i, r, n_route):
@@ -3430,6 +3436,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             return
         keep, st_i, ip_i, dp_i = f14_scheme.choose(route, f.role.value in f14_scheme.GROUND_ROLES)
         kept = [1 + i for i in keep]
+        # S264c (XO 2026-12-03: "I'm OK dropping the extra waypoints since I could nav to them using tacan"): the RCV point on the way home to the boat stays in the group
+        # after waypoint 3, so the AI wingmen fly it and hold their height (on a leg to the carrier's Land point they sink to 6,000 ft). The jet may not read a
+        # 4th waypoint (probe slot B-A); the pilot flies to it on the boat's TACAN (its radial, 30 nm). On the card it stays "-" with its by-hand row.
+        rcv_index = None
+        if route and route[-1].name == "RCV" and (len(route) - 1) not in keep:
+            rcv_index = len(route) - 1
+            kept.append(1 + rcv_index)
         old = list(pts)
         pts[:] = [old[0]] + [old[j] for j in kept] + [old[-1]]
 

@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.765, the plain F-14B's wingmen fly the RCV point too
+In the plain F-14B, the RCV point on the way home to the boat is now in the flight's route after waypoint 3, so your AI wingmen hold 10,000 ft to it instead of sinking to 6,000 ft. Your jet may not show it as a waypoint. Fly to it on the boat's TACAN: the card's by-hand page gives the radial and distance.
+
 ## v0.41.764, the kneeboard shows the EGR of station routes
 Since v0.41.761 TARCAP, sweep and escort routes have an EGR point after the station, but the kneeboard left it out, so the waypoint numbers after CAP2 were one short. In the plain F-14B, waypoint 3 was missing from the card. The card now lists EGR, and its numbers match the jet again.
 
