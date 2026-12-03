@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.769, guides brought up to date
+The Player Guide and the Campaign guide now describe the EGR point on station routes, the RCV point on the way home to the carrier, how the divert field is chosen, AI Fuel Management for your wingmen and the quiet chime under DCS-FlightOps. The Campaign guide's unflown air fights and its Syria war lengths match the current war sim.
+
 ## v0.41.768, kneeboard: no divert row, bullseye position shown
 The waypoint table no longer has a DIVERT row: the divert field is in the recovery block, the briefing and on COMM2 CH3. The BULLS row now shows the bullseye's position. It is still not a waypoint in your jet.
 
