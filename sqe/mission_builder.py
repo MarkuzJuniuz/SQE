@@ -831,7 +831,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         rows.append(("BULLS", bx, by, 0, "", "", "Bullseye reference"))
         player_wps = [Wpt(r[0], r[1], r[2], 0 if (r[4] in ("", "-", "AGL 0") or str(r[4]).endswith("AGL")) else int(str(r[4]).rstrip("K")) * 1000,
                           int(r[5]) if str(r[5]).isdigit() else 0, r[6]) for r in rows]
-        self._trailing_steerpoints(package, rows[n_route:], pspec)
+        # S263c (XO 2026-12-03: "I asked for all to fix the bingo issue. I know I could navigate to them using tacan anyway"): DIVERT, TKR and BULLS are no longer
+        # waypoints after the landing point in any jet (the plain F-14B never had them): on the card only, WP "-". S263 server runs: with them in the group
+        # the AI wingmen called bingo early (at EGR on low fuel). The tanker's TACAN is in the briefing and on the card (`tkr_line`).
         kn_rows, hook_wps = [], []
         hand_rows = []
         for i, r in enumerate(rows, 1):
@@ -847,7 +849,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 win = f"hold to {clock(leave_s)}"
             elif r[0] == "CAP1" and self._exit_s is not None:
                 win = f"leave {clock(self._exit_s)}"                  # S141d: card text only
-            kn_rows.append({"wp": self._f14ab_label(i, r, n_route) if self._f14ab else pspec.wp_label(i), "name": tp_labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
+            wp_text = pspec.wp_label(i)
+            if self._f14ab:
+                wp_text = self._f14ab_label(i, r, n_route)
+            elif i > n_route:
+                wp_text = "-"                                       # S263c: DIVERT / TKR / BULLS are on the card only
+            kn_rows.append({"wp": wp_text, "name": tp_labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
                             "note": r[6] if (r[0] in ("TGT", "TKR", "RTB", "DIVERT", "TAKEOFF") or (r[0] == "CAP1" and any(w_.orbit for w_ in pw))) else ""})
             if r[0] not in ("TAKEOFF", "DIVERT", "TKR", "BULLS"):
                 hook_wps.append((pspec.wp_label(i), r[0], r[1], r[2]))
@@ -904,7 +911,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if o.awacs_tuned and not o.player_is_ai and pf.aircraft in FLIGHT_TUNE_READABLE:
             flight_tune_flags = self._tune_triggers(pf.aircraft, float(plan.freq("FLIGHT")))
         t1_ = next((s_ for s_ in package.support if s_.slot == "TANKER1"), None)
-        if self._f14ab and t1_ is not None:               # S103d: the plain F-14B has no tanker waypoint: the briefing and the card say where it is by TACAN
+        if t1_ is not None:               # S103d / S263c: no jet has a tanker waypoint: the briefing and the card say where it is by TACAN
             x["tkr_line"] = f"Tanker {t1_.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz. It is not a waypoint: find it on the A/A TACAN."
         text = brief.build_text(st, package, tl, plan, self.rng, (tx, ty), x)
         m.set_description_text(text["full"])
@@ -2950,7 +2957,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """S140d1 (plan 2.6): the fuel budget of a built route and the ladder when it does not fit. Budget = FUEL_ROUTE_FACTOR x the jet's combat radius (x 1.5 where a tanker fits, x PEN_REACH for the PEN kit).
         Rungs, in XO's order: 1 fly as built; 2 the turn points keep no margin from the rings (`routes.trim_margin`); [S140d2 slots "under the ring" here]; 4 a TARCAP / sweep holds `HOLD_FLOOR_MIN`;
         5 the flight is left out (None) with a `BuildResult.warnings` line, never flown through the rings. "Via the tanker" is the x1.5 of the budget (no tanker routing here). A person's own flight is
-        never left out, nor the all-AI test's stand-in for it (judgment call, flagged for XO: `_trailing_steerpoints` and the card are built from that flight): it flies as built and the warning says so. A support CAP (tag) has no ladder. -> the route tuple to use, or None."""
+        never left out, nor the all-AI test's stand-in for it (judgment call, flagged for XO: the card is built from that flight): it flies as built and the warning says so. A support CAP (tag) has no ladder. -> the route tuple to use, or None."""
         if f.tag:
             return r_
         f.hold_short = f.under_ring = False
@@ -2984,7 +2991,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         f.hold_short = f.under_ring = False
         log["rung"] = 5
         self.warns.append(f"{f.callsign}: no route round the SAM rings fits its fuel ({nm:.0f} nm of {bud:.0f}); " + ("it flies as built (the player's seat)." if f.is_player else "left out of the mission."))
-        return r_ if f.is_player else None          # the player's seat (a person, or the all-AI test's stand-in) always flies: the card, the hook and the trailing points are built from it
+        return r_ if f.is_player else None          # the player's seat (a person, or the all-AI test's stand-in) always flies: the card and the hook are built from it
 
     def _under_ring(self, wps, spec):
         """S140d2 (plan 2.8 first bullet, XO answer 4; ladder rung 3): each detour (a run of AVD points between two other points) whose straight leg crosses only rings a low flight can pass under is replaced by that straight
@@ -3174,11 +3181,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             # without it DCS drops the route at the point before the landing and flies the jets home itself (the AI Two then sank to 6,000 ft)
             rtb.link_unit = self.ship[base.id].units[0].id
             rtb.helipad_id = self.ship[base.id].units[0].id
-        # v0.41.32: used to force the player's landing point speed free here ("so it never closes a locked-speed run"), but the trailing
-        # DIVERT/TKR/BULLS steerpoints are appended later (_trailing_steerpoints) with no time lock of their own, so this point was never
-        # followed by a locked-time point and the ME refused the save ("Viper 2: Waypoint 8 ... not surrounded by waypoints with locked
-        # time!"). land_at() already leaves the landing point's speed locked, which is safe; _free_locked_speeds frees a speed lock only
-        # where the ME actually needs one, after every trailing point exists.
+        # v0.41.32: the player's landing point speed is not forced free here: land_at() leaves it locked, which is safe; _free_locked_speeds frees a
+        # speed lock only where the ME actually needs one (once DIVERT / TKR / BULLS followed it; since S263c the landing point is the group's last).
 
     @staticmethod
     def _add_ship_warehouses(m):
@@ -3301,18 +3305,6 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         x, y = offset(base.x, base.y, brg, along * NM)
         x, y = offset(x, y, brg + 90, (1.5 if k % 2 else -1.5) * NM * (1 + k // 2))
         return (x, y), (2500 if navy else 4500), (300 if navy else 360)
-
-    def _trailing_steerpoints(self, package, rows, spec):
-        """DIVERT, TKR and BULLSEYE come after RTB on the player's group, like Retribution (tanker/bullseye last)."""
-        pf = package.player_flight
-        if self._f14ab_player(pf):
-            return                                       # S103d: the plain F-14B has three waypoints: DIVERT, TKR and BULLS are on the card only (the tanker by its TACAN, the bullseye is in the jet)
-        g = next(gr for fl, gr in self.flight_groups if fl is pf)
-        def pt(x, y):
-            return mapping.Point(x, y, self.t)
-        for name, x, y, _t, alt, kts, _n in rows:
-            a = 20000 * FT if name == "TKR" else 5000 * FT
-            g.add_waypoint(pt(x, y), a, (spec.profile.aar_kts if name == "TKR" else 300) * KPH, name)
 
     # ---- S103d: the plain F-14B player's waypoint scheme --------------------------------------------------------------------
     @staticmethod

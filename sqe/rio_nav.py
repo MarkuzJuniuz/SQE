@@ -113,7 +113,7 @@ def plain_legs(rows: list, labels: dict, points: list, nav_points: list, turnpoi
 
 def bu_legs(rows: list, labels: dict, points: list) -> list:
     """The F-14B(U): every route point is a numbered waypoint in the jet, in flight plan order; the number is its place in `points` (the takeoff is 0). A row with no point there is left out.
-    Every card row after RTB (DIVERT, TKR, BULLS) is a point after the landing one, so RTB is that many places before the end."""
+    The landing point is the last point in the jet (S263c: DIVERT, TKR and BULLS are on the card only, after RTB there)."""
     legs = []
     for index, row in enumerate(rows):
         name, x, y, planned_s = row
@@ -121,8 +121,7 @@ def bu_legs(rows: list, labels: dict, points: list) -> list:
             continue
         number = None
         if name == "RTB":
-            rows_after = len(rows) - 1 - index
-            number = len(points) - 1 - rows_after
+            number = len(points) - 1
         else:
             for slot in range(1, len(points)):
                 if _near(x, y, points[slot][0], points[slot][1]):

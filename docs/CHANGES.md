@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.766, no waypoints after home
+Your flight's route no longer carries DIVERT, TKR and BULLS after the landing point, in any jet. They stay on the kneeboard (WP "-"). The briefing and the card give the tanker's TACAN. Your AI wingmen may have counted those points when working out their fuel, and called bingo early.
+
 ## v0.41.765, the plain F-14B's wingmen fly the RCV point too
 In the plain F-14B, the RCV point on the way home to the boat is now in the flight's route after waypoint 3, so your AI wingmen hold 10,000 ft to it instead of sinking to 6,000 ft. Your jet may not show it as a waypoint. Fly to it on the boat's TACAN: the card's by-hand page gives the radial and distance.
 
