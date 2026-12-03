@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.768, kneeboard: no divert row, bullseye position shown
+The waypoint table no longer has a DIVERT row: the divert field is in the recovery block, the briefing and on COMM2 CH3. The BULLS row now shows the bullseye's position. It is still not a waypoint in your jet.
+
 ## v0.41.767, no tanker row on the kneeboard
 The kneeboard's waypoint table no longer has a TKR row. The tanker's TACAN, radio channel, height and speed are in the card's notes and the briefing, so you find it on the A/A TACAN.
 
