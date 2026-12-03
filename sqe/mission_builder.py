@@ -600,7 +600,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             self._spawn_everything(package, manifest, tx, ty)
 
         # ---- radios + support -----------------------------------------------------------------------------------------
-        div = self._divert(pbase)
+        div = self._divert(pbase, (geom.ip, (tx, ty), geom.egr))          # S264: the lines to the divert from the far end of the route stay out of the SAM rings
         div_mhz = self.t.airports[div.airport].atc_radio.uhf_hz / 1e6 if div.airport else None
         atc_vhf = (self.t.airports[pbase.airport].atc_radio.vhf_high_hz / 1e6) if (pbase.kind != BaseKind.CARRIER and getattr(self.t.airports[pbase.airport], "atc_radio", None)
                                                                               and self.t.airports[pbase.airport].atc_radio.vhf_high_hz) else None
@@ -1509,17 +1509,41 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             return f"{nm}: Case I TACAN {self.o.carrier_tacan} ICLS {self.o.carrier_icls}".lstrip(": ")
         return (f"{nm}: Land. Tower, ATC frequency" if spec.fc3 else f"{nm}: Land. Tower COMM2 CH2").lstrip(": ")
 
-    def _divert(self, pbase):
+    def _divert(self, pbase, from_points=()):
+        """The divert field: an open friendly airfield, not the home base. S264 (XO 2026-12-02: "divert should be safe"): a jet that leaves the package
+        (bingo, RTB) flies straight to it, so the straight lines to it from the route's far points (`from_points`: IP, target, egress) and from home must
+        stay clear of every live red SAM ring (`divert_ring_hits`). The field whose lines touch the fewest rings wins, the nearest to home among equals;
+        only fields at most `tm.DIVERT_EXTRA_NM` farther from home than the nearest one count (a divert is also for a jet short of fuel).
+        With no `from_points` only home counts, as before (nearest to home)."""
         fields = [b for b in self.state.bases.values() if b.kind == BaseKind.AIRFIELD and b.id != pbase.id]
         fields = [b for b in fields if not runways.is_closed(self.state, b.id)] or fields          # v0.41.254: not a cratered field (unless every other one is)
-        nearest_field = None
-        nearest_field_m = None
+        nearest_m = None
         for candidate_field in fields:
             field_m = dist(candidate_field.x, candidate_field.y, pbase.x, pbase.y)
-            if nearest_field_m is None or field_m < nearest_field_m:
-                nearest_field = candidate_field
-                nearest_field_m = field_m
-        return nearest_field
+            if nearest_m is None or field_m < nearest_m:
+                nearest_m = field_m
+        near_fields = []
+        for candidate_field in fields:
+            field_m = dist(candidate_field.x, candidate_field.y, pbase.x, pbase.y)
+            if field_m <= nearest_m + tm.DIVERT_EXTRA_NM * NM:
+                near_fields.append(candidate_field)
+        circles = tm.divert_threat_circles(self.state)
+        best_field = None
+        best_key = None
+        for candidate_field in near_fields:
+            starts = [(pbase.x, pbase.y)]
+            for point in from_points:
+                if point is not None:
+                    starts.append(point)
+            hits = tm.divert_ring_hits(starts, (candidate_field.x, candidate_field.y), circles)
+            field_m = dist(candidate_field.x, candidate_field.y, pbase.x, pbase.y)
+            key = (hits, field_m)
+            if best_key is None or key < best_key:
+                best_field = candidate_field
+                best_key = key
+        if best_key is not None and best_key[0] > 0:
+            self.warns.append("S264: no divert field has a line clear of the red SAM rings; %s is the least exposed" % best_field.name)
+        return best_field
 
     def _mode3(self, package, pf) -> str:
         i = package.flights.index(pf)

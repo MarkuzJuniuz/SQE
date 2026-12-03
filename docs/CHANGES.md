@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.757, a safer divert
+The divert field on your card is no longer simply the one nearest home. SQE now prefers a field whose straight line from the target area and from home stays clear of red SAM sites, short-range ones and those travelling with the ground columns included, as long as it is no more than 100 nm farther than the nearest. A jet that leaves the package flies straight there.
+
 ## v0.41.756, Setup Bombs sets the attack mode to manual
 Arm Singles and Arm Pairs now have Jester turn the attack mode knob to MAN for every bomb. It went to CMPTR TGT before, which the F-14 manual does not allow for JDAMs.
 
