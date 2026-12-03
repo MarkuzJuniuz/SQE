@@ -811,23 +811,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         tp_points = turnpoints.numbered([row[0] for row in rows])
         tp_labels = {point["index"]: point["label"] for point in tp_points}
         rows.append(("DIVERT", div.x, div.y, 0, "-", "", div.name))
-        if tanker_xy:
-            # S262 (Boss 2026-12-02): the point said the player's own refuelling height (20K in the F-14) while the S-3B flew 12,000 ft, and "See COMMS for TACAN"
-            # pointed at a page without it: the point now carries the tanker's own height, speed, TACAN and channel
-            tanker_plan = None
-            for support in package.support:
-                if support.slot == "TANKER1" and tanker_plan is None:
-                    tanker_plan = support
-            tanker_alt_ft = pspec.profile.aar_alt_ft
-            tanker_kts = pspec.profile.aar_kts
-            if tanker_plan is not None:
-                tanker_alt_ft = tanker_plan.altitude_ft
-                tanker_kts = tanker_plan.speed_kts
-            tanker_note = "Top off. TACAN " + plan.tacan.get("TANKER1", "?")
-            tanker_channel = plan.where("TANKER1")
-            if tanker_channel:
-                tanker_note = tanker_note + ", " + tanker_channel
-            rows.append(("TKR", tanker_xy[0], tanker_xy[1], 0, f"{tanker_alt_ft // 1000}K", tanker_kts, tanker_note))
+        # S263d (XO 2026-12-03: "the tanker doesn't need a wp now even on my kneeboards since i'll be navving to it using tacan"): no TKR row on the card;
+        # the tanker's TACAN, channel, height and speed are in the notes line (`tkr_line`, S262's content)
         rows.append(("BULLS", bx, by, 0, "", "", "Bullseye reference"))
         player_wps = [Wpt(r[0], r[1], r[2], 0 if (r[4] in ("", "-", "AGL 0") or str(r[4]).endswith("AGL")) else int(str(r[4]).rstrip("K")) * 1000,
                           int(r[5]) if str(r[5]).isdigit() else 0, r[6]) for r in rows]
@@ -912,7 +897,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             flight_tune_flags = self._tune_triggers(pf.aircraft, float(plan.freq("FLIGHT")))
         t1_ = next((s_ for s_ in package.support if s_.slot == "TANKER1"), None)
         if t1_ is not None:               # S103d / S263c: no jet has a tanker waypoint: the briefing and the card say where it is by TACAN
-            x["tkr_line"] = f"Tanker {t1_.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz. It is not a waypoint: find it on the A/A TACAN."
+            # S263d: S262's tanker facts (Boss 2026-12-02: its own height and speed, not the player's refuelling height) moved here from the old TKR card row
+            tanker_channel = plan.where("TANKER1")
+            channel_text = ""
+            if tanker_channel:
+                channel_text = f" ({tanker_channel})"
+            x["tkr_line"] = (f"Tanker {t1_.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz{channel_text}, "
+                             f"{t1_.altitude_ft:,} ft, {t1_.speed_kts} kt. It is not a waypoint: find it on the A/A TACAN.")
         text = brief.build_text(st, package, tl, plan, self.rng, (tx, ty), x)
         m.set_description_text(text["full"])
         m.set_description_bluetask_text(text["blue_task"])
