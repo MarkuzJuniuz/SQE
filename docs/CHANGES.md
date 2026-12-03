@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.763, your carrier flight gets the RCV point home
+Your own flight going home to the boat now has the same RCV point as the AI flights: 30 nm out at 10,000 ft, then down to the boat. Before, your AI wingman dropped to 6,000 ft from EGR and fell behind; with the point it stays on your wing at height. It is on the kneeboard. In the plain F-14B it is on the card only (enter it by hand), like a turn point.
+
 ## v0.41.762, carrier flights keep their route home
 The landing point on the carrier now names the ship the way the Mission Editor does. Before, DCS could not use it: flights going home to the boat dropped their route at the point before the landing and flew home on DCS's own course instead.
 
