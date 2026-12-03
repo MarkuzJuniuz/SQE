@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.760, no extra waypoints after home when you have wingmen
+Your flight's route no longer carries DIVERT, TKR and BULLS after the landing point when you fly with AI wingmen; they stay on the kneeboard card. A wingman may have counted them when working out its fuel (on a long F-14 strike, Two called bingo before the IP). A jet flying alone keeps them.
+
 ## v0.41.759, a shorter RIO menu
 In the F-14, F10 > Other > RIO Enhancements now lists Turnpoints first, then Your Nav and My Nav. Setup Bombs is one command at the bottom instead of a submenu with Arm Singles and Arm Pairs: it arms singles for every bomb.
 

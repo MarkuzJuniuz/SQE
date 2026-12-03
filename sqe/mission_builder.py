@@ -816,7 +816,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         rows.append(("BULLS", bx, by, 0, "", "", "Bullseye reference"))
         player_wps = [Wpt(r[0], r[1], r[2], 0 if (r[4] in ("", "-", "AGL 0") or str(r[4]).endswith("AGL")) else int(str(r[4]).rstrip("K")) * 1000,
                           int(r[5]) if str(r[5]).isdigit() else 0, r[6]) for r in rows]
-        self._trailing_steerpoints(package, rows[n_route:], pspec)
+        trailing_in_jet = self._trailing_steerpoints(package, rows[n_route:], pspec)
         kn_rows, hook_wps = [], []
         hand_rows = []
         for i, r in enumerate(rows, 1):
@@ -832,7 +832,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 win = f"hold to {clock(leave_s)}"
             elif r[0] == "CAP1" and self._exit_s is not None:
                 win = f"leave {clock(self._exit_s)}"                  # S141d: card text only
-            kn_rows.append({"wp": self._f14ab_label(i, r, n_route) if self._f14ab else pspec.wp_label(i), "name": tp_labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
+            wp_text = pspec.wp_label(i)
+            if self._f14ab:
+                wp_text = self._f14ab_label(i, r, n_route)
+            elif i > n_route and not trailing_in_jet:
+                wp_text = "-"                                   # S263: DIVERT / TKR / BULLS on the card only (AI wingmen in your group)
+            kn_rows.append({"wp": wp_text, "name": tp_labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
                             "note": r[6] if (r[0] in ("TGT", "TKR", "RTB", "DIVERT", "TAKEOFF") or (r[0] == "CAP1" and any(w_.orbit for w_ in pw))) else ""})
             if r[0] not in ("TAKEOFF", "DIVERT", "TKR", "BULLS"):
                 hook_wps.append((pspec.wp_label(i), r[0], r[1], r[2]))
@@ -3223,16 +3228,21 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return (x, y), (2500 if navy else 4500), (300 if navy else 360)
 
     def _trailing_steerpoints(self, package, rows, spec):
-        """DIVERT, TKR and BULLSEYE come after RTB on the player's group, like Retribution (tanker/bullseye last)."""
+        """DIVERT, TKR and BULLSEYE come after RTB on the player's group, like Retribution (tanker/bullseye last). -> True when they were added to the jet's route."""
         pf = package.player_flight
         if self._f14ab_player(pf):
-            return                                       # S103d: the plain F-14B has three waypoints: DIVERT, TKR and BULLS are on the card only (the tanker by its TACAN, the bullseye is in the jet)
+            return False                                 # S103d: the plain F-14B has three waypoints: DIVERT, TKR and BULLS are on the card only (the tanker by its TACAN, the bullseye is in the jet)
         g = next(gr for fl, gr in self.flight_groups if fl is pf)
+        # S263 (XO 2026-12-02: "remove the extras for player flown wingmen"): with AI wingmen in your group they stay on the card only.
+        # Suspect (unproven): a wingman works out bingo over the whole route, these points included (about 750 km more on the 12-02 F-14B(U) flight, Two bingo before the IP)
+        if len(g.units) > 1:
+            return False
         def pt(x, y):
             return mapping.Point(x, y, self.t)
         for name, x, y, _t, alt, kts, _n in rows:
             a = 20000 * FT if name == "TKR" else 5000 * FT
             g.add_waypoint(pt(x, y), a, (spec.profile.aar_kts if name == "TKR" else 300) * KPH, name)
+        return True
 
     # ---- S103d: the plain F-14B player's waypoint scheme --------------------------------------------------------------------
     @staticmethod
