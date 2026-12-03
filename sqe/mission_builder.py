@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import building_marks, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -404,6 +404,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._ecm_player = ""                           # v0.41.210: how the hook learns the player's jammer: "live" (F-16C lamp, A-10C II window, via Export.lua), "f10" (FC3 jet), "" (old attack-leg window)
         self._raid_xy = []                              # v0.41.220: where each raid scramble's raiders are going (the supply circle runs round these too)
         self._bld_xy = {}                   # v0.41.309: supply site id -> where its buildings stand (`_place_buildings`), the Standoff Strike aims at them
+        self._bld_letters = []              # the player's strike target's buildings as [(letter, x, y)], A = the TGT building (`building_marks`)
         self._ramp_tasks = []               # v0.41.329: the counter-air Bombing tasks made before the jets spawn; `_retarget_ramp_tasks` re-aims them
         self._ramp_pts = []                 # v0.41.313: the parked static jets' positions of this mission (counter-air strike)
         self._supply_built = set()                      # v0.41.209: blue supply sites already put on the map this mission (a raid target is one)
@@ -598,6 +599,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._poly = polyline
         self._spawn_opfor_ground(package, tx, ty, manifest, polyline)
         tx, ty = self._aim_at_a_building(package, geom, tx, ty)           # S218 / S222: now that the buildings stand
+        self._add_building_marks(package, tx, ty)                       # Building A, B, C... on the F10 map and the kneeboard
         if o.full_map:
             self._spawn_everything(package, manifest, tx, ty)
 
@@ -947,6 +949,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
                    "tkr_line": x.get("tkr_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
+                   "buildings": (self._building_rows(tx, ty) if tdata else []),
                    "others": [{"line": f"#{m_['number']} {m_['type']}: {m_['objective']}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
                    "intel": [l_.replace(" are within reach of the target area and may be sent to reinforce.", " may reinforce.").replace(" are on cockpit alert and may launch to help.", " on alert, may launch.") for l_ in self._intel],
@@ -1487,6 +1490,35 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 nearest_gap = gap
         geom.tx, geom.ty = nearest_spot
         return nearest_spot
+
+    def _add_building_marks(self, package, tx, ty):
+        """XO 2026-12-03: the strike target's buildings lettered A, B, C... (A = the TGT building at tx, ty), each a read-only blue F10 mark placed at
+        mission start, and kept in `_bld_letters` for the kneeboard. Only a STRIKE on a site of two or more buildings, the same jobs `_aim_at_a_building`
+        aims at a building. Marks only: no task or route changes, so AI and player flights fly exactly as before."""
+        self._bld_letters = []
+        objective = package.objective
+        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+            return
+        spots = self._bld_xy.get(objective.target_id) or []
+        buildings = building_marks.lettered(spots, tx, ty)
+        if not buildings:
+            return
+        self._bld_letters = buildings
+        rule = triggers.TriggerStart(comment="SQE building marks")
+        rule.add_action(action.DoScript(String(building_marks.mission_script(buildings))))
+        self.m.triggerrules.triggers.append(rule)
+
+    def _building_rows(self, tx, ty) -> list:
+        """The kneeboard's rows for the lettered buildings: letter name, lat / long, true bearing and metres from the TGT point. No elevation: the
+        relief grid is too coarse to tell one building from the next (every building of a site read the same), the pod gives the true one."""
+        rows = []
+        for letter, x, y in self._bld_letters:
+            gap_m = dist(tx, ty, x, y)
+            where = "TGT point"
+            if gap_m >= 5:
+                where = f"{int(round(bearing(tx, ty, x, y))) % 360:03d}T {gap_m:.0f} m"
+            rows.append({"name": building_marks.label(letter), "pos": latlon(x, y, self.t), "from_tgt": where})
+        return rows
 
     def _target_xy(self, package):
         o = package.objective

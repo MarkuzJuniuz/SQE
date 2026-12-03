@@ -243,6 +243,12 @@ def render_pages(outdir, ctx: dict) -> list:
         coord = ctx["target_data"].split("  ", 1)[1].split("   (")[0].strip()
         f.row([(0, coord)], True, gap=2)
         f.line(ctx["objective"], color=DIM)
+    if ctx.get("buildings"):
+        # the strike target's buildings, lettered as the F10 map marks: pick one with the pod, then send a wingman with Engage > My Target
+        f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
+        for building in ctx["buildings"]:
+            f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
+        f.line("Designate a building, then Wingman > Engage > My Target.", color=DIM)
     f.band("BULLSEYE")
     f.row([(0, ctx["bullseye"])])
     l16 = not ctx.get("link16_off")                  # S103a: a campaign with Link 16 off has no STN column

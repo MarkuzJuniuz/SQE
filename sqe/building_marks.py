@@ -1,0 +1,73 @@
+"""Lettered buildings on a supply strike (XO 2026-12-03: "make individual targets for flight members (including me) on Strike missions with multiple buildings").
+
+Each building of the target site gets a letter: A is the building the TGT point aims at (`MissionBuilder._aim_at_a_building`), B, C, D... follow by
+farthest-point spread (each next letter is the building farthest from the ones already lettered), so the first letters of a 2- or 4-ship flight are spread
+over the site. The letters go on the F10 map as read-only blue marks ("Building A") and on kneeboard page 2 with their positions.
+
+DCS has no radio call "attack the mark named Building B": the player designates a building with the pod and sends a wingman with
+Engage > My Target. The marks and the card only tell everyone which building is which. No task, route or waypoint changes: AI and player alike."""
+from __future__ import annotations
+
+from .routes import dist
+
+# Marks need an id unique among the mission's marks; SQE's other scripts place none, so a fixed base is enough
+MARK_ID_BASE = 4700
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def lettered(spots, first_x, first_y) -> list:
+    """[(letter, x, y)] for the buildings at `spots` (x north, y east). A is the building nearest (first_x, first_y), the TGT point;
+    the rest by farthest-point spread. [] when the site has fewer than two buildings (the TGT point already is the one building)."""
+    if len(spots) < 2:
+        return []
+    first_spot = None
+    first_gap = None
+    for spot in spots:
+        gap = dist(spot[0], spot[1], first_x, first_y)
+        if first_gap is None or gap < first_gap:
+            first_spot = spot
+            first_gap = gap
+    chosen = [first_spot]
+    rest = []
+    for spot in spots:
+        if spot is not first_spot:
+            rest.append(spot)
+    while rest:
+        # the building whose nearest lettered building is farthest away
+        farthest_spot = None
+        farthest_gap = None
+        for rest_spot in rest:
+            nearest_chosen = None
+            for chosen_spot in chosen:
+                chosen_gap = dist(rest_spot[0], rest_spot[1], chosen_spot[0], chosen_spot[1])
+                if nearest_chosen is None or chosen_gap < nearest_chosen:
+                    nearest_chosen = chosen_gap
+            if farthest_gap is None or nearest_chosen > farthest_gap:
+                farthest_spot = rest_spot
+                farthest_gap = nearest_chosen
+        chosen.append(farthest_spot)
+        rest.remove(farthest_spot)
+    out = []
+    for index, spot in enumerate(chosen[:len(LETTERS)]):
+        out.append((LETTERS[index], spot[0], spot[1]))
+    return out
+
+
+def label(letter) -> str:
+    """The mark's text on the F10 map, also the kneeboard's name for it."""
+    return "Building " + letter
+
+
+def mission_script(buildings) -> str:
+    """The mission-start script: one read-only blue F10 mark per lettered building, at the ground under it.
+    DCS map points are x north, z east (pydcs's x, y); y is the height."""
+    lines = ["do", "  local marks = {"]
+    for index, (letter, x, y) in enumerate(buildings):
+        lines.append('    {id = %d, text = "%s", x = %.1f, z = %.1f},' % (MARK_ID_BASE + index + 1, label(letter), x, y))
+    lines.append("  }")
+    lines.append("  for _, mark in ipairs(marks) do")
+    lines.append("    local point = {x = mark.x, y = land.getHeight({x = mark.x, y = mark.z}), z = mark.z}")
+    lines.append("    trigger.action.markToCoalition(mark.id, mark.text, point, coalition.side.BLUE, true)")
+    lines.append("  end")
+    lines.append("end")
+    return "\n".join(lines) + "\n"
