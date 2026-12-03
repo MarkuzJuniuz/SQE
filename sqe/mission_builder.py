@@ -784,6 +784,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         m.coalition["blue"].bullseye = {"x": bx, "y": by}
 
         # ---- waypoint table as the jet numbers it ------------------------------------------------------------------------------
+        # S267b: a station route's EGR, as `_flight_route` gives your group (since S267 the card missed it, so its numbers after CAP2 were one short and the plain
+        # F-14B card had no waypoint 3). Added only now, after every time above was worked out from the route without it, so the timing of the mission does not change.
+        if self._add_station_egr(pw, pspec, pbase, geom_p):
+            for index in range(1, len(pw)):
+                if pw[index].name == "EGR":
+                    pw[index].eta_s = pw[index - 1].eta_s + leg_seconds(pw[index - 1], pw[index])
         to_note = self._short(pbase.name)
         if pbase.kind == BaseKind.CARRIER:                       # Case III wording: the leg to DEP is the departure radial
             to_note += f", depart radial {int(bearing(pbase.x, pbase.y, *geom_p.dep)):03d}"

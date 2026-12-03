@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.764, the kneeboard shows the EGR of station routes
+Since v0.41.761 TARCAP, sweep and escort routes have an EGR point after the station, but the kneeboard left it out, so the waypoint numbers after CAP2 were one short. In the plain F-14B, waypoint 3 was missing from the card. The card now lists EGR, and its numbers match the jet again.
+
 ## v0.41.763, your carrier flight gets the RCV point home
 Your own flight going home to the boat now has the same RCV point as the AI flights: 30 nm out at 10,000 ft, then down to the boat. Before, your AI wingman dropped to 6,000 ft from EGR and fell behind; with the point it stays on your wing at height. It is on the kneeboard. In the plain F-14B it is on the card only (enter it by hand), like a turn point.
 
