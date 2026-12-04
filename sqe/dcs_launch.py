@@ -7,10 +7,20 @@
   list does (net.start_client) and takes your flight lead's slot (net.set_slot). The hook deletes the request at once, so a DCS you start by hand later is
   never touched; without a request the hook does nothing.
 If DCS is already running, SQE starts nothing and says so (you open the sortie or join by hand).
+
+DCSFRONT (XO 2026-12-03, flying in VR): DCS comes to the front by itself only if nothing else is clicked while it loads; Windows' foreground lock then
+keeps it behind. So, on Windows: SQE allows any process to take the foreground right before it starts DCS (SQE is the window in front when you press
+Fly), and a background thread brings DCS to the front at most twice: when its main window ("DCS") appears, and once more when the sortie has loaded
+(single player: the client dcs.log says "loadMission Done"; server: the join hook has taken the slot). Each push happens only if DCS is not already
+in front, so SQE never fights you after the load. Every step is noted in Saved Games\\DCS\\SQE\\sqe_front_log.txt.
 """
 import shutil
 import subprocess
+import sys
+import threading
+import time
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from . import dcs_server
@@ -21,18 +31,40 @@ HOOK_SOURCE = Path(__file__).resolve().parent / "data" / HOOK_NAME
 CLIENT_QUERY = ("Get-CimInstance Win32_Process -Filter \"Name='DCS.exe'\" | Where-Object { $_.CommandLine -notlike '*--server*' } | "
                 "ForEach-Object { $_.ProcessId }")
 
+# DCSFRONT: bringing the DCS window to the front
+FRONT_LOG_NAME = "sqe_front_log.txt"
+DCS_WINDOW_TITLE = "DCS"                     # the main window; the first one DCS shows, "DCS Login", is skipped
+MISSION_LOADED_TEXT = b"loadMission Done"    # client dcs.log, single player: "Dispatcher (Main): loadMission Done: Control passed to the player" (XO's rig, 2026-12-03)
+SLOT_TAKEN_TEXT = "now in side"              # sqe_autojoin_hook.lua's note right after net.set_slot
+WINDOW_WAIT_S = 300                          # judgment call: the window came at 0:40 on the rig (FlightOps probe 2026-12-03); a slow PC gets much more
+LOAD_WAIT_S = 300                            # judgment call, after the window: the briefing was up at 1:24 on the rig
+POLL_S = 1.0
+CLIENT_RECHECK_S = 10                        # how often to look for another client DCS.exe once DCS's own process shows no window or has ended
+OTHER_CLIENT_AFTER_S = 20                    # start looking for another client DCS.exe after this long without a window
+ASFW_ANY = 0xFFFFFFFF                        # AllowSetForegroundWindow: any process may take the foreground
+SW_RESTORE = 9
+VK_MENU = 0x12                               # the Alt key
+KEYEVENTF_KEYUP = 2
+PM_NOREMOVE = 0
 
-def client_running() -> bool:
-    """True when a DCS client (DCS.exe without --server) is running. A failed query counts as not running (SQE then starts DCS, as the user asked)."""
+
+def client_process_ids() -> list:
+    """Process ids of every running DCS client (DCS.exe without --server). A failed query gives an empty list."""
     try:
         result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", CLIENT_QUERY], capture_output=True, text=True, timeout=30,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
-        return False
+        return []
+    process_ids = []
     for word in result.stdout.split():
         if word.strip().isdigit():
-            return True
-    return False
+            process_ids.append(int(word.strip()))
+    return process_ids
+
+
+def client_running() -> bool:
+    """True when a DCS client (DCS.exe without --server) is running. A failed query counts as not running (SQE then starts DCS, as the user asked)."""
+    return len(client_process_ids()) > 0
 
 
 def client_slot(miz_path) -> tuple:
@@ -82,6 +114,334 @@ def write_join_request(dcs_saves: str, side, slot) -> Path:
     return path
 
 
+# ---- DCSFRONT: the DCS window to the front ------------------------------------------------------------------------------------------------------
+
+class WindowsApi:
+    """The few Windows calls the front push needs (user32 / kernel32 through ctypes, Python's way to call a C library, like P/Invoke in C#).
+    Every function gets its argument and return types declared, window handles as c_void_p, so 64-bit handles are not cut to 32 bits."""
+
+    @classmethod
+    def load(cls):
+        """A WindowsApi, or None when not on Windows or ctypes cannot load the libraries."""
+        if sys.platform != "win32":
+            return None
+        try:
+            return cls()
+        except (OSError, AttributeError, ImportError):
+            return None
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+        self.ctypes = ctypes
+        self.wintypes = wintypes
+        # own library objects (not ctypes.windll), so the types declared here touch no other code in SQE
+        self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = ctypes.c_void_p
+        user32 = self.user32
+        # AllowSetForegroundWindow(process id): lets that process (ASFW_ANY: any) take the foreground
+        user32.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+        user32.AllowSetForegroundWindow.restype = wintypes.BOOL
+        # EnumWindows(callback, extra): calls the callback once per top-level window
+        self.enum_callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, handle, handle)
+        user32.EnumWindows.argtypes = [self.enum_callback_type, handle]
+        user32.EnumWindows.restype = wintypes.BOOL
+        # GetWindowThreadProcessId(window, out process id) -> the id of the thread that owns the window
+        user32.GetWindowThreadProcessId.argtypes = [handle, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        # IsWindowVisible(window)
+        user32.IsWindowVisible.argtypes = [handle]
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        # GetWindowTextW(window, buffer, buffer size) -> the window's title into the buffer
+        user32.GetWindowTextW.argtypes = [handle, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        # GetForegroundWindow() -> the window in front
+        user32.GetForegroundWindow.argtypes = []
+        user32.GetForegroundWindow.restype = handle
+        # IsIconic(window): minimised?
+        user32.IsIconic.argtypes = [handle]
+        user32.IsIconic.restype = wintypes.BOOL
+        # ShowWindow(window, how): SW_RESTORE brings a minimised window back
+        user32.ShowWindow.argtypes = [handle, ctypes.c_int]
+        user32.ShowWindow.restype = wintypes.BOOL
+        # keybd_event(key, scan code, flags, extra): a synthetic key press or release
+        user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, handle]
+        user32.keybd_event.restype = None
+        # AttachThreadInput(this thread, other thread, attach?): share the input state with the thread that owns the foreground
+        user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+        user32.AttachThreadInput.restype = wintypes.BOOL
+        # SetForegroundWindow(window): put it in front and give it the keyboard
+        user32.SetForegroundWindow.argtypes = [handle]
+        user32.SetForegroundWindow.restype = wintypes.BOOL
+        # BringWindowToTop(window): top of the window stack
+        user32.BringWindowToTop.argtypes = [handle]
+        user32.BringWindowToTop.restype = wintypes.BOOL
+        # PeekMessageW(message, window, first, last, flags): used once only to give this thread a message queue, which AttachThreadInput needs
+        user32.PeekMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), handle, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+        user32.PeekMessageW.restype = wintypes.BOOL
+        # GetCurrentThreadId() -> this thread's id
+        self.kernel32.GetCurrentThreadId.argtypes = []
+        self.kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+    def allow_any_foreground(self) -> bool:
+        # works only while SQE itself is in front, which it is when the player presses Fly
+        return bool(self.user32.AllowSetForegroundWindow(ASFW_ANY))
+
+    def make_message_queue(self) -> None:
+        message = self.wintypes.MSG()
+        self.user32.PeekMessageW(self.ctypes.byref(message), None, 0, 0, PM_NOREMOVE)
+
+    def top_windows(self) -> list:
+        """Every top-level window as (handle, process id, visible, title)."""
+        found = []
+
+        def note_window(window, unused_extra):
+            process_id = self.wintypes.DWORD()
+            self.user32.GetWindowThreadProcessId(window, self.ctypes.byref(process_id))
+            visible = bool(self.user32.IsWindowVisible(window))
+            title_buffer = self.ctypes.create_unicode_buffer(256)
+            self.user32.GetWindowTextW(window, title_buffer, 256)
+            found.append((window, process_id.value, visible, title_buffer.value))
+            return True
+
+        # EnumWindows calls back into Python for each window: ctypes needs the Python function wrapped as a C function (WINFUNCTYPE, Windows' calling convention)
+        callback = self.enum_callback_type(note_window)
+        self.user32.EnumWindows(callback, None)
+        return found
+
+    def foreground(self):
+        return self.user32.GetForegroundWindow()
+
+    def push_to_front(self, window) -> bool:
+        """The method proven by the FlightOps probe (2026-12-03, `Front.Force`): restore, a lone Alt tap (Windows lets a process that just sent
+        keyboard input set the foreground), attach to the foreground window's thread, set the foreground, bring to top, detach. -> SetForegroundWindow's answer."""
+        user32 = self.user32
+        if user32.IsIconic(window):
+            user32.ShowWindow(window, SW_RESTORE)
+        # Alt down, then Alt up
+        user32.keybd_event(VK_MENU, 0, 0, None)
+        user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, None)
+        front_window = user32.GetForegroundWindow()
+        front_thread = user32.GetWindowThreadProcessId(front_window, None)
+        own_thread = self.kernel32.GetCurrentThreadId()
+        attached = False
+        try:
+            if front_thread != 0 and front_thread != own_thread:
+                attached = bool(user32.AttachThreadInput(own_thread, front_thread, True))
+            done = bool(user32.SetForegroundWindow(window))
+            user32.BringWindowToTop(window)
+        finally:
+            if attached:
+                user32.AttachThreadInput(own_thread, front_thread, False)
+        return done
+
+
+def find_dcs_window(windows, process_ids):
+    """The handle of the first visible top-level window titled exactly "DCS" owned by one of `process_ids`, or None.
+    `windows` is a list of (handle, process id, visible, title), as WindowsApi.top_windows gives it."""
+    for window, process_id, visible, title in windows:
+        if not visible:
+            continue
+        if title != DCS_WINDOW_TITLE:
+            continue
+        if process_id in process_ids:
+            return window
+    return None
+
+
+class DcsProcessWatch:
+    """Which processes count as the DCS client: the one SQE started, plus (should DCS start itself again under a new process) any DCS.exe without
+    --server, looked up at most every CLIENT_RECHECK_S seconds (the look-up runs PowerShell)."""
+
+    def __init__(self, process):
+        self.process = process
+        self.process_ids = {process.pid}
+        self.last_lookup = 0.0
+        self.others_found = False
+
+    def look_for_others(self) -> None:
+        now = time.time()
+        if now - self.last_lookup < CLIENT_RECHECK_S:
+            return
+        self.last_lookup = now
+        others = client_process_ids()
+        self.others_found = len(others) > 0
+        for process_id in others:
+            self.process_ids.add(process_id)
+
+    def running(self) -> bool:
+        if self.process.poll() is None:
+            return True
+        self.look_for_others()
+        return self.others_found
+
+
+class LogWatch:
+    """Reads a growing log file a piece at a time and says when `text` (bytes) has appeared in a file written after `started_at`."""
+
+    def __init__(self, path, text: bytes, started_at: float):
+        self.path = Path(path)
+        self.text = text
+        self.started_at = started_at
+        self.offset = 0
+
+    def seen(self) -> bool:
+        try:
+            status = self.path.stat()
+        except OSError:
+            return False
+        # still the file from before this start
+        if status.st_mtime < self.started_at:
+            return False
+        # a new, shorter file (DCS moves the old dcs.log to dcs.log.old when it starts)
+        if status.st_size < self.offset:
+            self.offset = 0
+        # read again a little before where the last read ended, in case the text was cut in two
+        read_from = max(0, self.offset - len(self.text))
+        try:
+            with open(self.path, "rb") as file:
+                file.seek(read_from)
+                piece = file.read()
+        except OSError:
+            return False
+        self.offset = read_from + len(piece)
+        return self.text in piece
+
+
+def slot_taken_since(note_path, started_at: float) -> bool:
+    """True when the join hook's notes (sqe_autojoin_log.txt, lines "YYYY-MM-DD HH:MM:SS text", local time) hold a "now in side" line written at or
+    after `started_at` (whole seconds: the notes have no fractions)."""
+    note_path = Path(note_path)
+    try:
+        if note_path.stat().st_mtime < started_at:
+            return False
+        text = note_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in text.splitlines():
+        if SLOT_TAKEN_TEXT not in line:
+            continue
+        try:
+            written_at = datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S").timestamp()
+        except ValueError:
+            continue
+        if written_at >= int(started_at):
+            return True
+    return False
+
+
+def write_front_note(dcs_saves: str, started_at: float, text: str) -> None:
+    """One line in <saves>/SQE/sqe_front_log.txt: the clock, the time since DCS was started (mm:ss), the text. Never raises."""
+    seconds = int(time.time() - started_at)
+    since_start = "%02d:%02d" % (seconds // 60, seconds % 60)
+    line = "%s +%s %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), since_start, text)
+    try:
+        folder = Path(dcs_saves) / "SQE"
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / FRONT_LOG_NAME, "a", encoding="utf-8") as file:
+            file.write(line)
+    except OSError:
+        pass
+
+
+def wait_for_dcs_window(api, watch, dcs_saves: str, started_at: float):
+    """Polls for DCS's main window up to WINDOW_WAIT_S. -> its handle, or None (gave up, or DCS ended; noted)."""
+    deadline = time.time() + WINDOW_WAIT_S
+    while time.time() < deadline:
+        if not watch.running():
+            write_front_note(dcs_saves, started_at, "DCS ended before its window appeared: stopped")
+            return None
+        window = find_dcs_window(api.top_windows(), watch.process_ids)
+        if window is not None:
+            return window
+        if time.time() - started_at > OTHER_CLIENT_AFTER_S:
+            watch.look_for_others()
+        time.sleep(POLL_S)
+    write_front_note(dcs_saves, started_at, "no DCS window after %d:%02d: gave up" % (WINDOW_WAIT_S // 60, WINDOW_WAIT_S % 60))
+    return None
+
+
+def push_if_behind(api, window, label: str, dcs_saves: str, started_at: float) -> None:
+    if api.foreground() == window:
+        write_front_note(dcs_saves, started_at, "%s skipped: DCS already in front" % label)
+        return
+    answer = api.push_to_front(window)
+    time.sleep(0.5)
+    in_front = api.foreground() == window
+    write_front_note(dcs_saves, started_at, "%s done (SetForegroundWindow %s), DCS in front now: %s" % (label, answer, in_front))
+
+
+def bring_dcs_forward_when_ready(process, dcs_saves: str, on_server: bool, started_at: float) -> None:
+    """The background thread: at most two pushes, when DCS's window appears and when the sortie has loaded. Never raises."""
+    try:
+        api = WindowsApi.load()
+        if api is None:
+            return
+        api.make_message_queue()
+        watch = DcsProcessWatch(process)
+        write_front_note(dcs_saves, started_at, "DCS started (process %d), waiting for its window" % process.pid)
+        window = wait_for_dcs_window(api, watch, dcs_saves, started_at)
+        if window is None:
+            return
+        write_front_note(dcs_saves, started_at, "DCS window found")
+        push_if_behind(api, window, "push 1", dcs_saves, started_at)
+
+        if on_server:
+            what = "slot taken on the server"
+            note_path = Path(dcs_saves) / "SQE" / "sqe_autojoin_log.txt"
+            log_watch = None
+        else:
+            what = "sortie loaded"
+            note_path = None
+            log_watch = LogWatch(Path(dcs_saves) / "Logs" / "dcs.log", MISSION_LOADED_TEXT, started_at)
+        deadline = time.time() + LOAD_WAIT_S
+        ready = False
+        while time.time() < deadline:
+            if not watch.running():
+                write_front_note(dcs_saves, started_at, "DCS ended before the %s: stopped" % what)
+                return
+            if log_watch is not None:
+                ready = log_watch.seen()
+            else:
+                ready = slot_taken_since(note_path, started_at)
+            if ready:
+                break
+            time.sleep(POLL_S)
+        if not ready:
+            write_front_note(dcs_saves, started_at, "%s not seen within %d:%02d after the window: no second push" % (what, LOAD_WAIT_S // 60, LOAD_WAIT_S % 60))
+            return
+        write_front_note(dcs_saves, started_at, what)
+        # look the window up again: DCS may have made a new one by now; keep the old handle if none is found
+        new_window = find_dcs_window(api.top_windows(), watch.process_ids)
+        if new_window is not None:
+            window = new_window
+        push_if_behind(api, window, "push 2", dcs_saves, started_at)
+    except Exception as error:      # a helper thread: whatever goes wrong must not disturb SQE
+        write_front_note(dcs_saves, started_at, "stopped on an error: %r" % error)
+
+
+def allow_any_foreground() -> None:
+    """Right before DCS starts: let any process take the foreground (Windows only; does nothing elsewhere or on any failure)."""
+    try:
+        api = WindowsApi.load()
+        if api is not None:
+            api.allow_any_foreground()
+    except Exception:       # never stop DCS from starting over this
+        pass
+
+
+def start_front_watch(process, dcs_saves: str, on_server: bool, started_at: float) -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        thread = threading.Thread(target=bring_dcs_forward_when_ready, args=(process, dcs_saves, on_server, started_at),
+                                  name="sqe-dcs-front", daemon=True)
+        thread.start()
+    except RuntimeError:
+        pass
+
+
 def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool) -> tuple:
     """Starts DCS into the built sortie. -> (started, text for the user)."""
     exe = dcs_server.dcs_exe_path(dcs_install)
@@ -96,9 +456,15 @@ def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool) -> tuple
             side, slot = client_slot(miz_path)
             install_hook(dcs_saves)
             write_join_request(dcs_saves, side, slot)
-            subprocess.Popen([str(exe)], cwd=str(exe.parent))
+            started_at = time.time()
+            allow_any_foreground()
+            process = subprocess.Popen([str(exe)], cwd=str(exe.parent))
+            start_front_watch(process, dcs_saves, on_server, started_at)
             return True, "DCS is starting and will join the sortie on the local server."
-        subprocess.Popen([str(exe), "--mission", str(miz_path)], cwd=str(exe.parent))
+        started_at = time.time()
+        allow_any_foreground()
+        process = subprocess.Popen([str(exe), "--mission", str(miz_path)], cwd=str(exe.parent))
+        start_front_watch(process, dcs_saves, on_server, started_at)
         return True, "DCS is starting with the sortie."
     except OSError as error:
         return False, "Could not start DCS: %s" % error
