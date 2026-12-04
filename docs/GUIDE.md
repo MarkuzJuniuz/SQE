@@ -163,6 +163,7 @@ sortie's briefing (DCS's own `--mission` start option); press Fly there as usual
 in your flight lead's slot (DCS's slot screen may stay open with you listed in that slot: pick it there to go to the cockpit). For that SQE copies a small hook, `sqe_autojoin_hook.lua`, into `Saved Games\DCS\Scripts\Hooks` and leaves a one-shot request next to it; the
 hook deletes the request as soon as DCS reads it, so a DCS you start by hand later is never touched, and turning the option off removes the hook. If DCS is already running,
 SQE starts nothing and tells you to open or join the sortie by hand. Your DCS login is DCS's own: tick its save-password box once, or DCS asks for it on start.
+If you click another window while DCS loads (SQE, Virtual Desktop, anything), SQE brings DCS back to the front when its main window opens and once more when the sortie has loaded or you are in your slot, each time only if DCS is not already in front; what it did is noted in `Saved Games\DCS\SQE\sqe_front_log.txt`.
 
 ---------------------------------------------------------------------------------------------------
 

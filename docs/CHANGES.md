@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.772, DCS comes to the front after Launch DCS Into the Sortie
+With the Experimental setting "Launch DCS Into the Sortie" on, SQE brings the DCS window to the front when it opens, and once more when the sortie has loaded (or, on the local server, when you are in your slot), even if you clicked another window while DCS was loading. It does this only when DCS is not already in front, and never after that, so it does not fight you. In VR you no longer have to take the headset off to find DCS.
+
 ## v0.41.771, F-14 Setup Bombs runs by itself
 In the F-14, the RIO's Setup Bombs no longer has an F10 menu item. Once the LANTIRN is on, Jester still points it at the target and designates. Once you are airborne, he checks the pod is on the target, then arms the bomb stations: weapon wheel, attack mode manual, singles, the fuze, and JDAM coordinates in the F-14B(U). Nothing to reinstall: the RIO script in Settings is unchanged.
 
