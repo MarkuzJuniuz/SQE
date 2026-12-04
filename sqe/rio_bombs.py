@@ -16,6 +16,10 @@ Ground units and AI are not touched; only the player's own jet gets these calls.
 """
 from __future__ import annotations
 
+# S270 (XO 2026-12-04: "no more autosetup bombs. we'll let other players sort it out"): Setup Bombs is off for now, the pod pointing at pod-on included.
+# False = no Setup Bombs script and no LantirnZone01 zone in the mission; the RIO navigation, the fuze settings and the install stay as they are. True brings it back.
+SETUP_BOMBS_ON = False
+
 REQUEST_FILE = "SQE_bombs.req"
 READY_FILE = "SQE_bombs.res"            # the RIO export script writes SQEBOMBREADY here once the LANTIRN is on
 CLOCK_FILE = "SQE_bombs.clk"            # S242b: the mission script writes it at its start; the file's time gives the mission's start in wall-clock time

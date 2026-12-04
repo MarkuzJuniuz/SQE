@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.774, F-14 Setup Bombs switched off
+In the F-14, Jester no longer sets up your bombs or points the LANTIRN at the target by himself: you (or your RIO) set up the stations, the pod and the JDAM coordinates. The RIO navigation (your waypoints, F10 > Other > RIO Enhancements) is unchanged, and your bombs' fuze delay is still set for the target in the mission. Nothing to reinstall.
+
 ## v0.41.773, the briefing names your squadron
 The Mission section of the briefing has one more line: your squadron, your flight's callsign, and the carrier you fly from or the field you are based at (for example "Squadron: VF-31 'Tomcatters', callsign Springfield 1, aboard USS Stennis (CVN-74)."). A carrier squadron moved ashore after its ship was lost names its field. Routes, units and the kneeboard are unchanged.
 

@@ -867,7 +867,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if self.o.f14_radar_old:
                 self.warns.append("RIO Enhancements: the installed radar script is an older copy. Update it in Settings > DCS integration.")
         # S242: the Setup Bombs calls (the same export script as the radar calls): the player's F-14 on a bombing job
-        if self.o.f14_radar and pf is not None and pf.is_player and not self.o.player_is_ai and pf.aircraft in ("F-14B", "F-14BU") and pf.role == Role.STRIKE:
+        # S270: off while `rio_bombs.SETUP_BOMBS_ON` is False
+        if rio_bombs.SETUP_BOMBS_ON and self.o.f14_radar and pf is not None and pf.is_player and not self.o.player_is_ai and pf.aircraft in ("F-14B", "F-14BU") and pf.role == Role.STRIKE:
             bombs_line = self._add_rio_bombs(pf, package)
             if bombs_line:
                 radar_line = (radar_line + " " + bombs_line).strip()
