@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.781, Su-30s fly red's strikes at Level 3
+At Level 3, in both theatres, red's Su-24Ms are gone: the same number of Su-30s fly its field raids, supply and runway strikes, SEAD (Kh-31P) and Kh-59M raids, from the same fields. These strike squadrons fly ground jobs first and escort or sweep when red is short of fighters; red's Su-30 fighter squadrons fly fighter jobs first and join a strike when red is short of strikers. Su-30 kits: KAB-500S on supply sites, BetAB-500 on runways, two Kh-31P or two Kh-59M a jet, no pods. Levels 1 and 2 keep the Su-24M. Syria's Level 3 wars run longer than before (tuning follows).
+
 ## v0.41.780, every jet in a red bomb raid drops its bombs
 In the missions you fly, only the leader of a red bomb raid used to attack: one bomb on a depot or on troops, his own load on a runway, and his wingmen dropped nothing. Now every jet in the raid drops its whole load, as the war's own results already assumed, so a red raid that gets through to your depots, troops or runway does real damage. Red's Kh-59M, anti-radiation and bomber raids were not affected.
 

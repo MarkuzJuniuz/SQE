@@ -23,7 +23,7 @@ import math
 import random
 
 from . import a2a_power
-from .loadouts import ENEMY_FIGHTERS
+from .loadouts import ENEMY_FIGHTERS, red_fighter
 from .models import Role
 
 C = -0.21                # S249 BVR fit (how deadly a fight is overall)
@@ -88,7 +88,7 @@ def red_squadrons_near(state, tx, ty) -> list:
             continue
         distance = math.hypot(base.x - tx, base.y - ty)
         for squadron in wing.sqns:
-            if squadron.aircraft in ENEMY_FIGHTERS and squadron.available > 0:
+            if red_fighter(squadron) and squadron.available > 0:          # S250: not a strikers-first Su-30 squadron
                 found.append((distance, squadron))
     def distance_of(entry):
         return entry[0]

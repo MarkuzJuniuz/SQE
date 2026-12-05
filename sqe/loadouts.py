@@ -159,6 +159,7 @@ class LoadoutLibrary:
 # ---- enemy fighter air-to-air loads, built generically from pydcs's own tables -----------------------
 _HEAVY = ["R_27ER", "R_24R", "R_77", "AIM_7", "R_33", "R_40RD"]      # v0.41.142: + the MiG-31's R-33 and R-40RD
 _SHORT = ["R_73", "R_60", "R_3S", "AIM_9"]
+STRIKE_FIRST = "strike"      # S250 (XO 2026-12-05): `RedSquadron.role` of the Level 3 Su-30 squadrons made from the former Su-24M count: they fly ground jobs first and fighter jobs only when needed
 ENEMY_FIGHTERS = {"MiG_29A", "MiG_29S", "Su_27", "Su_30", "MiG_31", "MiG_21Bis", "MiG_23MLD", "F_4E", "F_5E_3", "MiG_25PD"}      # S90 P3a: + the MiG-25PD (Syria 2000; no Caucasus roster has it)
 # S90 P3a: a fixed air-to-air kit for a type the generic picker below fills badly. MiG_25PD: pydcs gives it four pylons (1 to 4), all R-40 (1 and 4 also take an APU-60 with an R-60M). The picker would
 # hang three R-40RD and an R-60M; the usual MiG-25PD / MiG-25P fit is two radar-guided R-40R (RD) on the inner pylons and two infrared R-40T (TD) on the outer ones (Wikipedia "Mikoyan-Gurevich
@@ -230,8 +231,16 @@ ENEMY_RADIUS_NM = {"MiG_29A": 250, "MiG_29S": 270, "Su_27": 400, "MiG_31": 450, 
                    "Tu_22M3": 1200}
 
 
-BOMBER_TYPES = ("Su_24M",)       # v0.41.361 (Phase 10d) made this a tuple of two; S106 (XO 2026-11-18) removed the Su-34, so it is the Su-24M again: the red raid bombers: the types that fly field raids, the SEAD (Kh-31P) group and the DEAD (KAB-500Kr) group. Every test that used to say "Su_24M" reads this
-ARM_PER_JET = {"Su_24M": 2}   # Kh-31P per jet in a SEAD group (Su-24M: pylons 2 and 7, all it takes)
+def red_fighter(squadron) -> bool:
+    """S250: does this red squadron fly fighter jobs first (CAP, the reaction reserve, the air cover counts)? A fighter type, and not a strikers-first Su-30 squadron (role STRIKE_FIRST),
+    which counts with the attack squadrons as the Su-24M it replaced did."""
+    if squadron.aircraft not in ENEMY_FIGHTERS:
+        return False
+    return squadron.role != STRIKE_FIRST
+
+
+BOMBER_TYPES = ("Su_24M", "Su_30")       # S250 (XO 2026-12-05): + the Su-30, red's Level 3 bomber (the Level 3 rosters have no Su-24M; at Levels 1 and 2 there is no Su-30, so the Su-24M flies these jobs as before; a field with both flies the Su-24M first). v0.41.361 (Phase 10d) made this a tuple of two; S106 (XO 2026-11-18) removed the Su-34, so it is the Su-24M again: the red raid bombers: the types that fly field raids, the SEAD (Kh-31P) group and the DEAD (KAB-500Kr) group. Every test that used to say "Su_24M" reads this
+ARM_PER_JET = {"Su_24M": 2, "Su_30": 2}   # Kh-31P per jet in a SEAD group (Su-24M: pylons 2 and 7, all it takes). S250: the Su-30 two (pylons 3 and 8, `_limit`); the S250 box probe (2026-12-05) fired them from 50 to 57 nm and killed HAWK and Patriot radars with NO pod, so ARM_POD has no Su-30 entry
 ARM58_PER_JET = {"Su_24M": 2}   # S167 (XO 2026-11-22): the Su-17M4 entry is gone (it never fired its Kh-58U: no ELINT pod exists for it); B2 (XO 2026-11-21): Kh-58U per jet in a long-range SEAD package. Sources: the Kh-58U is the Su-24M's anti-radiation missile from 1991 (Wikipedia "Kh-58": 36 km low, 120 km from 10,000 m, 160 km from 15,000 m; the Kh-58E fits the Su-22M4), so it is era-true for 2001 and 2006; pydcs takes it on the Su-24M's pylons 2 and 7 and on the Su-17M4's pylons 3 and 6 (the Su-17M4 takes no Kh-31P), two a jet (all each type's pylons take). Not flown in DCS: whether the AI fires it at 65 nm and whether the Su-17M4 carries it is checked in XO's flown sorties
 STRIKE_PER_JET = {"Su_17M4": 4}             # FAB-500 (B3: or the kit's bomb, `STRIKE_KITS`) per jet on a plain raid: the Su-24M is not capped (it takes every pylon that takes one; the Su-34 was capped at six, S106 removed it). S90 P3a: the Su-17M4 takes six 500-kg bombs in pydcs (pylons 1, 3, 4, 5, 6, 8): four (outer pairs, 2,000 kg) is the usual combat load (Wikipedia "Sukhoi Su-17": 2,000 kg combat load at low level, firmness medium; judgment call)
 
@@ -245,7 +254,7 @@ STRIKE_PER_JET = {"Su_17M4": 4}             # FAB-500 (B3: or the kit's bomb, `S
 #  - The DCS AI's use of it from a Bombing / AttackGroup task is NOT known: that is what the probe mission from `.private/probes/s48` is for.
 # PROBE (XO flew `.private/probes/s48`, 2026-11-12): the AI fires the Kh-59M (X_59M) from a Bombing or AttackMapObject task on a point, 2 a jet, both jets; AttackGroup and AttackUnit never fired. The Su-34 fires AT the launch waypoint, the Su-24M about 3 nm
 #  before it, and ONLY with the APK-9 datalink pod on pylon 4 (without it the Su-24M kept its ammo and flew home): KH59_POD. Missiles flew 55 to 58.6 nm and hit about 335 to 355 s later; the jets turned for home within about 25 s of the second missile.
-KH59_PER_JET = {"Su_24M": 2}   # Kh-59M per jet: every pylon that takes one (pydcs: 2 and 7 / 4 and 9, a balanced pair); the rest stay empty (judgment call: 930 kg each, the pair is the load)
+KH59_PER_JET = {"Su_24M": 2, "Su_30": 2}   # S250: the Su-30 two (pylons 3 and 8); the S250 box probe fired all four of a pair from about 53 nm WITHOUT a datalink pod (the Su-30 has no APK-9), so KH59_POD has no Su-30 entry; impacts about 190 m off the aim. Kh-59M per jet: every pylon that takes one (pydcs: 2 and 7 / 4 and 9, a balanced pair); the rest stay empty (judgment call: 930 kg each, the pair is the load)
 KH59_POD = {"Su_24M": 4}   # the APK-9 pod (pydcs `APK_9_Datalink_Pod`, clsid {APK_9}) a type needs on this pylon before the AI fires its Kh-59M (the Su-34 needs none). It is not a weapon: `_limit` and the "unarmed" warning count only the missiles
 ARM_POD = {"Su_24M": 5}   # T3b (XO 2026-11-22, server run: Su-24M and Su-17M4 with Kh-31P / Kh-58U flew to the launch point and turned home without firing; XO saw no Fantasmagoria pod on the jet): the L-081 Fantasmagoria ELINT pod (pydcs `L_081_Fantasmagoria_ELINT_pod`, pylon 5) the Su-24M carries with its anti-radiation missiles. Precedent: the Kh-59M fired only with its APK-9 pod (`KH59_POD`, XO's s48 probe). A HYPOTHESIS, not proven for the ARMs: the rerun shows it. The Su-17M4 has no such pod in pydcs
 
@@ -357,7 +366,10 @@ def enemy_standoff_loadout(cls_name: str) -> dict:
 #  - "supply" (raids on supply sites): Su-24M KAB-500S, the satellite-guided bomb. LUTORIN PULL-FORWARD (XO decision 6, 2026-11-21): the KAB-500S(-E) first flew in trials in 2000 and was shown in 2003 and the Su-24M is one of its listed carriers (Wikipedia "KAB-500S-E", deagel.com),
 #    but it is only in service from about 2019, later than the campaign's 2001 / 2006: red gets it early for these raids. NOT AVAILABLE IN THE PINNED pydcs for the Su-24M (it lists the KAB-500S on the Su-30 and Su-34 only), so today `enemy_strike_loadout("Su_24M", "supply")` finds no pylon and returns the FAB kit as before;
 #    the day pydcs lists it on the Su-24M the kit changes by itself. The Su-17M4 has no KAB-500S: its supply raid is the FAB-500 kit.
+# S250 (the S250 box probe, 2026-12-05, `.claude` test run S250-su30-probe): the Su-30 at Level 3. "supply": KAB-500S on pylons 3 to 8, all 12 of a pair within 2 to 12 m of the aim. "runway": the plain BetAB-500 (pydcs gives the Su-30 no ShP),
+#  six a jet, all on the runway with BombingRunway. "troops": no Su-30 kit worked from 20,000 ft (RBK-500U: no kills in two runs); the Su-25 leads troop raids and the Su-30 is only the fallback, with the KAB-500S (precise on a point; not tried on vehicles: JUDGMENT CALL).
 STRIKE_KITS = {"Su_24M": {"runway": "BetAB_500ShP", "troops": "RBK_500U", "supply": "KAB_500S"},
+               "Su_30": {"runway": "BetAB_500", "troops": "KAB_500S", "supply": "KAB_500S"},
                "Su_17M4": {"runway": "BetAB_500ShP", "troops": "RBK_500___268"}}
 
 

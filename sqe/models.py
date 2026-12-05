@@ -152,7 +152,7 @@ class RedSquadron:
     rest_days: int = 0
     move_days: int = 0          # v0.41.243: LEGACY (nights left), see Squadron.move_days
     move_until: int = 0         # v0.41.337: the turn at which a squadron that changed field is operational again; 0 = not moving
-    role: str = ""              # v0.41.106: "escort" = the Mozdok escort squadron. While a carrier raid is staged or launching (`bombers.escorts_held`) it flies the raid's escorts and Mozdok patrols and scrambles only; v0.41.355 (Phase 10a): otherwise it flies red's normal jobs (reactions, reinforcements, land-raid escorts) and rides with the Tu-22M3 land strike
+    role: str = ""              # S250: "strike" = a Level 3 Su-30 squadron that replaced the Su-24Ms: ground jobs first, fighter jobs when needed (`loadouts.red_fighter`). v0.41.106: "escort" = the Mozdok escort squadron. While a carrier raid is staged or launching (`bombers.escorts_held`) it flies the raid's escorts and Mozdok patrols and scrambles only; v0.41.355 (Phase 10a): otherwise it flies red's normal jobs (reactions, reinforcements, land-raid escorts) and rides with the Tu-22M3 land strike
     refit: list = field(default_factory=list)   # v0.41.334 (refit.py): the absolute minute each jet in refit is ready again; `available` stays "ready now"
     repl_due: int = 0           # the Tu-22M3 squadron's own 48 h replacement timer (other types use the wing's, EnemyAirWing.repl_due)
     held: int = 0               # same, for the Tu-22M3 squadron: arrived while the runway was closed
@@ -237,6 +237,15 @@ class EnemyAirWing:
         """Serviceable jets of the given aircraft types (a collection of pydcs class names)."""
         return sum(q.available for q in self.sqns if q.aircraft in types)
 
+    def fighters_available(self) -> int:
+        """S250: serviceable jets of the squadrons that fly fighter jobs first (`loadouts.red_fighter`: a strikers-first Su-30 squadron is not one)."""
+        from .loadouts import red_fighter
+        total = 0
+        for squadron in self.sqns:
+            if red_fighter(squadron):
+                total += squadron.available
+        return total
+
     @property
     def types_up(self) -> list:
         """Types that can put up a pair today: a squadron of that type with 2+ serviceable jets (in the wing's order, no repeats)."""
@@ -244,8 +253,18 @@ class EnemyAirWing:
 
     def fighter_types(self) -> list:
         """Fighter types that can put up a pair today; if none can (a flight planned earlier, losses since), every fighter type the wing has."""
-        from .loadouts import ENEMY_FIGHTERS
-        return [t for t in self.types_up if t in ENEMY_FIGHTERS] or [t for t in self.types if t in ENEMY_FIGHTERS]
+        from .loadouts import red_fighter
+        # S250: only the squadrons that fly fighter jobs first (a strikers-first Su-30 squadron does not stand a CAP)
+        up = []
+        every = []
+        for squadron in self.sqns:
+            if not red_fighter(squadron):
+                continue
+            if squadron.aircraft not in every:
+                every.append(squadron.aircraft)
+            if squadron.available >= 2 and squadron.aircraft not in up:
+                up.append(squadron.aircraft)
+        return up or every
 
     def general_types_up(self, state=None) -> list:
         """Like `types_up` but without the escort squadron while it is held: the types red may send afield as reinforcements. v0.41.355 (Phase 10a): the Mozdok escort squadron is held only while a carrier raid
