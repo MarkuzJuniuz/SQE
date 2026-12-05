@@ -28,27 +28,29 @@ from .models import Role
 
 C = -0.21                # S249 BVR fit (how deadly a fight is overall)
 ALPHA = 1.13             # S249: what numbers are worth (about Lanchester's square law)
-ENGAGE_FACTOR = 0.91     # S251: red fighters in the fight = this x MEET_SHARE x n_def (fitted on all 56 runs of batches A / B, red fighter losses in total; halves 0.92 / 0.89)
-BLUE_FACTOR = 1.90       # S251: blue dies this much faster than in the duels (56 runs, blue air losses in total; halves 2.10 / 1.66)
+ENGAGE_FACTOR = 0.82     # S259b: red fighters in the fight = this x MEET_SHARE x n_def (refit on the 56 new-track runs of batches A / B, v0.41.746+, red fighter losses in total; halves 0.87 / 0.73; was 0.91 on the old track)
+BLUE_FACTOR = 1.58       # S259b: blue dies this much faster than in the duels (56 new-track runs, blue air losses in total; halves 1.40 / 2.01, a wide gap: refit as runs come in; was 1.90 on the old track)
 OTHER_SHOOTER_WEIGHT = 0.5   # a SEAD / strike jet counts as half a fighter among blue's shooters (judgment call; a fitted value moved 0.2 to 1.0 between halves)
 REACH_NM = 130           # red's fighters come from fields this close to the target (red_air_picture.ALERT_REACH_NM)
 NM = 1852.0
 SEED_SALT = ""           # probes only: the harness sets it per sample so its 300 samples draw different fights (the war leaves it empty)
 
+# S259b (2026-12-01): refit on the 56 NEW-track runs (201 strike-side packages): the race-track cover keeps red's fighters off plain strikes (0.26 -> 0.05), CAS 0.33 -> 0.13, SEAD 0.54 -> 0.38.
+# Too few packages to move (judgment calls): STRIKE STANDOFF (4, measured 0.00) and STRIKE RUNWAY (3, 0.00) take the plain strike's share (in and out), CAS SEAD (1) takes STRIKE SEAD's, COUNTER_AIR SWEEP (2, measured 0.58) stays 0.29.
 # red FIGHTERS that fought a package / its n_def, by kind of package (S251, all 56 runs of batches A / B, 181 packages, 2026-11-29; the kind is the objective type and its aim; raid bombers
 # a package's fighters met on the way are left out: the war takes these losses off red's fighter squadrons)
 MEET_SHARE = {
-    "DEAD STANDOFF": 0.61,
-    "STRIKE SEAD": 0.54,
-    "CAS SEAD": 0.54,
-    "STRIKE STANDOFF": 0.36,
-    "CAS": 0.33,
+    "DEAD STANDOFF": 0.57,
+    "STRIKE SEAD": 0.38,
+    "CAS SEAD": 0.38,
+    "STRIKE STANDOFF": 0.05,
+    "CAS": 0.13,
     "COUNTER_AIR SWEEP": 0.29,
-    "STRIKE": 0.26,
-    "STRIKE RUNWAY": 0.26,
+    "STRIKE": 0.05,
+    "STRIKE RUNWAY": 0.05,
 }
 # kinds the runs did not fly yet take their type's measured kind (judgment call): any DEAD lingers by its site like the Standoff DEAD, and so on
-MEET_SHARE_BY_TYPE = {"DEAD": 0.61, "STRIKE": 0.26, "CAS": 0.33, "COUNTER_AIR": 0.29}
+MEET_SHARE_BY_TYPE = {"DEAD": 0.57, "STRIKE": 0.05, "CAS": 0.13, "COUNTER_AIR": 0.29}
 MEET_SHARE_DEFAULT = 0.40
 
 BLUE_FIGHTER_ROLES = (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.CAP)

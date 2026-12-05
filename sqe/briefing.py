@@ -27,6 +27,23 @@ def threat_lines(state, tx, ty) -> list:
     return [t for _, t in out[:8]]
 
 
+def squadron_line(state, flight) -> str:
+    """One briefing line naming the flight's squadron, callsign and ship or field; "" when the squadron or its base is unknown."""
+    # DCS-FlightOps parses this line from descriptionText / descriptionBlueTask: keep its form
+    # ("Squadron: <name>, callsign <word>, aboard <ship>." or "... based at <field>.").
+    squadron = state.squadrons.get(getattr(flight, "squadron_id", ""))
+    if squadron is None:
+        return ""
+    base = state.bases.get(squadron.base_id)
+    if base is None:
+        return ""
+    # A carrier squadron moved ashore after its ship sank has a land base, so it reads "based at"
+    where = "based at"
+    if base.kind.value == "CARRIER":
+        where = "aboard"
+    return f"Squadron: {squadron.name}, callsign {flight.callsign}, {where} {base.name}."
+
+
 def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) -> dict:
     """x: date, whois, mode3, laser, bingo, joker, bullseye, divert, weather, link16(bool)."""
     pf = pkg.player_flight
@@ -168,7 +185,11 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
         sit += ["", "Intelligence: " + " ".join(x["intel"])]
     if x.get("qra"):
         sit += ["", "QRA (quick reaction alert): " + "; ".join(x["qra"]) + ". Each is ordered up by the mission's triggers when a raid or a threat comes inside its reach; the debrief reports when each was ordered and how long it took to get airborne."]
-    mis = [f"{obj.description}.", *([x["target_line"]] if x.get("target_line") else []), f"You are {pf.callsign}-1, lead of {pf.count}x {spec.display}, tasked as {_long_label(pf, obj)}.", f"Your task: {pf.task}."]
+    mis = [f"{obj.description}.", *([x["target_line"]] if x.get("target_line") else []), f"You are {pf.callsign}-1, lead of {pf.count}x {spec.display}, tasked as {_long_label(pf, obj)}."]
+    player_squadron_line = squadron_line(state, pf)
+    if player_squadron_line:
+        mis.append(player_squadron_line)
+    mis.append(f"Your task: {pf.task}.")
     exe = ["Package (push / TOT are staggered: TARCAP first, then SEAD and escorts, then strikers):"]
     for r in x["pkg_table"]:
         f = next(ff for ff in pkg.flights if ff.callsign == r["callsign"])
@@ -183,7 +204,7 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     else:
         tower, jtac_at = f"ATC {plan.where('ATC')}", (plan.where("JTAC") or None)
     adm = [f"BINGO {x['bingo']} lb   JOKER {x['joker']} lb",
-           "Recovery: " + (f"carrier Case I, TACAN 74X, ICLS 11, {tower}" if on_boat else f"home field, tower {tower.replace('ATC ', 'on ')}"),
+           "Recovery: " + (f"carrier Case I, TACAN 74X, ICLS 11, Link 4 336.0, {tower}" if on_boat else f"home field, tower {tower.replace('ATC ', 'on ')}"),
            f"Divert: {x['divert']}", ("The tanker and the bullseye are not waypoints in your jet: see COMMS and the card." if x.get("tkr_line") else "Tanker track is steerpoint TKR. Bullseye is the last steerpoint.")]
     if spec.fc3:
         com = ["Frequencies: " + " | ".join(f"{e.label} {e.mhz:.3f}" for e in list(plan.comm1.values()) + list(plan.comm2.values()))]

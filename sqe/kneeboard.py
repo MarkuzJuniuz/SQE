@@ -171,7 +171,11 @@ def render_pages(outdir, ctx: dict) -> list:
         else:
             f.band("COMM 1 (UHF)")
             for ch, e in ctx["comm1"].items():
-                f.row([(0, f"CH{ch}"), (4, e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
+                comm1_text = e.callsign or e.note
+                # S262: a tanker row also shows its TACAN (the note, "TACAN 88X Basket"), so the TKR point's TACAN can be found here too
+                if e.callsign and e.note.startswith("TACAN"):
+                    comm1_text = e.callsign + "  " + e.note
+                f.row([(0, f"CH{ch}"), (4, e.label), (14, f"{e.mhz:7.3f}"), (23, comm1_text.replace("carrier control", "CVN").strip()[:36])], True)
             f.band("COMM 2 (VHF)")
             for ch, e in ctx["comm2"].items():
                 f.row([(0, f"CH{ch}"), (4, "TOWER" if e.label == "ATC" else e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
@@ -182,7 +186,7 @@ def render_pages(outdir, ctx: dict) -> list:
             if r["name"] == "TGT":
                 note = _tgt_note(r, bool(ctx.get("target_data")))
             else:
-                note = " ".join(x for x in (r["win"], r["note"]) if x) if (hot or r["name"] in ("TKR", "RTB", "DIVERT", "TAKEOFF")) else ""
+                note = " ".join(x for x in (r["win"], r["note"]) if x) if (hot or r["name"] in ("TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS")) else ""
             if note:
                 f.line(_tol(hms(note)), False, INK if hot else DIM, indent=3, gap=6)
             if positions_inline and r.get("pos"):
@@ -239,6 +243,12 @@ def render_pages(outdir, ctx: dict) -> list:
         coord = ctx["target_data"].split("  ", 1)[1].split("   (")[0].strip()
         f.row([(0, coord)], True, gap=2)
         f.line(ctx["objective"], color=DIM)
+    if ctx.get("buildings"):
+        # the strike target's buildings, lettered as the F10 map marks: pick one with the pod, then send a wingman with Engage > My Target
+        f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
+        for building in ctx["buildings"]:
+            f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
+        f.line("Designate a building, then Wingman > Engage > My Target.", color=DIM)
     f.band("BULLSEYE")
     f.row([(0, ctx["bullseye"])])
     l16 = not ctx.get("link16_off")                  # S103a: a campaign with Link 16 off has no STN column

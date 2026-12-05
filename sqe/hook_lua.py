@@ -230,6 +230,7 @@ local function throttle(key, secs)
   return true
 end
 local say
+local sayOwn, sayPkg, sayBy, ownLabel                -- S261: who hears a call (defined with say, below)
 local function siteDead(n)
   local s = SITE_OF[n]
   if not s or s.gone[n] then return end
@@ -242,14 +243,14 @@ local function siteDead(n)
   local trk = #s.trk > 0 and s.ntrk == 0 and not s.said.trk
   if blind then
     s.said.blind = true; s.said.trk = true
-    say(who .. ": " .. s.label .. " suppressed, all radars destroyed.")
+    sayBy(who, who .. ": " .. s.label .. " suppressed, all radars destroyed.")
   elseif trk then
     s.said.trk = true
-    say(who .. ": track radar destroyed, " .. s.label .. ".")
+    sayBy(who, who .. ": track radar destroyed, " .. s.label .. ".")
   end
   if s.nalive <= 0 and s.prim and not s.said.dead then
     s.said.dead = true
-    say(who .. ": target destroyed, " .. s.label .. ".")
+    sayBy(who, who .. ": target destroyed, " .. s.label .. ".")
   end
 end
 -- S149: the distance (m) from a striker's bomb to its flight's target point when it leaves, nil for anything but a bomb of a unit with a target point (BTGT).
@@ -358,6 +359,41 @@ local function shotDetail(e, call)
     return call .. system .. " " .. where
   end
   return call
+end
+-- S261: one call per volley, by the shooter: its shots of one kind within VOLLEY_S make one call with the count ("Magnum, two, SA-6 bullseye ...",
+-- "Two bombs away, bullseye ..."), said when the volley is over. Brevity (ATP 1-02.1, 2025): "[number, weapon type] AWAY".
+local VOLLEY_S = 3           -- judgment call: a HARM or Maverick pair leaves about a second apart, a bomb ripple faster
+local NUMWORD = { "one", "two", "three", "four", "five", "six", "seven", "eight" }
+local volley = {}
+local function volleyShot(n, lab, call, e)
+  local key = n .. "|" .. call
+  if volley[key] then
+    volley[key].count = volley[key].count + 1
+    return
+  end
+  local text = call
+  local okd, detail = pcall(shotDetail, e, call)      -- S184: what and where, by the book; any error: the plain word
+  if okd and detail then text = detail end
+  volley[key] = { count = 1, text = text }
+  timer.scheduleFunction(function()
+    local done = volley[key]
+    volley[key] = nil
+    if not done then return nil end
+    local spoken = done.text
+    if done.count > 1 then
+      local word = NUMWORD[done.count] or tostring(done.count)
+      local rest = string.sub(spoken, #call + 1)
+      if call == "Bombs away" then
+        spoken = string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2) .. " bombs away" .. rest
+      elseif string.sub(rest, 1, 1) == " " then
+        spoken = call .. ", " .. word .. "," .. rest           -- "Magnum SA-6 ..." -> "Magnum, two, SA-6 ..."
+      else
+        spoken = call .. ", " .. word .. rest                  -- "Fox 3, group ..." -> "Fox 3, two, group ..."
+      end
+    end
+    sayOwn(lab .. ": " .. spoken .. ".")
+    return nil
+  end, nil, timer.getTime() + VOLLEY_S)
 end
 local function logShot(ev, e, by)
   local function tname(o) local ok, t = pcall(function() return o:getTypeName() end); if ok and t then return t end return "?" end
@@ -656,11 +692,8 @@ function H:onEvent(e)
       if last and last.ev == "shot" and last.by == n then last.rk = dm / 1000 end
       if dm > BOMB_FAR_M then call = nil end
     end
-    if lab and call and throttle("shot:" .. lab .. call, 6) then
-      local text = call
-      local okd, detail = pcall(shotDetail, e, call)      -- S184: what and where, by the book; any error: the plain word
-      if okd and detail then text = detail end
-      say(lab .. ": " .. text .. ".")
+    if lab and call and ownLabel(lab) then              -- S261: only your own flight's shots: every other flight talks on its own frequency
+      volleyShot(n, lab, call, e)
     end
   elseif id == world.event.S_EVENT_HIT then
     logShot("hit", e, n)
@@ -669,7 +702,7 @@ function H:onEvent(e)
     local lab = UFLT[n]
     if s and lab then
       s.last = lab
-      if throttle("hit:" .. lab, 15) then say(lab .. ": direct hit.") end
+      if ownLabel(lab) and throttle("hit:" .. lab, 15) then sayOwn(lab .. ": direct hit.") end
     end
     if tn and DMGL[tn] then pcall(dmgCall, tn, "hit") end
   elseif id == world.event.S_EVENT_KILL then
@@ -705,7 +738,7 @@ function H:onEvent(e)
       dump()
     end
     local tn = nameOf(e.target)
-    if UFLT[n] and tn and ENEMYAIR[tn] and throttle("splash:" .. n, 4) then say(UFLT[n] .. ": splash one.") end
+    if UFLT[n] and ownLabel(UFLT[n]) and tn and ENEMYAIR[tn] and throttle("splash:" .. n, 4) then sayOwn(UFLT[n] .. ": splash one.") end
   elseif id == world.event.S_EVENT_EJECTION then
     if n then ejected[n] = true; dump() end
     if n and DMGL[n] then pcall(dmgCall, n, "down") end
@@ -899,18 +932,28 @@ timer.scheduleFunction(function(_, t)
 end, nil, timer.getTime() + 30)
 -- call-outs for the player's flight: scheduled radio calls from the other flights and the support aircraft, plus weapon and result calls
 local said = {}
+-- DCS-FlightOps voices the calls it reads from the subtitles and sets the global FLIGHTOPS_VOICE to true every half second while it runs;
+-- the chime would play over its voice, so it is skipped then. The subtitle stays, in the "LABEL: text" shape FlightOps reads.
+local function flightOpsVoicing()
+  return rawget(_G, "FLIGHTOPS_VOICE") == true
+end
 function say(text, you)
+  local snd = SOUND
+  if you and SOUND_YOU ~= "" then
+    snd = SOUND_YOU
+  end
+  if flightOpsVoicing() then
+    snd = ""
+  end
   if AITEST then
     trigger.action.outText(text, 8, false)
-    local snd0 = (you and SOUND_YOU ~= "") and SOUND_YOU or SOUND
-    if snd0 ~= "" then trigger.action.outSound(snd0) end
+    if snd ~= "" then trigger.action.outSound(snd) end
     return
   end
   local g = Group.getByName(PGROUP)
   if not g then return end
   local id = g:getID()
   trigger.action.outTextForGroup(id, text, 8, false)
-  local snd = (you and SOUND_YOU ~= "") and SOUND_YOU or SOUND
   if snd ~= "" then trigger.action.outSoundForGroup(id, snd) end
 end
 -- v0.41.215 (XO 2026-10-30): AWACS calls need a tuned radio, and the other aircraft call their own damage.
@@ -940,8 +983,48 @@ function sayAw(text, you)                  -- an AWACS call to the player: gone 
   if not tuned() then awHeld(); return false end
   say(text, you); return true
 end
+-- S261 (XO 2026-12-01: "just wingmen, awacs, tower, jtac, etc, and only when tuned"): a call reaches you only on a radio you are on. DCS gives an AI group one frequency and SQE gives
+-- every flight its own, so another flight's shots, hits and splashes never reach you. Your wingmen talk on your flight's frequency (FTUNEF); another flight's reports
+-- (on station, pushing, a site down, its damage, the DEAD gate) go out on the AWACS frequency, SQE's common one, and wait up to 60 s for you to tune it.
+-- No flags (a jet SQE cannot read, the setting off, no AWACS in the package): always tuned.
+local FTUNEF = { __FTUNEF__ }
+local PG_UP = string.upper(PGROUP)
+function ownLabel(lab)
+  if not lab then return false end
+  local up = string.upper(lab)
+  return up == PG_UP or string.sub(up, 1, #PG_UP + 1) == PG_UP .. "-"
+end
+local function tunedFlight()
+  if #FTUNEF == 0 then return true end
+  for _, f in ipairs(FTUNEF) do
+    local ok, v = pcall(trigger.misc.getUserFlag, f)
+    if ok and tonumber(v) == 1 then return true end
+  end
+  return false
+end
+function sayOwn(text, you)
+  if tunedFlight() then say(text, you) end           -- brevity is not held: a late shot call is no news
+end
+function sayPkg(text, you)
+  if tuned() then say(text, you); return end
+  awHeld()
+  local due = timer.getTime() + 60
+  timer.scheduleFunction(function(_, t)
+    if tuned() then say(text, you); return nil end
+    if t >= due then return nil end
+    return t + 5
+  end, nil, timer.getTime() + 5)
+end
+function sayBy(lab, text, you)                       -- by the speaker's label: your own flight on its frequency, anyone else on the AWACS one
+  if ownLabel(lab) then sayOwn(text, you) else sayPkg(text, you) end
+end
 function tryCall(i, c, now)
   if said[i] or now < c.t then return end
+  if not c.you and not isAw(c.text) and not tuned() then      -- S261: another flight's report (on station, pushing ...) is on the AWACS frequency
+    awHeld()
+    if now > c.t + 60 then said[i] = true end
+    return
+  end
   if isAw(c.text) then
     if awdown then said[i] = true; return end
     if not tuned() then
@@ -965,9 +1048,9 @@ dmgCall = function(n, kind)               -- kind "hit" | "down": a blue aircraf
   if kind == "down" then
     if downSaid[n] then return end
     downSaid[n] = true
-    say(lab .. ": " .. pick(DOWNL))
+    sayBy(lab, lab .. ": " .. pick(DOWNL))          -- S261: your wingman on your flight's frequency, anyone else on the AWACS one
   elseif throttle("dmg:" .. n, 60) then
-    say(lab .. ": " .. pick(sup and SUPL or HITL))
+    sayBy(lab, lab .. ": " .. pick(sup and SUPL or HITL))
   end
 end
 
@@ -1295,13 +1378,13 @@ local function breakOff(gs, why)
   local s = siteOf(gs)
   if not aborted[gs.site] then
     aborted[gs.site] = true
-    if why == "air-abort" then say(whoOf(s) .. ": abort, abort. " .. labelOf(s, gs) .. ", red fighters still up, flight break off.", gs.gates[1].you)
-    else say(whoOf(s) .. ": abort, abort. " .. radarLabel(gs, labelOf(s, gs)) .. " radars still up, DEAD flight break off.", gs.gates[1].you) end
+    if why == "air-abort" then sayBy(whoOf(s), whoOf(s) .. ": abort, abort. " .. labelOf(s, gs) .. ", red fighters still up, flight break off.", gs.gates[1].you)
+    else sayBy(whoOf(s), whoOf(s) .. ": abort, abort. " .. radarLabel(gs, labelOf(s, gs)) .. " radars still up, DEAD flight break off.", gs.gates[1].you) end
   end
   for _, gt in ipairs(gs.gates) do
     if gt.dead then
       local why_txt = ({ ["hold-timeout"] = "hold time is up", ["hold-fuel"] = "fuel is low", ["seads-gone"] = "the SEAD flights are down or gone", ["air-abort"] = "red fighters still in the air" })[why] or ("not blind in time (" .. why .. ")")
-      say(whoOf(s) .. ": abort, RTB. " .. labelOf(s, gs) .. " " .. why_txt .. ".", gt.you)
+      sayBy(whoOf(s), whoOf(s) .. ": abort, RTB. " .. labelOf(s, gs) .. " " .. why_txt .. ".", gt.you)
     end
   end
   for _, gt in ipairs(gs.gates) do
@@ -1348,8 +1431,8 @@ local function resume(gs, how)
   end
   for _, gt in ipairs(gs.gates) do
     if gt.dead then
-      if gs.holdWhy == "air" then say(whoOf(s) .. ": " .. labelOf(s, gs) .. ", the air is clear. Go, go, go.", gt.you)
-      else say(whoOf(s) .. ": " .. labelOf(s, gs) .. " radars are down. Go, go, go." .. (torsUp(gs) and " A Tor is still up on the run-in, watch it." or ""), gt.you) end
+      if gs.holdWhy == "air" then sayBy(whoOf(s), whoOf(s) .. ": " .. labelOf(s, gs) .. ", the air is clear. Go, go, go.", gt.you)
+      else sayBy(whoOf(s), whoOf(s) .. ": " .. labelOf(s, gs) .. " radars are down. Go, go, go." .. (torsUp(gs) and " A Tor is still up on the run-in, watch it." or ""), gt.you) end
     end
   end
   dump()
@@ -1361,8 +1444,8 @@ local function holdGroups(gs)
   gs.holdWhy = gateBlind(gs) and "air" or "radars"
   for _, gt in ipairs(gs.gates) do
     if gt.dead then
-      if gs.holdWhy == "air" then say(whoOf(s) .. ": " .. labelOf(s, gs) .. ", red fighters still up ahead. Hold outside, rechecking.", gt.you)
-      else say(whoOf(s) .. ": " .. radarLabel(gs, labelOf(s, gs)) .. " radars still up. Hold outside, rechecking.", gt.you) end
+      if gs.holdWhy == "air" then sayBy(whoOf(s), whoOf(s) .. ": " .. labelOf(s, gs) .. ", red fighters still up ahead. Hold outside, rechecking.", gt.you)
+      else sayBy(whoOf(s), whoOf(s) .. ": " .. radarLabel(gs, labelOf(s, gs)) .. " radars still up. Hold outside, rechecking.", gt.you) end
     end
   end
   for _, gt in ipairs(gs.gates) do

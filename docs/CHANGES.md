@@ -1,5 +1,101 @@
 # CHANGES.md
 
+## v0.41.777, README screenshots refreshed
+The README's Overview, Missions, Settings (Mission Build, DCS Integration) and kneeboard pictures are re-rendered from this version, so they match what the app and the cards show now. Nothing else changed.
+
+## v0.41.776, F-14B(U) target waypoint is the plain Surface Target again
+In the F-14B(U), the TGT waypoint is again only your Surface Target (ST), as before v0.41.758. The extra LANTIRN mark it carried did not reach the pod, so you still had to make TGT the pod's waypoint yourself, and it could cost the ST designation. To point the pod at the target, make TGT a LANTIRN waypoint on the CDNU and step the pod to it.
+
+## v0.41.775, runway strikes aim at the runway
+On a runway strike, your TGT waypoint (and the JDAM coordinates it gives) was on the airfield's garrison, a few hundred metres beside the strip, so your bombs hit the guns and trucks and never counted on the runway. TGT is now the middle of the runway, where the AI's bombs already go. The fighters covering a runway strike now face the next enemy field instead of the one being bombed.
+
+## v0.41.774, F-14 Setup Bombs switched off
+In the F-14, Jester no longer sets up your bombs or points the LANTIRN at the target by himself: you (or your RIO) set up the stations, the pod and the JDAM coordinates. The RIO navigation (your waypoints, F10 > Other > RIO Enhancements) is unchanged, and your bombs' fuze delay is still set for the target in the mission. Nothing to reinstall.
+
+## v0.41.773, the briefing names your squadron
+The Mission section of the briefing has one more line: your squadron, your flight's callsign, and the carrier you fly from or the field you are based at (for example "Squadron: VF-31 'Tomcatters', callsign Springfield 1, aboard USS Stennis (CVN-74)."). A carrier squadron moved ashore after its ship was lost names its field. Routes, units and the kneeboard are unchanged.
+
+## v0.41.772, DCS comes to the front after Launch DCS Into the Sortie
+With the Experimental setting "Launch DCS Into the Sortie" on, SQE brings the DCS window to the front when it opens, and once more when the sortie has loaded (or, on the local server, when you are in your slot), even if you clicked another window while DCS was loading. It does this only when DCS is not already in front, and never after that, so it does not fight you. In VR you no longer have to take the headset off to find DCS.
+
+## v0.41.771, F-14 Setup Bombs runs by itself
+In the F-14, the RIO's Setup Bombs no longer has an F10 menu item. Once the LANTIRN is on, Jester still points it at the target and designates. Once you are airborne, he checks the pod is on the target, then arms the bomb stations: weapon wheel, attack mode manual, singles, the fuze, and JDAM coordinates in the F-14B(U). Nothing to reinstall: the RIO script in Settings is unchanged.
+
+## v0.41.770, lettered buildings on supply strikes
+A strike on a supply site with several buildings now marks each one on the F10 map as Building A, B, C and so on. A is your TGT point. Kneeboard page 2 lists them with lat/long and bearing and distance from TGT, so the flight can share them out. To send a wingman at one, designate it with your pod and use Engage > My Target. Routes and AI tasks are unchanged.
+
+## v0.41.769, guides brought up to date
+The Player Guide and the Campaign guide now describe the EGR point on station routes, the RCV point on the way home to the carrier, how the divert field is chosen, AI Fuel Management for your wingmen and the quiet chime under DCS-FlightOps. The Campaign guide's unflown air fights and its Syria war lengths match the current war sim.
+
+## v0.41.768, kneeboard: no divert row, bullseye position shown
+The waypoint table no longer has a DIVERT row: the divert field is in the recovery block, the briefing and on COMM2 CH3. The BULLS row now shows the bullseye's position. It is still not a waypoint in your jet.
+
+## v0.41.767, no tanker row on the kneeboard
+The kneeboard's waypoint table no longer has a TKR row. The tanker's TACAN, radio channel, height and speed are in the card's notes and the briefing, so you find it on the A/A TACAN.
+
+## v0.41.766, no waypoints after home
+Your flight's route no longer carries DIVERT, TKR and BULLS after the landing point, in any jet. They stay on the kneeboard (WP "-"). The briefing and the card give the tanker's TACAN. Your AI wingmen may have counted those points when working out their fuel, and called bingo early.
+
+## v0.41.765, the plain F-14B's wingmen fly the RCV point too
+In the plain F-14B, the RCV point on the way home to the boat is now in the flight's route after waypoint 3, so your AI wingmen hold 10,000 ft to it instead of sinking to 6,000 ft. Your jet may not show it as a waypoint. Fly to it on the boat's TACAN: the card's by-hand page gives the radial and distance.
+
+## v0.41.764, the kneeboard shows the EGR of station routes
+Since v0.41.761 TARCAP, sweep and escort routes have an EGR point after the station, but the kneeboard left it out, so the waypoint numbers after CAP2 were one short. In the plain F-14B, waypoint 3 was missing from the card. The card now lists EGR, and its numbers match the jet again.
+
+## v0.41.763, your carrier flight gets the RCV point home
+Your own flight going home to the boat now has the same RCV point as the AI flights: 30 nm out at 10,000 ft, then down to the boat. Before, your AI wingman dropped to 6,000 ft from EGR and fell behind; with the point it stays on your wing at height. It is on the kneeboard. In the plain F-14B it is on the card only (enter it by hand), like a turn point.
+
+## v0.41.762, carrier flights keep their route home
+The landing point on the carrier now names the ship the way the Mission Editor does. Before, DCS could not use it: flights going home to the boat dropped their route at the point before the landing and flew home on DCS's own course instead.
+
+## v0.41.761, an EGR point on every station route
+TARCAP, sweep, CAP and escort flights that go home from their station now have an EGR point on the way home, about 10 nm past the station, so AI Fuel Management can turn unlimited fuel back on when they leave. The route itself does not change shape. In the plain F-14B, a TARCAP's waypoint 3 is now that EGR and the station is the IP nav point, as for escorts.
+
+## v0.41.760, AI fuel management for your wingmen too
+With Settings > AI Fuel Management on, your own AI wingmen now get the same fuel rule as the AI flights: unlimited until the push, real fuel in the fight, unlimited again from egress. With the setting off (as before) nothing changes.
+
+## v0.41.759, a shorter RIO menu
+In the F-14, F10 > Other > RIO Enhancements now lists Turnpoints first, then Your Nav and My Nav. Setup Bombs is one command at the bottom instead of a submenu with Arm Singles and Arm Pairs: it arms singles for every bomb.
+
+## v0.41.758, the LANTIRN goes to the target by itself
+In the F-14, once the LANTIRN is on and ready, Jester now points it at your TGT point, zooms in and designates it without being asked. In the F-14B(U) the TGT waypoint is now one of the pod's LANTIRN waypoints, so the pod steps straight to it; Arm Singles / Arm Pairs leave it there. Reinstall RIO Enhancements (Settings > DCS Integration): the radar script on your PC has changed.
+
+## v0.41.757, a safer divert
+The divert field on your card is no longer simply the one nearest home. SQE now prefers a field whose straight line from the target area and from home stays clear of red SAM sites, short-range ones and those travelling with the ground columns included, as long as it is no more than 100 nm farther than the nearest. A jet that leaves the package flies straight there.
+
+## v0.41.756, Setup Bombs sets the attack mode to manual
+Arm Singles and Arm Pairs now have Jester turn the attack mode knob to MAN for every bomb. It went to CMPTR TGT before, which the F-14 manual does not allow for JDAMs.
+
+## v0.41.755, one set of tanker numbers
+The tanker's details now agree everywhere. The kneeboard's tanker point gives the height and speed the tanker really flies (it gave your own jet's refuelling height, 20,000 ft in the F-14, while the S-3B orbits at 12,000), plus its TACAN and radio channel. The COMMS page shows the tanker's TACAN, and the tanker and AWACS are called by the names they answer to on the radio (Shell 1-1, not Shell 31-1). The Mission Editor now shows their real frequency.
+
+## v0.41.754, F-14 Setup Bombs in every F-14
+The RIO's Setup Bombs menu was never built into F-14B(U) missions (the target waypoint has another name in that jet) or into plain F-14B missions (the target is a navigation point there, not a waypoint). Every F-14 strike that carries bombs now gets it; in the plain F-14B Jester points the LANTIRN at the ST point.
+
+## v0.41.753, F-14 Setup Bombs with the pod already on
+If the LANTIRN is already on when the mission starts, the RIO's Setup Bombs menu now shows within a couple of seconds. Before, a pod that was up at spawn never brought the menu.
+
+## v0.41.752, the war's air fight refitted on the new cover track
+The war sim's air fights for packages nobody flies were fitted before the cover race-track changed. With the new track, plain strikes and CAS meet far fewer red fighters, and blue loses fewer jets to air, in DCS. The sim now follows: plain strikes lose and cost red far fewer jets, DEAD and SEAD packages meet a little fewer fighters, and blue's air losses are lower.
+
+## v0.41.751, quiet chime under DCS-FlightOps
+While DCS-FlightOps is running and voicing the radio calls, SQE no longer plays its chime over the voice. The subtitles stay as they were, so FlightOps can read them; without FlightOps nothing changes.
+
+## v0.41.750, radio calls follow the radio
+You no longer see every flight's Fox, Magnum, Rifle and Bombs away. Only your wingmen's weapon calls, hits and splashes reach you, one call per volley with the count ("Magnum, two, ..."), on your flight's frequency. The AWACS and the other flights' reports (on station, pushing, a site down, damage) come on the AWACS frequency. With Settings > Radio Calls Need a Tuned Radio on (it was AWACS Calls Need a Tuned Radio), each needs a radio on its frequency; the F/A-18C and F-14B are read on both radios.
+
+## v0.41.749, Campaign guide: PUSH and the race-track
+The Campaign guide now explains where PUSH lies, how a TARCAP's or escort's race-track runs (CAP1 at the rear, hot leg first, CAP2 the station) and the carrier's recovery aids, Link 4 included.
+
+## v0.41.748, the carrier's Link 4 frequency on the kneeboard
+The carrier has always sent Link 4 on 336.0 MHz, but SQE printed it nowhere. The kneeboard's RECOVERY line for the boat and the briefing's recovery line now give it next to the TACAN and ICLS, for the F-14's DATA LINK panel.
+
+## v0.41.747, PUSH is 10 nm from the marshal
+The PUSH point now lies 10 nm from the marshal point toward the target on every route (it was 40 % of the way to the IP, 10 nm at most), so there is over a minute of straight flight to hit the push time. AI flights' side-by-side lanes at PUSH no longer cut that leg short: about one AI flight in five had its PUSH 7 to 9.5 nm out.
+
+## v0.41.746, TARCAP and escort stations: the first leg is the hot one
+A TARCAP's or escort's race-track now starts behind its station: you arrive at CAP1, the end away from red's fighters, and fly the hot leg, nose on red, to CAP2, which is the station itself. The leg is 10 nm (the TARCAP's was 5). The station end keeps clear of the SAM rings even when an AI flight turns late past it, and the cover is timed to be on the station (CAP2) before the strikers reach their IP. Sweeps and the support CAPs keep their tracks.
+
 ## v0.41.745, strikes, SAM losses and intercepts you do not fly, as DCS shows them
 More of the war you do not fly now follows the 56 test turns flown all-AI in DCS: supply strikes take about half a site, not four fifths; strikes behind a SEAD hit seven times in ten; strikes with their own SEAD escort and Standoff Strikes have their own measured odds; jets lost to SAMs and ground fire match DCS for each kind of package (more for close air support and strikes behind a SEAD, fewer for Standoff DEAD); intercepts of red's raids cost about one blue jet in seven. Syria's Level 3 red flies mostly MiG-29S now, with room again for its Su-24M bombers (about 70, against 28 Su-25s); Level 3 stays a hard fight on both maps.
 

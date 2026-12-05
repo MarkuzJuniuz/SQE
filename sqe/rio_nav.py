@@ -113,7 +113,7 @@ def plain_legs(rows: list, labels: dict, points: list, nav_points: list, turnpoi
 
 def bu_legs(rows: list, labels: dict, points: list) -> list:
     """The F-14B(U): every route point is a numbered waypoint in the jet, in flight plan order; the number is its place in `points` (the takeoff is 0). A row with no point there is left out.
-    Every card row after RTB (DIVERT, TKR, BULLS) is a point after the landing one, so RTB is that many places before the end."""
+    The landing point is the last point in the jet (S263c: DIVERT, TKR and BULLS are on the card only, after RTB there)."""
     legs = []
     for index, row in enumerate(rows):
         name, x, y, planned_s = row
@@ -121,8 +121,7 @@ def bu_legs(rows: list, labels: dict, points: list) -> list:
             continue
         number = None
         if name == "RTB":
-            rows_after = len(rows) - 1 - index
-            number = len(points) - 1 - rows_after
+            number = len(points) - 1
         else:
             for slot in range(1, len(points)):
                 if _near(x, y, points[slot][0], points[slot][1]):
@@ -508,9 +507,8 @@ if can_write() then
   write_file("__REQUEST__", "")
   write_file("__OVERRIDE__", "")
 end
-__MENU_LUA__missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", rio_menu, your_nav)
-missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", rio_menu, my_nav)
-if #turnpoints > 0 then
+-- S265 (XO 2026-12-02): Turnpoints on top, then Your Nav, My Nav (Setup Bombs runs by itself since v0.41.771, no menu item)
+__MENU_LUA__if #turnpoints > 0 then
   local menu = missionCommands.addSubMenuForGroup(GROUP, "__TURNPOINTS_TITLE__", rio_menu)
   local on_page = 0
   for _, item in ipairs(turnpoints) do
@@ -522,6 +520,8 @@ if #turnpoints > 0 then
     on_page = on_page + 1
   end
 end
+missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", rio_menu, your_nav)
+missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", rio_menu, my_nav)
 timer.scheduleFunction(function(_, t)
   local ok, problem = pcall(tick)
   if not ok then env.info("SQE RIO navigation: " .. tostring(problem)) end

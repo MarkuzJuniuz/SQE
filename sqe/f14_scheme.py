@@ -9,7 +9,8 @@ Which planner point becomes which (XO 2026-11-21, from his Jester screenshot: th
   ground (STRIKE):  IP = the IP;  ST = TGT.  DESC, LOW, REL / JSOW / SLAM are card-only (the last two and DESC are AI-only anyway).
   fighter jobs with a station (TARCAP, escort, sweep, fleet defence):  DP = CAP2 (the other end of the racetrack).  With an EGR (an escort): 3 = EGR and IP = CAP1; without one: 3 = CAP1.  ST = the package's ground target where it has one (a TARCAP or escort of a strike, DEAD or CAS package).  A BARCAP has no MSHL or PUSH: CAP1 and CAP2 are waypoints 1 and 2, no IP / DP / ST.
   a fighter job with no station (it flies a strike-shaped route):  IP = its IP point, ST = TGT, 3 = EGR.
-Every other planner point (DEP, AVD, ...) and the trailing DIVERT / TKR / BULLS are card-only: the tanker is found by its TACAN (COMMS), the bullseye is in the jet.
+Every other planner point (DEP, AVD, ...) and DIVERT / TKR / BULLS (card-only in every jet since S263c) are card-only: the tanker is found by its TACAN (COMMS), the bullseye is in the jet.
+One exception, added by the builder (S264c): the RCV point on the way home to the boat stays in the group after waypoint 3 for the AI wingmen; the pilot flies to it on the boat's TACAN.
 Pure functions, no pydcs."""
 from __future__ import annotations
 
