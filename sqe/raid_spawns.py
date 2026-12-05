@@ -1464,10 +1464,12 @@ class RaidSpawns:
                                else task.Bombing(mapping.Vector2(aim_x, aim_y), expend=task.Expend.All, group_attack=True))
                         ca_ = task.ControlledTask(tk_)
                         ca_.stop_after_time(int(hit_s + shift + KH59_WINDOW_S)); wp.tasks.append(ca_)
+                    # S275: every jet drops its whole load (Expend All, group attack). With DCS's defaults only the leader attacked: one bomb on a point, his own
+                    # load on a runway, the wingmen nothing (S250 box probes 2026-12-05, Su-24M and Su-30 alike), while the war sim counts every jet that gets through
                     elif land and apt is not None:
-                        wp.tasks.append(task.BombingRunway(airport_id=apt.id))
+                        wp.tasks.append(task.BombingRunway(airport_id=apt.id, expend=task.Expend.All, group_attack=True))
                     elif land and aim:
-                        wp.tasks.append(task.Bombing(mapping.Vector2(dx, dy)))
+                        wp.tasks.append(task.Bombing(mapping.Vector2(dx, dy), expend=task.Expend.All, group_attack=True))
                     elif cvg is not None and cls is planes.Tu_22M3:
                         ca_ = task.ControlledTask(task.AttackGroup(cvg.id, group_attack=True, expend=task.Expend.All) if standoff else task.AttackGroup(cvg.id))      # v0.41.248: the whole group fires everything at once (XO: saturate, then home)
                         if standoff:                           # v0.41.248: fire from the launch point, then leave; the task ends after the window whatever is left

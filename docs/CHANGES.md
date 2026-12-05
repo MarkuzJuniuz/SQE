@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.780, every jet in a red bomb raid drops its bombs
+In the missions you fly, only the leader of a red bomb raid used to attack: one bomb on a depot or on troops, his own load on a runway, and his wingmen dropped nothing. Now every jet in the raid drops its whole load, as the war's own results already assumed, so a red raid that gets through to your depots, troops or runway does real damage. Red's Kh-59M, anti-radiation and bomber raids were not affected.
+
 ## v0.41.779, Lutorin's works on the Black Sea coast
 At Levels 2 and 3 the Caucasus war can now also be won by destroying Lutorin's five shore plants (Adler, Tuapse, Gelendzhik, Novorossiysk) or by breaking Russia's supply, as in Syria; the march to Sochi (and Krymsk) still wins too. A plant in a city you take is yours and never works again. The Level 2 and 3 stories tell who Lutorin is here. With nobody flying the wars now run about 11 days at Level 1, 15 at Level 2 and five weeks at Level 3, where about three in four are won.
 
