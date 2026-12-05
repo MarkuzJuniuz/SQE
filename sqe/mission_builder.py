@@ -171,6 +171,23 @@ A2G_WEAPONS = 14 | 240 | 768 | 4161536 | 30720
 ECM_READ = {"F-16C", "A-10C", "A-10C2"}      # jets whose jammer `data/sqe_ecm_export.lua` can read (both A-10C keys fly DCS's A-10C II)
 SHOOTS_BACK = {"F-16C", "FA-18C", "F-14BU", "F-14B", "F-15E"}
 RELIEF_BACK_NM = 12            # v0.41.78: a relief sortie appears this far behind its station (toward its base) and flies up to it (judgment call)
+RELIEF_ON_STATION_NM = 5       # GUARDROT: a relief counts as on station within this distance of its orbit point; then the pair it relieves goes home (judgment call: well inside RELIEF_BACK_NM)
+# GUARDROT: the mission-start function the support CAPs' orbit tasks stop on (`_chain_rotation`). A late-activated relief not yet active, or one shot down, never counts.
+RELIEF_ON_LUA = """-- SQE GUARDROT: is a relief sortie on its station yet? (the pair it relieves stays until it is)
+function SQE_RELIEF_ON(name, x, z, radius)
+  local group = Group.getByName(name)
+  if group == nil or not group:isExist() then return false end
+  for _, unit in ipairs(group:getUnits()) do
+    if unit:isExist() and unit:isActive() then
+      local point = unit:getPoint()
+      local dx = point.x - x
+      local dz = point.z - z
+      if dx * dx + dz * dz <= radius * radius then return true end
+    end
+  end
+  return false
+end
+"""
 SPAWN_SEP_M = 2000            # airborne flights never appear closer than this to each other (same height band, same minute)
 
 
@@ -419,6 +436,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._raid_xy = []                              # v0.41.220: where each raid scramble's raiders are going (the supply circle runs round these too)
         self._bld_xy = {}                   # v0.41.309: supply site id -> where its buildings stand (`_place_buildings`), the Standoff Strike aims at them
         self._bld_letters = []              # the player's strike target's buildings as [(letter, x, y)], A = the TGT building (`building_marks`)
+        self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
+        self._relief_ct = {}                # GUARDROT: id(relief flight) -> (its orbit task, station x, station y), to chain the rotation
+        self._rotation_on = False           # GUARDROT: some orbit task waits for a relief: the mission needs `RELIEF_ON_LUA`
         self._ramp_tasks = []               # v0.41.329: the counter-air Bombing tasks made before the jets spawn; `_retarget_ramp_tasks` re-aims them
         self._ramp_pts = []                 # v0.41.313: the parked static jets' positions of this mission (counter-air strike)
         self._supply_built = set()                      # v0.41.209: blue supply sites already put on the map this mission (a raid target is one)
@@ -769,9 +789,18 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             full_ = int(max(src_["full"], last_home))
             if full_ <= src_["end"]:                                         # its first sortie covers the whole mission
                 ct_.stop_after_time(full_)
+                chain_ = []
             else:
-                self._spawn_reliefs(src_, full_, manifest, despawn)          # v0.41.78: the rest of the time is flown by relief sorties
-            self._spawn_replacement(src_, min(full_, src_["end"]), full_, manifest, despawn)         # v0.41.79: one standby pair per support CAP
+                chain_ = self._spawn_reliefs(src_, full_, manifest, despawn)          # v0.41.78: the rest of the time is flown by relief sorties
+            standby_ = self._spawn_replacement(src_, min(full_, src_["end"]), full_, manifest, despawn)         # v0.41.79: one standby pair per support CAP
+            standby_ct_ = None
+            if standby_ is not None and id(standby_) in self._relief_ct:
+                standby_ct_ = self._relief_ct[id(standby_)][0]
+            self._chain_rotation(ct_, chain_, full_, standby_ct_)            # GUARDROT: each pair waits on station for its relief
+        if self._rotation_on:
+            rule_ = triggers.TriggerStart(comment="SQE support CAP rotation")
+            rule_.add_action(action.DoScript(String(RELIEF_ON_LUA)))
+            self.m.triggerrules.triggers.append(rule_)
         # v0.41.38 (XO 2026-10-20): a TARCAP / escort stays until the LAST ground-attack flight of its own package is off target (+ the usual after-time),
         # not just until its own station time (when the player flew the TARCAP, tgt was the TARCAP's own station: it left 7.5 min after arriving)
         own_ = [((tx, ty), max(striker_tots))] if striker_tots else []
@@ -1164,14 +1193,14 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 self._spawn_cas_support(xp, plan2, geom2, manifest)
             tot = max(tots) if tots else tg2.eta_s
             # DONE on the kneeboard: when the package's flights are really home, from their spawned routes. The planner route's time (rtb2) can
-            # fall before the TOT: a raid intercept's route is re-timed to its scramble station. rtb_s stays rtb2 (the support CAPs' stay reads it).
+            # fall before the TOT: a raid intercept's route is re-timed to its scramble station. rtb_s too: the support CAPs stay until then (`last_home`, GUARDROT).
             done_s = rtb2
             for f in xp.flights:
                 home_s = self._home_s.get(id(f))
                 if home_s is not None and home_s > done_s:
                     done_s = home_s
             out.append({"id": xp.id, "number": xp.number, "objective": xp.objective.description, "type": xp.objective.type.value, "title": xp.title, "txy": (tx2, ty2),
-                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(done_s), "tot_s": tot, "rtb_s": rtb2, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
+                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(done_s), "tot_s": tot, "rtb_s": done_s, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
                         "flights": ", ".join(f"{f.callsign} {f.count}x{f.aircraft}" for f in xp.flights)})
         self._merged_units += self._counts()["units"] - prev_
         if prev_id is not None:
@@ -1498,8 +1527,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                             else:
                                 n_s += len(grp.units); g += 1
                             continue
-                        dz_ = getattr(grp, "id", None) in self._dormant
                         g += 1; u += len(grp.units)
+                        if getattr(grp, "id", None) in self._relief_gids:
+                            continue                                 # GUARDROT: a support CAP's relief sortie is outside the unit limit (counted in units_total only)
+                        dz_ = getattr(grp, "id", None) in self._dormant
                         u_w += len(grp.units) * (DORMANT_WEIGHT if dz_ else 1)
         st_ = int(math.ceil((w + n_s) * self.o.wreck_static_weight))
         return {"groups": g, "units": int(math.ceil(round(u_w, 6))) + st_, "units_total": u + st_, "wrecks": w, "statics": n_s}
@@ -1981,25 +2012,49 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx = src["ctx"]
             self._spawn_flight(src["package"], nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
             ent["rf"] = self._flag_n
-        else:
-            self.warns.append(f"{f0.callsign}: no standby pair (unit limit or no free callsign)")
+            self._cover.append(ent)
+            return nf
+        self.warns.append(f"{f0.callsign}: no standby pair (unit limit or no free callsign)")
         self._cover.append(ent)
+        return None
 
-    def _spawn_reliefs(self, src, full, manifest, despawn):
+    def _chain_rotation(self, first_ct, chain, full_s, standby_ct=None) -> None:
+        """GUARDROT (XO 2026-12-05: "for HVAACAP the guards should be in rotation. The current won't go home until relief has come."): each sortie of a support
+        CAP (HVAACAP, base BARCAP) orbits until the next one is on station (within RELIEF_ON_STATION_NM of its orbit point, `SQE_RELIEF_ON`), not until a clock
+        time; its clock stop moves to `full_s`, the end of the cover, as a backstop. Losses, winchester and bingo still send a pair home (the hook's flag, DCS's
+        own fuel). The last sortie keeps its own stop time. The first sortie's standby (`_spawn_replacement`) waits for the first relief the same way."""
+        orbit_tasks = [first_ct]
+        for entry in chain:
+            orbit_tasks.append(entry[1])
+        radius_m = int(RELIEF_ON_STATION_NM * NM)
+        for index in range(len(chain)):
+            name, _orbit_task, x, y = chain[index]
+            safe_name = name.replace("\\", "").replace('"', "")
+            # DCS points are x north, z east (pydcs's x, y)
+            predicate = 'return SQE_RELIEF_ON ~= nil and SQE_RELIEF_ON("%s", %.1f, %.1f, %d)' % (safe_name, x, y, radius_m)
+            waiting = [orbit_tasks[index]]
+            if index == 0 and standby_ct is not None:
+                waiting.append(standby_ct)
+            for orbit_task in waiting:
+                orbit_task.stop_after_time(int(full_s))
+                orbit_task.stop_if_lua_predicate(predicate)
+            self._rotation_on = True
+
+    def _spawn_reliefs(self, src, full, manifest, despawn) -> list:
         """v0.41.78: the relief sorties of one support CAP: sortie k starts k * (E - HANDOVER_MIN) after the mission began and flies E minutes (the last
         one only to `full`, the time the mission needs cover until). Each is a copy of the flight with its own callsign, late-activated, on the same
-        station. The background war does not track these (no replacement of losses yet: v0.41.79)."""
+        station. The background war does not track these (no replacement of losses yet: v0.41.79).
+        GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): reliefs are outside the unit limit (`_relief_gids`, `_counts`), so none is left out for it.
+        -> [(group name, orbit task, station x, station y)] in order, for `_chain_rotation`."""
         f0, package, E = src["f"], src["package"], src["E"]
         step = E - barcap.HANDOVER_MIN * 60
         used = {x.callsign for x in package.flights} | {x.callsign for x in getattr(self, "_relief_names", [])} | {x.callsign for x, _g in self.flight_groups}
         names = getattr(self, "_relief_names", None)
         if names is None:
             names = self._relief_names = []
+        chain = []
         k, start = 1, step
         while start < full - 300:
-            if f0.count > self._units_room():
-                self.warns.append(f"{f0.callsign}: relief sorties left out to stay under the {self.o.max_units}-unit limit")
-                break
             nf = copy.deepcopy(f0)
             nm, no = f0.callsign.rsplit(" ", 1)
             alln = used | {x.callsign for x in names}
@@ -2012,9 +2067,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             nf.relief = {"k": k, "start": int(start), "end": int(min(start + E, full))}
             names.append(nf)
             plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx = src["ctx"]
-            self._spawn_flight(package, nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
+            group, _tot = self._spawn_flight(package, nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
+            if group is not None:
+                self._relief_gids.add(group.id)
+                orbit = self._relief_ct.get(id(nf))
+                if orbit is not None:
+                    chain.append((group.name, orbit[0], orbit[1], orbit[2]))
             k += 1
             start += step
+        return chain
 
     def _add_station_egr(self, wps, spec, base, geom) -> bool:
         """S267: a route with a station (an orbit point, a CAP race-track) and no EGR gets one on its leg home: STATION_EGR_NM past the last station point
@@ -2894,6 +2955,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             elif w.action == "CAPORBIT":
                 ct = task.ControlledTask(task.OrbitAction(int(w.alt_ft * FT), int(w.speed_kts * KPH)))
                 ct.stop_after_time(stop); wp.tasks.append(ct)
+                if f.tag and getattr(f, "relief", None):
+                    self._relief_ct[id(f)] = (ct, w.x, w.y)           # GUARDROT: the sortie before it waits for this one on station
                 if f.tag and not getattr(f, "relief", None):
                     self._sup_cts.append(ct)
                     self._ct_flight[id(ct)] = f.callsign
