@@ -270,7 +270,9 @@ that way even when the anti-radiation raids cannot go.
 A **raid** is a package that red actually plans: a Su-24M strike (a Su-30 strike at Level 3) on a field, a supply site, a garrison or a
 troop column, with escorts. Whether a raid goes in depends on whether red has the jets: nothing is rolled once you click
 Fly. Some raids are **unwarned** (25%, 35% and 45% at Levels 1, 2, 3) and come with no warning. Blue sees a raid when an AWACS
-(the E-3 or the E-2C) is on orbit that turn; with none up it still sees one in a quarter of cases. A raid blue does not see
+(the E-3 or the E-2C) is on orbit that turn: the E-3 sees every raid in the theatre, the carrier's E-2C one whose last 100 nm come within its radar's reach
+(about 150 to 180 nm, by the raid's types) of its orbit, 30 nm from the carrier toward red's nearest fighter field (over the carrier when that spot
+is not safe). With none up blue still sees a raid in a quarter of cases. A raid blue does not see
 is not listed as an Intercept job and is settled by the war simulation against blue's planned patrols alone.
 
 An intercept you do not fly is a fighter fight when the raid has an escort: about one intercepting jet in seven is lost, and well over half of red's escorts and
@@ -407,6 +409,8 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   sectors and the last 100 nm of each red raid's way in. It starts from the rear base (Kutaisi on the Caucasus, Paphos on Syria) and stays under cover when it can: within 30 nm of a defended
   field or the carrier group, or within 25 nm of a blue BARCAP that has a pair flying that turn. The tanker sits forward on the way home, under the same cover where it can, clear
   of SAM rings and red's scramble circles.
+* **The briefing says where the AWACS picture ends.** When your target is beyond the AWACS's reach for a small fighter (about 180 nm for the E-3, 150 for the E-2C) from
+  the middle of its orbit, COMMS in the briefing and INTELLIGENCE on the card say about how far short of the target the picture ends: past that, you are on your own radar.
 * **Both prefer cover to distance from raids.** The tanker's track tries to stay at least 50 nm from the routes a red raid flies and 100 nm from the route of a red fighter sweep;
   the AWACS tries to stay 40 nm from a raid's route and 100 nm from a sweep's. Cover comes first: the AWACS moves to the covered spot (up to 150 nm from its rear station, at least 90 nm from
   red's nearest fighter field and never off the map) that sees most of the fight, then the one with the most room from those routes; it gives up a little of that room

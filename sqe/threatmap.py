@@ -345,6 +345,54 @@ def _awacs_best_serving(state, x, y, fh):
     return best_full[4], best_full[5]
 
 
+HAWKEYE_UP_NM = 30      # AWACSREACH step 4 (XO decision 3, 2026-12-05): the E-2C orbits this far from the carrier toward red's nearest fighter field: 30 nm more reach for a radar of 150 to 178 nm,
+                        # still well inside the group's SM-2 cover (`raids.AWACS_DASH_SHIP_SAM_NM` 70); judgment call
+
+
+def hawkeye_station(state):
+    """AWACSREACH step 4: where the carrier's E-2C orbits in the war sim -> (x, y), or None without a carrier. HAWKEYE_UP_NM from the carrier toward red's nearest fighter field
+    (`fighter_bases`), when that spot passes the E-3's hard limits: inside the map (AWACS_MAP_MARGIN_NM), outside SAM rings and red fields (`spot_slack`), at least AWACS_RED_MIN_NM from
+    red's nearest fighter field, and its racetrack (across the threat axis) AWACS_RAID_NM / AWACS_SWEEP_NM clear of this turn's raid / sweep lines. Otherwise right over the carrier,
+    as before. Reads the state only."""
+    from . import theatres
+    carrier = None
+    for base in state.bases.values():
+        if base.kind == BaseKind.CARRIER:
+            carrier = base
+            break
+    if carrier is None:
+        return None
+    red_fields = fighter_bases(state)
+    if not red_fields:
+        return carrier.x, carrier.y
+    nearest = None
+    nearest_nm = 1e9
+    for field_x, field_y in red_fields:
+        field_nm = math.hypot(field_x - carrier.x, field_y - carrier.y) / NM
+        if field_nm < nearest_nm:
+            nearest_nm = field_nm
+            nearest = (field_x, field_y)
+    threat_heading = math.atan2(nearest[1] - carrier.y, nearest[0] - carrier.x)
+    spot_x = carrier.x + HAWKEYE_UP_NM * NM * math.cos(threat_heading)
+    spot_y = carrier.y + HAWKEYE_UP_NM * NM * math.sin(threat_heading)
+    top, bottom, left, right = theatres.map_edges()
+    edge = AWACS_MAP_MARGIN_NM * NM
+    if not (bottom + edge <= spot_x <= top - edge and left + edge <= spot_y <= right - edge):
+        return carrier.x, carrier.y
+    red_nm = 1e9
+    for field_x, field_y in red_fields:
+        red_nm = min(red_nm, math.hypot(field_x - spot_x, field_y - spot_y) / NM)
+    if red_nm < AWACS_RED_MIN_NM:
+        return carrier.x, carrier.y
+    if spot_slack(state, spot_x, spot_y, (carrier.x, carrier.y)) < 0:
+        return carrier.x, carrier.y
+    lines, sweep_lines = raid_lines_from_booked(state)
+    front_heading = math.degrees(threat_heading)
+    if _awacs_margin_with(spot_x, spot_y, front_heading, lines, sweep_lines, AWACS_RAID_NM, AWACS_SWEEP_NM) < 0:
+        return carrier.x, carrier.y
+    return spot_x, spot_y
+
+
 AWACS_RAID_NM = 40          # S188: the AWACS racetrack stays this far from the lines this turn's red raids fly (escort fighters' radar and missile reach plus the AWACS's turn-away time; judgment call, no source: S174 and S183 runs lost it to raid escorts)
 AWACS_SWEEP_NM = 100        # S189 (XO 2026-11-24, fair play: red sweeps may hunt the tanker and the AWACS, so they keep their distance): the AWACS racetrack stays this far from the route a red sweep flies (its field to the raid's target). Measured in the S174 and S183 runs: a red sweep shot the AWACS and the tanker while 93 to 217 km (50 to 117 nm) from its own bombers; 100 nm is round the farthest of them, judgment call
 TANKER_SWEEP_NM = 100       # S189: ...and the same for a tanker track

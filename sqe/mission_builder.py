@@ -39,6 +39,7 @@ from .words import strength_word
 TUNE_PARAMS = {"F-16C": ("COMM1_FREQ",), "A-10C": ("UHF_FREQ",), "A-10C2": ("UHF_FREQ",), "FA-18C": ("COMM1_FREQ", "COMM2_FREQ"), "F-14BU": ("COMM1_FREQ", "COMM2_FREQ"), "F-14B": ("COMM1_FREQ", "COMM2_FREQ")}   # v0.41.215: the player's radios SQE can read (XO's probes 2026-10-28 / 30); the F-15C (FC3) has none
 # S261: jets whose radio that holds the flight frequency (COMM2, the VHF band) SQE can read. The F-16C and A-10C carry it on the VHF radio, which reads nothing: no check, always tuned
 FLIGHT_TUNE_READABLE = ("FA-18C", "F-14B", "F-14BU")
+AWACS_PICTURE_MIN_NM = 10      # AWACSREACH step 6a: the briefing says where the AWACS picture ends only when it ends at least this far short of the target (judgment call)
 TUNE_BAND_MHZ = 0.05           # v0.41.215: tuned = within this much of the AWACS frequency (judgment call; the probe used 0.1)
 from .debrief import Manifest, install_hook, site_targets
 from .difficulty import Difficulty, ai_skill
@@ -907,6 +908,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 channel_text = f" ({tanker_channel})"
             x["tkr_line"] = (f"Tanker {t1_.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz{channel_text}, "
                              f"{t1_.altitude_ft:,} ft, {t1_.speed_kts} kt. It is not a waypoint: find it on the A/A TACAN.")
+        awacs_line = self._awacs_picture_line(tx, ty)
+        if awacs_line:
+            x["awacs_line"] = awacs_line
         text = brief.build_text(st, package, tl, plan, self.rng, (tx, ty), x)
         m.set_description_text(text["full"])
         m.set_description_bluetask_text(text["blue_task"])
@@ -949,7 +953,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                    "numbering": (("0 for the start point, then 1, 2, 3, HB = landing. IP / ST / DP / HA are navigation target points (DP = CAP2, ST = the package target, HA = the hostile area); every other point is on this card only" if self._f14ab else
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
-                   "tkr_line": x.get("tkr_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
+                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
                    "buildings": (self._building_rows(tx, ty) if tdata else []),
                    "others": [{"line": f"#{m_['number']} {m_['type']}: {m_['objective']}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
@@ -3342,6 +3346,23 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         x, y = offset(base.x, base.y, brg, along * NM)
         x, y = offset(x, y, brg + 90, (1.5 if k % 2 else -1.5) * NM * (1 + k // 2))
         return (x, y), (2500 if navy else 4500), (300 if navy else 360)
+
+    def _awacs_picture_line(self, tx, ty) -> str:
+        """AWACSREACH step 6a (XO decision 4, 2026-12-05): DCS's AWACS sees a small fighter out to `detection.small_fighter_reach_nm` (E-3 about 180 nm, E-2C about 150). When the target is
+        farther than that from the middle of this mission's AWACS racetrack, the briefing and the card say about how far short of the target the picture ends (both rounded to 5 nm).
+        -> the line, or "" when the target is inside the reach (or within AWACS_PICTURE_MIN_NM of it) or the mission has no AWACS."""
+        picture = getattr(self, "_awacs_picture", None)
+        if picture is None:
+            return ""
+        centre_x, centre_y, awacs_key = picture
+        reach_nm = detection.small_fighter_reach_nm(self.state, awacs_key)
+        target_nm = dist(centre_x, centre_y, tx, ty) / NM
+        short_nm = int(round((target_nm - reach_nm) / 5.0)) * 5
+        if short_nm < AWACS_PICTURE_MIN_NM:
+            return ""
+        reach_text = int(round(reach_nm / 5.0)) * 5
+        return (f"AWACS picture ends about {short_nm} nm short of the target (it sees small fighters to about {reach_text} nm from its orbit). "
+                "Past that you are on your own radar.")
 
     # ---- S103d: the plain F-14B player's waypoint scheme --------------------------------------------------------------------
     @staticmethod

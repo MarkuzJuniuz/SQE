@@ -137,18 +137,15 @@ def _on_orbit(state, key: str, turn: int) -> bool:
 
 
 def _station_of(state, key: str):
-    """Where this AWACS orbits -> (x, y) or None: the E-3 on its turn's station (`threatmap.awacs_station`), the E-2C over the carrier."""
+    """Where this AWACS orbits in the war sim -> (x, y) or None: the E-3 on its turn's station (`threatmap.awacs_station`), the E-2C up-threat of the carrier
+    (`threatmap.hawkeye_station`, AWACSREACH step 4; over the carrier when that spot fails the limits)."""
     from . import threatmap
-    from .models import BaseKind
     if key == "bl_e3":
         station = threatmap.awacs_station(state)
         if station is None:
             return None
         return station[0], station[1]
-    for base in state.bases.values():
-        if base.kind == BaseKind.CARRIER:
-            return base.x, base.y
-    return None
+    return threatmap.hawkeye_station(state)
 
 
 def _distance_to_leg(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:

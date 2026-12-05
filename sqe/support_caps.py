@@ -98,6 +98,16 @@ class SupportCaps:
         tanker_xy, awacs_unit = None, None
         awacs_xy = offset(*offset(ax, ay, fh + 180, 6 * NM), fh - 90, 20 * NM) if any(s_.slot == "AWACS" for s_ in package.support) else None   # the AWACS track's start (set before the loop: the tanker fallback needs it)
         hav_xy = offset(ax, ay, fh + 180, 8 * NM)
+        # AWACSREACH step 6a: the middle of the AWACS racetrack (it starts 20 nm to one side and runs 40 nm across) and which radar flies it, for the briefing's "picture ends" line
+        self._awacs_picture = None
+        for support in package.support:
+            if support.slot != "AWACS":
+                continue
+            awacs_key = "bl_e3"
+            if support.dcs_class == "E_2C":
+                awacs_key = "bl_e2"
+            centre_x, centre_y = offset(ax, ay, fh + 180, 6 * NM)
+            self._awacs_picture = (centre_x, centre_y, awacs_key)
         # v0.41.11: for the whole mission, not only your flight: from the middle of the fields the mission's flights fly home to (weighted by
         # aircraft), toward your package's egress. The v0.41.10 run put it in front of Batumi for your sweep, 40-50 nm off the Senaki flights' way home.
         hf_ = [(st.bases[f_.base_id], f_.count) for p_ in [package] + list(extras) for f_ in p_.flights
