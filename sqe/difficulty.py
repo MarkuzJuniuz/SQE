@@ -43,7 +43,7 @@ class Difficulty:
     ground_red: tuple = (70, 55, 15, 0, 0)    # ground war (ground.py): Red strength per sector at the start of the campaign (0-100)
     ground_blue: tuple = (0, 0, 60, 70, 50)  # Blue strength per sector at the start. S145 (XO 2026-11-22): the second value is 0 at every level: a blue remnant (10 to 20) inside red's first sector would be cut off and destroyed, and showed as a detached company on the front map (it was 15 / 20 / 10)
     red_attack: float = 0.30             # daily chance that Red attacks a contested sector it is not clearly losing (x its strength ratio)
-    takeover_days: int = 9               # S172: days after a base falls before our next attack (ground.CLOCK_DAYS was 9 for everybody: the default keeps it); a pack's `level_overrides` can set it per level (Syria L1: 1)
+    takeover_days: int = 3               # days after a base falls before our next attack, the same as ground.CLOCK_DAYS: the taken field is defended and its new squadron is in (XO 2026-12-05, judgment call); a pack's `level_overrides` can set it per level (Syria L1: 1)
     red_reinf: float = 5.0               # strength points Red adds a day at the zone in contact (x supply)
     red_repl_min: int = 1440             # S251: minutes between a red wing's pairs of new jets at Force Index 1.0 (refit.REPL_BASE_MIN; a pack's `level_overrides` can shorten it: a short supply line)
     blue_reinf: float = 5.0              # the same for Blue
