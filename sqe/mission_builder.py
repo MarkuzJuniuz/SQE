@@ -1341,7 +1341,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         stations, wheel, jdam = rio_bombs.bomb_stations(pylon_weapons)
         if not stations:
             return ""
-        # S242c: the F-14B(U)'s special-point names rename the target point "TGTXSTL" (S242e; "TGTXST" before) (_f14_special_namer); the plain F-14B keeps "TGT"
+        # S242c: the F-14B(U)'s special-point names rename the target point "TGTXST" (_f14_special_namer; "TGTXSTL" from S242e to S273); the plain F-14B keeps "TGT"
         target_names = ("TGT", "TGTXST", "TGTXSTL")
         tgt_index = None
         for index, point in enumerate(group.points):
@@ -1372,7 +1372,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if target is not None:
                 target_kind = target.kind.value
             runway = package.objective.aim == "RUNWAY"
-        # S242e: the B(U)'s target waypoint is a LANTIRN waypoint ("TGTXSTL"): the pod is pointed at it with the LANTIRN stick, the zone track is not used
+        # S242e: a target waypoint named as a LANTIRN waypoint ("TGTXSTL") is pointed at with the LANTIRN stick, not the zone track. Since S273 no route carries that
+        # name, so the B(U) would take the zone track as before S242e (Setup Bombs is off anyway, S270)
         waypoint_cue = False
         if tgt_index is not None and str(getattr(group.points[tgt_index], "name", "")) == "TGTXSTL":
             waypoint_cue = True
@@ -3291,10 +3292,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if "IP" in by:
             plan[id(by["IP"])] = "IPXIP"
         # a station keeps its own name (CAP1), as on the card: it is not a surface target
-        # S242e (XO 2026-12-02: "point the lantirn to the tgt wpt always"): "X##L" also makes it a LANTIRN waypoint (Heatblur manual "LTS Designation", p. 1003),
-        # the only one in the pod's list, so one QWP+ press on the LANTIRN stick points the pod at the target
+        # S273 (XO's flight 2026-12-04): "TGTXST" again. S242e's "TGTXSTL" (the manual's "X##L", p. 1003, a LANTIRN waypoint) did not reach the pod from a
+        # mission-editor name: XO had to make TGT the LTS waypoint himself, and "STL" may cost the ST designation. "TGTXST" was flown OK before v0.41.758
         if tgt is not None and tgt.name != "CAP1":
-            plan[id(tgt)] = "TGTXSTL"
+            plan[id(tgt)] = "TGTXST"
         if "RTB" in by:
             plan[id(by["RTB"])] = "RTBXHB"
         if "BULLS" in by:
