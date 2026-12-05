@@ -814,7 +814,9 @@ class RaidSpawns:
             from .mission_builder import cover_reach_nm          # lazy: the builder module imports this one
             self._commit_register("blue", g, cover_reach_nm(sq.aircraft), 0, tot_s + o.cap_minutes * 60)      # S160: a blue alert pair commits once airborne
             srcs = reactive.blue_sources(st, AIRCRAFT, fight, committed, *dpt)
-            self._intel.append(f"Alert fighters of {sq.name} ({self._short(base.name)}) are on cockpit alert and may launch to help.")
+            alert_line = f"Alert fighters of {sq.name} ({self._short(base.name)}) are on cockpit alert and may launch to help."
+            if alert_line not in self._intel:              # one line per squadron: two alert pairs of one squadron printed it twice
+                self._intel.append(alert_line)
 
     def _raid_cap_station(self, package, geom, wps) -> None:
         """v0.41.114 (XO 2026-10-22, the Kobuleti run): a raid scramble's CAP racetrack sat on the line from the PLAYER's base to the target (37 nm west of the

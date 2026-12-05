@@ -217,6 +217,19 @@ def carrier_station(state, b, tx, ty, min_enemy_nm) -> tuple | None:
     return None
 
 
+def other_package_name(title, description) -> str:
+    """Kneeboard page 3, OTHER PACKAGES: the package's name as the Missions list shows it, then what it does, without saying a word twice.
+    "Standoff DEAD" + "Standoff DEAD: destroy ..." -> the description alone; "Base Defense: Intercept" + "Intercept a raid ..." -> "Base Defense: Intercept a raid ..."."""
+    if description.lower().startswith(title.lower()):
+        return description
+    title_words = title.split(" ")
+    last_word = title_words[-1]
+    first_word = description.split(" ")[0]
+    if len(title_words) > 1 and last_word.lower() == first_word.lower():
+        return " ".join(title_words[:-1]) + " " + description
+    return f"{title}: {description}"
+
+
 def _has_untagged_flight(package) -> bool:
     """True when the package has at least one flight that is not a standing-patrol (tagged) flight."""
     for flight in package.flights:
@@ -679,6 +692,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._relief_names = []                                              # relief flights built so far (their callsigns are taken)
         self._ct_flight = {}                                                 # id(orbit task) -> callsign of the support CAP it belongs to
         self._striker_egr = []                                               # v0.41.40: [((x, y), egress time)] of this mission's strikers
+        self._home_s = {}                                                    # id(flight) -> when that flight is home (its spawned route), for the kneeboard's DONE column of the other packages
         self._striker_wps = {}                                               # S86: package id -> its STRIKE / CAS flights' (natural pace) waypoints, for the time the strikers first cross the covering SAMs' reach
         self._striker_tgt = {}                                               # S38: package id -> its STRIKE / CAS flights' time over target, for the SEAD's window
         self._sead_info = {}                                                 # S86: id(SEAD flight) -> the reach-crossing numbers its push was timed with (probe)
@@ -955,7 +969,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
                    "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
                    "buildings": (self._building_rows(tx, ty) if tdata else []),
-                   "others": [{"line": f"#{m_['number']} {m_['type']}: {m_['objective']}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
+                   "others": [{"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
                    "intel": [l_.replace(" are within reach of the target area and may be sent to reinforce.", " may reinforce.").replace(" are on cockpit alert and may launch to help.", " on alert, may launch.") for l_ in self._intel],
                    "zulu_note": self._zulu_note(), "msa": relief.msa_ft(polyline), "detour_line": self._detour_line(pw),
@@ -1141,8 +1155,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 self.cas_tot = cas_tot
                 self._spawn_cas_support(xp, plan2, geom2, manifest)
             tot = max(tots) if tots else tg2.eta_s
-            out.append({"id": xp.id, "number": xp.number, "objective": xp.objective.description, "type": xp.objective.type.value, "txy": (tx2, ty2),
-                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(rtb2), "tot_s": tot, "rtb_s": rtb2, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
+            # DONE on the kneeboard: when the package's flights are really home, from their spawned routes. The planner route's time (rtb2) can
+            # fall before the TOT: a raid intercept's route is re-timed to its scramble station. rtb_s stays rtb2 (the support CAPs' stay reads it).
+            done_s = rtb2
+            for f in xp.flights:
+                home_s = self._home_s.get(id(f))
+                if home_s is not None and home_s > done_s:
+                    done_s = home_s
+            out.append({"id": xp.id, "number": xp.number, "objective": xp.objective.description, "type": xp.objective.type.value, "title": xp.title, "txy": (tx2, ty2),
+                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(done_s), "tot_s": tot, "rtb_s": rtb2, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
                         "flights": ", ".join(f"{f.callsign} {f.count}x{f.aircraft}" for f in xp.flights)})
         self._merged_units += self._counts()["units"] - prev_
         if prev_id is not None:
@@ -1847,7 +1868,27 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if tw is not None and f.role in (Role.STRIKE, Role.SEAD, Role.CAS):
             egr_ = next((w.eta_s for w in wps if w.name == "EGR"), None)          # v0.41.40: when this striker is OUT, for the escorts to wait on
             self._striker_egr.append(((geom.tx, geom.ty), float(egr_ if egr_ is not None else tw.eta_s + 180)))
+        if not f.tag:
+            self._home_s[id(f)] = self._home_time(wps, stw, hold_end, stop, base)
         return g, (tw.eta_s if tw is not None else None)
+
+    @staticmethod
+    def _home_time(wps, stw, hold_end, stop, base) -> float:
+        """When a flight is back over its base, from its spawned route: the last point's time, plus the time it stays on its station past the
+        route's own pace, plus the leg home. A patrol orbit (CAPORBIT) counts at most TARCAP_MIN minutes, as the fuel ladder counts it (it
+        orbits until its stop time and goes home at bingo). Only the kneeboard's DONE column reads it."""
+        last_point = wps[-1]
+        leave_s = float(last_point.eta_s)
+        if stw is not None and hold_end is not None:
+            # a TARCAP / escort / sweep station: it leaves at its hold end, not at its natural pace
+            leave_s += max(0.0, hold_end - stw.eta_s)
+        else:
+            for point in wps:
+                if point.action == "CAPORBIT":
+                    leave_s += min(max(0.0, stop - point.eta_s), TARCAP_MIN * 60.0)
+                    break
+        home_point = Wpt("RTB", base.x, base.y, 0, 300)
+        return leave_s + leg_seconds(last_point, home_point)
 
     def _gate_stop_slack(self, g, slack_s):
         """v0.41.363 (attack fix plan, Stage B1): an AI gated STRIKE / CAS flight may hold up to the gate's cap (acap) outside the fight, but its attack
