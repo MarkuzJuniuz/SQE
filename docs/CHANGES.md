@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.783, the Hawkeye off the carrier's deck, and where the AWACS picture ends
+In the war, the carrier's E-2C now orbits 30 nm from the carrier toward red's nearest fighter field when that spot is safe, so it sees more of red's raids when no E-3 is up. When your target lies beyond the AWACS's radar reach, the briefing and the kneeboard say about how far short of it the AWACS picture ends.
+
 ## v0.41.782, the AWACS sits where it can see the fight
 DCS's AWACS radar has a reach (an E-3 sees a MiG-29 at about 205 nm), and the E-3's station used to be chosen for safety alone, often too far back to see red's fields and raids (on Syria it saw a fifth of your targets). Of the safe spots it now takes the one that sees most of the fight, and may give up a little of its safety margin for a spot that sees much more. Red can now reach it more often with its AWACS raids. Your own routes are unchanged.
 

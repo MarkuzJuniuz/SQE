@@ -273,6 +273,8 @@ def render_pages(outdir, ctx: dict) -> list:
     f.band("INTELLIGENCE")
     f.line(f"About {ctx['n_def']} enemy fighters (CAP and alert aircraft) in the area." if ctx["n_def"]
            else "No organised fighter defence expected.", gap=7)
+    if ctx.get("awacs_line"):
+        f.line(ctx["awacs_line"], gap=7)                # AWACSREACH step 6a: where the AWACS picture ends short of the target
     for l in ctx.get("intel", []):
         f.line(l, color=DIM, gap=7)
     pages.append(f.save(outdir / "3_other_threats_intel.png"))
