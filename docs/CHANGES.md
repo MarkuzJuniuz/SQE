@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.777, README screenshots refreshed
+The README's Overview, Missions, Settings (Mission Build, DCS Integration) and kneeboard pictures are re-rendered from this version, so they match what the app and the cards show now. Nothing else changed.
+
 ## v0.41.776, F-14B(U) target waypoint is the plain Surface Target again
 In the F-14B(U), the TGT waypoint is again only your Surface Target (ST), as before v0.41.758. The extra LANTIRN mark it carried did not reach the pod, so you still had to make TGT the pod's waypoint yourself, and it could cost the ST designation. To point the pod at the target, make TGT a LANTIRN waypoint on the CDNU and step the pod to it.
 
