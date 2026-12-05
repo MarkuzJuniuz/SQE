@@ -88,7 +88,40 @@ E3_RADAR_NM = 220.0         # the E-3's radar sees low-flying targets beyond 250
 E2C_RADAR_NM = 160.0        # the E-2C's APS-145: no primary figure found (secondary sources say 300+ miles, low firmness); judgment call, kept well inside the E-3's
 RAID_SEEN_WAY_IN_NM = 100.0 # a raid is seen when its target or any point of this last stretch of its way in lies inside a radar's reach (judgment call: time enough to scramble)
 RADAR_NM = {"bl_e3": E3_RADAR_NM, "bl_e2": E2C_RADAR_NM}
-E3_COVERS_THEATRE = ("bl_e3",)   # these see every raid while up (see raid_covered); E3_RADAR_NM is kept for a later two-orbit E-3
+E3_COVERS_THEATRE = ("bl_e3",)   # these see every raid while up (see raid_covered); E3_RADAR_NM is kept for a later two-orbit E-3. AWACSREACH (XO 2026-12-05): "keep it for good"
+
+# AWACSREACH step 1 (XO 2026-12-05): DCS's own AWACS reach, by the target's radar cross-section. Source: the DCS 2.9.32 sensor data (public datamine github.com/Quaggles/dcs-lua-datamine,
+# `ANAPY-1.lua`, `ANAPS-138.lua`, the planes' `RCS`; condensed in References `dcs-world.md` section 6): detection distance for a 6 m2 target, the same for every aspect, scaled by the
+# fourth root of the target's RCS, up to a hard ceiling. Forum tests agree within about 10 nm (E-3 210, E-2 180 nm, 2014; a head-on Su-27 at 390 / 320 km, 2019). Not measured by SQE.
+AWACS_REACH_6M2_NM = {"bl_e3": 216.0, "bl_e2": 178.0}     # 400 km and 330 km for a 6 m2 target
+AWACS_CEILING_NM = {"bl_e3": 270.0, "bl_e2": 292.0}       # 500 km and 540 km
+# RCS (m2) in the DCS data. Su-17M4 and F-4E are not in the condensed list: 5 and 6 are judgment calls (a Su-17 is a little bigger than a MiG-23, an F-4 about an F-14's size).
+RED_RCS_M2 = {"MiG_21Bis": 3.0, "F_5E_3": 3.0, "MiG_23MLD": 4.0, "MiG_29A": 5.0, "MiG_29S": 5.0, "Su_17M4": 5.0, "Su_27": 5.5, "Su_30": 6.0, "F_4E": 6.0, "Su_25": 7.0,
+              "Su_24M": 7.5, "MiG_25PD": 10.0, "MiG_31": 10.0, "Tu_22M3": 60.0}
+RED_RCS_DEFAULT_M2 = 6.0
+
+
+def reach_nm(key: str, aircraft: str | None = None) -> float:
+    """AWACSREACH step 1: how far (nm) this AWACS (`bl_e3`, `bl_e2`) sees a jet of this red type in DCS: reach for 6 m2 x (RCS / 6) ^ 0.25, capped at the radar's ceiling. An unknown type: 6 m2."""
+    rcs = RED_RCS_M2.get(aircraft or "", RED_RCS_DEFAULT_M2)
+    reach = AWACS_REACH_6M2_NM.get(key, E3_RADAR_NM) * (rcs / 6.0) ** 0.25
+    return min(reach, AWACS_CEILING_NM.get(key, reach))
+
+
+def small_fighter_reach_nm(state, key: str) -> float:
+    """AWACSREACH step 2: the reach against red's hardest fighter to see that is flying now: the smallest RCS among the fighter types with jets ready (`loadouts.red_fighter`). None ready: 6 m2."""
+    from .loadouts import red_fighter
+    smallest = None
+    for wing in state.enemy_air:
+        for squadron in wing.sqns:
+            if not red_fighter(squadron) or squadron.available <= 0:
+                continue
+            reach = reach_nm(key, squadron.aircraft)
+            if smallest is None or reach < smallest:
+                smallest = reach
+    if smallest is None:
+        return reach_nm(key)
+    return smallest
 
 
 def _on_orbit(state, key: str, turn: int) -> bool:
@@ -166,10 +199,30 @@ def raid_covered(state, package, turn: int) -> bool:
         station = _station_of(state, key)
         if station is None:
             continue
-        reach_m = RADAR_NM[key] * NM
+        # AWACSREACH step 1: the reach against the raid's own types (the bombers and the escorts; the one the radar sees farthest counts)
+        reach = _raid_reach_nm(state, package, key)
+        reach_m = reach * NM
         if _distance_to_leg(station[0], station[1], *way_in) <= reach_m:
             return True
     return False
+
+
+def _raid_reach_nm(state, package, key: str) -> float:
+    """AWACSREACH step 1: how far (nm) this AWACS sees the raid: the largest reach over its raider and escort types (`reach_nm`). A raid with no types booked: the flat RADAR_NM figure."""
+    plan = ((getattr(state, "raids", None) or {}).get("booked") or {}).get(package.objective.id) or {}
+    types = []
+    for field in ("raider", "escort_type", "sweep_type"):
+        if plan.get(field):
+            types.append(plan[field])
+    for partner in (plan.get("pool") or []):
+        if partner.get("raider"):
+            types.append(partner["raider"])
+    if not types:
+        return RADAR_NM[key]
+    best = 0.0
+    for aircraft in types:
+        best = max(best, reach_nm(key, aircraft))
+    return best
 
 
 def blue_cast(state, package, turn: int) -> str:
