@@ -807,6 +807,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             for index in range(1, len(pw)):
                 if pw[index].name == "EGR":
                     pw[index].eta_s = pw[index - 1].eta_s + leg_seconds(pw[index - 1], pw[index])
+        # TGTLETTERS: the card's route gets the same TGT B, TGT C... rows as your group (`_spawn_flight`), so the card and the jet number them alike
+        card_letters = False
+        if pf is not None and pf.is_player and not self.o.player_is_ai and not self._f14ab_player(pf):
+            card_letters = self._add_target_letters(pw)
         to_note = self._short(pbase.name)
         if pbase.kind == BaseKind.CARRIER:                       # Case III wording: the leg to DEP is the departure radial
             to_note += f", depart radial {int(bearing(pbase.x, pbase.y, *geom_p.dep)):03d}"
@@ -827,6 +831,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         # the points round SAM rings are TP1, TP2, ... on the card (the route itself keeps the planner's name, "AVD")
         tp_points = turnpoints.numbered([row[0] for row in rows])
         tp_labels = {point["index"]: point["label"] for point in tp_points}
+        if card_letters:
+            for index, row in enumerate(rows):
+                if row[0] == "TGT":
+                    tp_labels[index] = "TGT A"                 # TGTLETTERS: the card and the RIO messages say "TGT A", as the jet does
         # S263d (XO 2026-12-03: "the tanker doesn't need a wp now even on my kneeboards since i'll be navving to it using tacan"): no TKR row on the card;
         # the tanker's TACAN, channel, height and speed are in the notes line (`tkr_line`, S262's content)
         # S263e (XO 2026-12-03): no DIVERT row (the recovery block, the briefing and COMM2 CH3 already give the field); the BULLS row shows its position, not a waypoint
@@ -857,7 +865,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             elif i > n_route:
                 wp_text = "-"                                       # S263c: DIVERT / TKR / BULLS are on the card only
             kn_rows.append({"wp": wp_text, "name": tp_labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
-                            "note": r[6] if (r[0] in ("TGT", "TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS") or (r[0] == "CAP1" and any(w_.orbit for w_ in pw))) else ""})
+                            "note": r[6] if (r[0] in ("TGT", "TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS") or r[0].startswith("TGT ") or (r[0] == "CAP1" and any(w_.orbit for w_ in pw))) else ""})
             if r[0] not in ("TAKEOFF", "DIVERT", "TKR", "BULLS"):
                 hook_wps.append((pspec.wp_label(i), r[0], r[1], r[2]))
             # S175: a route point the plain F-14B cannot hold (its WP column is "-") goes on the by-hand page with its position, in route order
@@ -1367,7 +1375,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if not stations:
             return ""
         # S242c: the F-14B(U)'s special-point names rename the target point "TGTXST" (_f14_special_namer; "TGTXSTL" from S242e to S273); the plain F-14B keeps "TGT"
-        target_names = ("TGT", "TGTXST", "TGTXSTL")
+        target_names = ("TGT", "TGT A", "TGTXST", "TGTXSTL")
         tgt_index = None
         for index, point in enumerate(group.points):
             name = str(getattr(point, "name", "") or "")
@@ -1521,7 +1529,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
     def _add_building_marks(self, package, tx, ty):
         """XO 2026-12-03: the strike target's buildings lettered A, B, C... (A = the TGT building at tx, ty), each a read-only blue F10 mark placed at
         mission start, and kept in `_bld_letters` for the kneeboard. Only a STRIKE on a site of two or more buildings, the same jobs `_aim_at_a_building`
-        aims at a building. Marks only: no task or route changes, so AI and player flights fly exactly as before."""
+        aims at a building. Marks only here; the person's own route gets TGT B, TGT C... from `_add_target_letters` (TGTLETTERS)."""
         self._bld_letters = []
         objective = package.objective
         if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
@@ -1534,6 +1542,30 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         rule = triggers.TriggerStart(comment="SQE building marks")
         rule.add_action(action.DoScript(String(building_marks.mission_script(buildings))))
         self.m.triggerrules.triggers.append(rule)
+
+    def _add_target_letters(self, wps) -> bool:
+        """TGTLETTERS (XO 2026-12-05: "there would be multiple TGT waypoints. Their TOT will be the same. Name them TGT A, TGT B and so on"): right after the
+        TGT point (building A, `_add_building_marks`), one point for each other lettered building, "TGT B", "TGT C", ..., at TGT's height and speed and with
+        the same planned time (the TOT). Every lettered building, no cap (XO: "I want to be able to cycle to all and see which is appropriate for each wingman").
+        TGT itself keeps its name here (the code finds it as "TGT"); the jet and the card call it "TGT A". Only the person's own route: the points are for
+        cycling the steerpoints, an AI lead would zigzag over the site (its bomb task is on the IP). -> True when points were added."""
+        if len(self._bld_letters) < 2:
+            return False
+        target_index = None
+        for index, point in enumerate(wps):
+            if point.name == "TGT" and point.action == "BOMB":
+                target_index = index
+                break
+        if target_index is None:
+            return False
+        target = wps[target_index]
+        new_points = []
+        for letter, x, y in self._bld_letters[1:]:
+            note = building_marks.label(letter) + ", same TOT as TGT A"
+            point = Wpt("TGT " + letter, x, y, target.alt_ft, target.speed_kts, note, "", target.eta_s, agl=target.agl, rad=target.rad)
+            new_points.append(point)
+        wps[target_index + 1:target_index + 1] = new_points
+        return True
 
     def _building_rows(self, tx, ty) -> list:
         """The kneeboard's rows for the lettered buildings: letter name, lat / long, true bearing and metres from the TGT point. No elevation: the
@@ -1825,6 +1857,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 return None, None                          # S140d1: no safe route inside its fuel: left out of the mission
             wps, act_s, past_push, stop = r_
             push_s = self._push_adj.get(id(f), push_s)             # S38
+            if f.is_player and not self.o.player_is_ai and not self._f14ab_player(f):
+                # TGTLETTERS: TGT B, TGT C... after TGT, after every time above was worked out (the plain F-14B gets them in its RIO Targets menu instead)
+                self._add_target_letters(wps)
 
         g, first, cs_names = self._make_group(f, spec, base, wps, act_s, csname, fno)
         names, run_t0 = self._dress_group(package, f, spec, g, wps, push_s, tot_s, cs_names)
@@ -2786,6 +2821,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             tg_i = next((k for k, w_ in enumerate(ws_) if w_.name == "TGT" and w_.action == "BOMB"), None)
             if tg_i is not None and tg_i >= 1 and ws_[tg_i - 1].name in ("IP", "LOW") and ws_[tg_i].eta_s is not None:
                 ip_hum_ = ws_[tg_i]
+        has_letters = False
+        for w in wps:
+            if w.name.startswith("TGT "):
+                has_letters = True
         for w in wps[first:]:
             wp = g.add_waypoint(pt(w.x, w.y), w.alt_ft * FT, w.speed_kts * KPH, w.name)
             if w.rad:
@@ -2796,6 +2835,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 if w.agl:
                     wp.alt, wp.alt_type = 0, "RADIO"                 # on the ground: sensors and weapons slave to the target
                 self._set_eta(wp, w, wps)
+                if w.name == "TGT" and has_letters:
+                    wp.name = "TGT A"                                # TGTLETTERS: building A, the first of the lettered targets
                 if special:
                     nm = special(w)
                     if nm:
@@ -3337,10 +3378,20 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if "IP" in by:
             plan[id(by["IP"])] = "IPXIP"
         # a station keeps its own name (CAP1), as on the card: it is not a surface target
-        # S273 (XO's flight 2026-12-04): "TGTXST" again. S242e's "TGTXSTL" (the manual's "X##L", p. 1003, a LANTIRN waypoint) did not reach the pod from a
-        # mission-editor name: XO had to make TGT the LTS waypoint himself, and "STL" may cost the ST designation. "TGTXST" was flown OK before v0.41.758
+        # TGTLETTERS (XO 2026-12-05): with lettered targets (TGT B... in the route) the target is "TGT A" like every other jet ("I don't see a reason anymore to do
+        # TGTXST"); with one target (an EWR, a runway centre, a lone building) the special name with the L: "TGTXSTL" ("*XSTL included"). That undoes S273 for
+        # the single target: with "TGTXSTL" XO's flight of 2026-12-04 found TGT not in the LTS list, and "STL" may cost the ST designation (first flight checks both)
+        has_letters = False
+        for w in wps:
+            if w.name.startswith("TGT "):
+                has_letters = True
         if tgt is not None and tgt.name != "CAP1":
-            plan[id(tgt)] = "TGTXST"
+            if has_letters:
+                plan[id(tgt)] = "TGT A"
+            elif tgt.action in ("BOMB", "SEAD", "CAS"):
+                plan[id(tgt)] = "TGTXSTL"
+            else:
+                plan[id(tgt)] = "TGTXST"                        # an air point (a raid's intercept point, an escort / sweep point): unchanged, XO's rule is about ground targets
         if "RTB" in by:
             plan[id(by["RTB"])] = "RTBXHB"
         if "BULLS" in by:

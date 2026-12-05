@@ -5,7 +5,8 @@ farthest-point spread (each next letter is the building farthest from the ones a
 over the site. The letters go on the F10 map as read-only blue marks ("Building A") and on kneeboard page 2 with their positions.
 
 DCS has no radio call "attack the mark named Building B": the player designates a building with the pod and sends a wingman with
-Engage > My Target. The marks and the card only tell everyone which building is which. No task, route or waypoint changes: AI and player alike."""
+Engage > My Target. The marks and the card tell everyone which building is which. TGTLETTERS (XO 2026-12-05): the person's own route also gets one
+target waypoint per letter, TGT A (the TGT point) then TGT B, TGT C..., all at the same TOT (`MissionBuilder._add_target_letters`); AI routes and tasks are unchanged."""
 from __future__ import annotations
 
 from .routes import dist

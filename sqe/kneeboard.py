@@ -181,9 +181,10 @@ def render_pages(outdir, ctx: dict) -> list:
                 f.row([(0, f"CH{ch}"), (4, "TOWER" if e.label == "ATC" else e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
         f.band("", [(0, "WP"), (3, "NAME"), (12, "TIME"), (22, "ALT"), (29, "KTS"), (34, "HDG/NM")])
         for r in ctx["waypoints"]:
-            hot = r["name"] in ("MSHL", "PUSH", "TGT", "SEAD", "CAP1")
+            # TGTLETTERS: "TGT A" is the target row; "TGT B", "TGT C"... are the other lettered buildings, at the same TOT
+            hot = r["name"] in ("MSHL", "PUSH", "TGT", "SEAD", "CAP1") or r["name"].startswith("TGT ")
             f.row([(0, r["wp"]), (3, r["name"]), (12, hms(r["time"])), (22, r["alt"]), (29, r["kts"]), (34, r["leg"])], hot, gap=4)
-            if r["name"] == "TGT":
+            if r["name"] in ("TGT", "TGT A"):
                 note = _tgt_note(r, bool(ctx.get("target_data")))
             else:
                 note = " ".join(x for x in (r["win"], r["note"]) if x) if (hot or r["name"] in ("TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS")) else ""

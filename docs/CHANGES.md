@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.785, a target waypoint for every building
+On a strike against a site of several buildings, your own route now has one target waypoint per lettered building: TGT A (the main target, as before), then TGT B, TGT C and so on, all with the same TOT, so you can step through them and pick a building for each wingman. The card lists them. The F-14B(U) names them the same way; with a single target (an EWR, a runway) its target waypoint is TGTXSTL. The plain F-14B is unchanged for now (its targets come in a RIO menu next). AI flights are unchanged.
+
 ## v0.41.784, kneeboard page 3 tidied
 OTHER PACKAGES now names each package as the Missions list does ("Base Defense: Intercept a raid on Incirlik AB", not "FLEET_DEFENSE: ..."), and its DONE time is when that package's flights are really home (an intercept could read done before its TOT). An intelligence line no longer repeats when two alert pairs of one squadron, or two relief pairs, are in the mission (kneeboard and briefing).
 
