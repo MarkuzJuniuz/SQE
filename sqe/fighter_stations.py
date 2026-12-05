@@ -31,7 +31,10 @@ LRA_SPLIT_MIN_NM = 12         # ...but only when the two stations are closer tha
 TRACK_LEG_NM = 10             # S259 (XO 2026-11-30: "spacing cap1 and 2 to 10 nm"): the race-track leg of a TARCAP / escort station, CAP1 (behind) to CAP2 (the station). Halved once (5 nm) when the rear end is not clear
 TRACK_LEG_FLOOR_NM = 5        # ...the shortest leg worth flying (= routes.CAP2_FLOOR_NM)
 TRACK_OVERSHOOT_NM = 7        # S259: the AI flies this far past the end of a race-track before it turns (measured: 8 to 13 km past CAP2, XO's test T1fix, S155). The station end points at red, so the point this far past it must be out of every ring
-TRACK_ROOM_NM = 8             # S259: both ends keep this much SAM room, or as much as the planned station has when that is less (= mission_builder.CAP2_ROOM_NM)
+# S272: `_red_approach` skips a red station or field closer than this to the point it is asked from: that one is under the station (a runway strike's target field),
+# not a direction red comes from. 3 nm is well inside any station's spacing from a field and well past the 450 m garrison offset seen at Anapa (judgment call)
+RED_APPROACH_MIN_NM = 3
+TRACK_ROOM_NM = 8            # S259: both ends keep this much SAM room, or as much as the planned station has when that is less (= mission_builder.CAP2_ROOM_NM)
 TRANSIT_CIRCLES_MAX = 4       # S156: at most this many engage circles along a cover flight's way from PUSH to its station (4 x 2 x 25 nm covers a 200 nm leg). Judgment call
 COVER_AXIS_SPLIT_NM = 10.0    # S154: flights whose launch points (or IPs) are farther apart than this are on different axes, each with its own cover. The JSOW flight flies
                               # 30 deg off the HARM axis (routes.JSOW_AXIS_DEG): at a 30 nm launch range that is about 15 nm apart; two SEAD lanes are 1.5 to 4.5 nm apart. Judgment call
@@ -474,12 +477,18 @@ class FighterStations:
 
     def _red_approach(self, cx, cy):
         """v0.41.119: where red's fighters most likely come from, seen from (cx, cy): the nearest of red's planned patrol stations and its live
-        fighter bases. None when there is neither."""
+        fighter bases. None when there is neither.
+        S272: the field a runway strike hits is skipped when it lies closer than RED_APPROACH_MIN_NM (no other point ever is): over a runway strike the station sits on the target field itself (since S272 the target
+        is the field's reference point), and a bearing to a point under the station has no direction (0 m away it came out as due north)."""
         pts = [(c_["x"], c_["y"]) for c_ in (getattr(self, "_cap_plan", None) or [])] + list(tm.fighter_bases(self.state))
+        # the field this mission's runway strike hits (`_jitter_primary`), None in any other mission
+        struck_field = getattr(self, "_runway_target_xy", None)
         nearest_point = None
         nearest_point_m = None
         for candidate_point in pts:
             candidate_m = dist(cx, cy, candidate_point[0], candidate_point[1])
+            if struck_field is not None and candidate_m < RED_APPROACH_MIN_NM * NM and dist(candidate_point[0], candidate_point[1], struck_field[0], struck_field[1]) < 1.0:
+                continue
             if nearest_point_m is None or candidate_m < nearest_point_m:
                 nearest_point = candidate_point
                 nearest_point_m = candidate_m

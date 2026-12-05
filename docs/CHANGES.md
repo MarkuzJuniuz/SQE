@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.775, runway strikes aim at the runway
+On a runway strike, your TGT waypoint (and the JDAM coordinates it gives) was on the airfield's garrison, a few hundred metres beside the strip, so your bombs hit the guns and trucks and never counted on the runway. TGT is now the middle of the runway, where the AI's bombs already go. The fighters covering a runway strike now face the next enemy field instead of the one being bombed.
+
 ## v0.41.774, F-14 Setup Bombs switched off
 In the F-14, Jester no longer sets up your bombs or points the LANTIRN at the target by himself: you (or your RIO) set up the stations, the pod and the JDAM coordinates. The RIO navigation (your waypoints, F10 > Other > RIO Enhancements) is unchanged, and your bombs' fuze delay is still set for the target in the mission. Nothing to reinstall.
 
