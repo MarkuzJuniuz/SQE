@@ -1617,12 +1617,24 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
 
     def _jitter_primary(self, package, tx, ty):
         o = package.objective
+        self._runway_target_xy = None              # S272: set below for a runway strike; `_red_approach` skips that field under a station
         if o.type in (ObjectiveType.BARCAP, ObjectiveType.FLEET_DEFENSE):
             return tx, ty
         if o.type == ObjectiveType.COUNTER_AIR and o.aim != "SWEEP":          # v0.41.297: a counter-air strike goes for the ramp, where the jets park, not the airfield's reference point (the garrison)
             r_ = self._ramp_xy(self.state.assets[o.target_id])
             if r_ is not None:
                 return r_
+        # S272 (XO's F-14B(U) runway strike 2026-12-04: both JDAMs hit the TGT point and killed the garrison, no runway hit): an airfield's site centre is moved off the
+        # runway for its garrison (`_off_runway`, 344 m across the strip at Anapa), so a runway strike aims at the field's reference point instead: where the AI's bombs
+        # go (`_runway_bomb_tasks`) and what the hook's runway rectangle is centred on. The garrison keeps its own spot.
+        if o.type == ObjectiveType.STRIKE and o.aim == "RUNWAY":
+            target = self.state.assets[o.target_id]
+            airport = None
+            if getattr(target, "airport", None):
+                airport = self.t.airports.get(target.airport)
+            if airport is not None:
+                self._runway_target_xy = (airport.position.x, airport.position.y)
+                return airport.position.x, airport.position.y
         return self._site_center(self.state.assets[o.target_id])
 
     def _ramp_xy(self, a):
