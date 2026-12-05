@@ -402,12 +402,15 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   guard goes up in the last wave that opens before the asset's window starts (the first wave when the asset is up already), or in a later
   wave when no pair is ready sooner.
   Every package that carries the asset carries its guard. The pair can refuel on the orbit.
-* **The AWACS sits under blue cover** (behind the front, from the rear base: Kutaisi on the Caucasus, Paphos on Syria), not near you or your target: within 30 nm of a defended
+* **The AWACS sits where its radar sees the fight, under blue cover.** DCS's AWACS radar has a reach that depends on the target's size (an E-3 sees a MiG-21 at about 180 nm,
+  a MiG-29 at about 205, a Su-30 at about 215), so of the safe spots it takes the one that sees most of the turn's fight: red's fighter fields near the front, the contested
+  sectors and the last 100 nm of each red raid's way in. It starts from the rear base (Kutaisi on the Caucasus, Paphos on Syria) and stays under cover when it can: within 30 nm of a defended
   field or the carrier group, or within 25 nm of a blue BARCAP that has a pair flying that turn. The tanker sits forward on the way home, under the same cover where it can, clear
   of SAM rings and red's scramble circles.
 * **Both prefer cover to distance from raids.** The tanker's track tries to stay at least 50 nm from the routes a red raid flies and 100 nm from the route of a red fighter sweep;
-  the AWACS tries to stay 40 nm from a raid's route and 100 nm from a sweep's. Cover comes first: the AWACS moves to the covered spot (up to 150 nm from its rear station, never nearer to
-  red and never off the map) with the most room from those routes, and the tanker takes a covered spot that is clear of them when there is one, else the covered spot that is least
+  the AWACS tries to stay 40 nm from a raid's route and 100 nm from a sweep's. Cover comes first: the AWACS moves to the covered spot (up to 150 nm from its rear station, at least 90 nm from
+  red's nearest fighter field and never off the map) that sees most of the fight, then the one with the most room from those routes; it gives up a little of that room
+  (30 nm from a raid, 80 from a sweep, 80 from red's field) only for a spot that sees a fifth more of the fight, and the tanker takes a covered spot that is clear of them when there is one, else the covered spot that is least
   inside them (at most 25 nm inside), else a clear spot with no cover; the build warns when a tanker sits inside. Only when no covered place exists does the AWACS move away from
   red's raid routes, as before. If there is no clear spot at all while the red raids and sweeps fly, the tanker **waits on the ground and launches once they are over**: about 10 minutes
   after the last red raid's time over its target, plus its flight to its track, and only when no red fighter is within 60 nm of the track. Its HVAACAP guard launches with it, and the

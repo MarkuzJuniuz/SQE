@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.782, the AWACS sits where it can see the fight
+DCS's AWACS radar has a reach (an E-3 sees a MiG-29 at about 205 nm), and the E-3's station used to be chosen for safety alone, often too far back to see red's fields and raids (on Syria it saw a fifth of your targets). Of the safe spots it now takes the one that sees most of the fight, and may give up a little of its safety margin for a spot that sees much more. Red can now reach it more often with its AWACS raids. Your own routes are unchanged.
+
 ## v0.41.781, Su-30s fly red's strikes at Level 3
 At Level 3, in both theatres, red's Su-24Ms are gone: the same number of Su-30s fly its field raids, supply and runway strikes, SEAD (Kh-31P) and Kh-59M raids, from the same fields. These strike squadrons fly ground jobs first and escort or sweep when red is short of fighters; red's Su-30 fighter squadrons fly fighter jobs first and join a strike when red is short of strikers. Su-30 kits: KAB-500S on supply sites, BetAB-500 on runways, two Kh-31P or two Kh-59M a jet, no pods. Levels 1 and 2 keep the Su-24M. Syria's Level 3 wars run longer than before (tuning follows).
 
