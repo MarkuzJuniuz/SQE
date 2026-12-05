@@ -1,7 +1,7 @@
 # CHANGES.md
 
 ## v0.41.778, a taken airfield is ready in 3 days
-An airfield you take now gets its AAA and HAWK the first night, its Patriot the second, and a new squadron of yours on the third day (it was days 3, 6, 9 and 16). The next push follows on day 3, in every theatre (it waited 9 days; Level 1 in Syria still waits 1). With nobody flying, a Caucasus war now runs about 11 days at Level 1 and 16 at Level 2 (it was 22 and 27); Level 3 is shorter too, and the next version brings it back to six or seven weeks.
+An airfield you take now gets its AAA and HAWK the first night, its Patriot the second, and a new squadron of yours on the third day (it was days 3, 6, 9 and 16). The next push follows on day 3, in every theatre (it waited 9 days; Level 1 in Syria still waits 1). With nobody flying, a Caucasus war now runs about 11 days at Level 1 and 16 at Level 2 (it was 22 and 27); Level 3 is shorter too (see the next version).
 
 ## v0.41.777, README screenshots refreshed
 The README's Overview, Missions, Settings (Mission Build, DCS Integration) and kneeboard pictures are re-rendered from this version, so they match what the app and the cards show now. Nothing else changed.
