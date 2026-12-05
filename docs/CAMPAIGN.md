@@ -327,13 +327,31 @@ the carrier is sunk, its aircraft are moved to land fields (any that cannot be p
 
 ## 6. Winning and losing
 
-* **Victory** (Caucasus; Syria's is in section 10) is by the ground war only: you take **Sochi** (Levels 1 and 2) or **Sochi and Krymsk** (Level 3). At Levels 2 and
-  3 the red counter-force that arrives must also be beaten. Jet counts alone do not win the war.
+* **Victory** (Caucasus; Syria's is in section 10): the ground war, where you take **Sochi** (Levels 1 and 2) or **Sochi and Krymsk** (Level 3); at Levels 2 and
+  3 the red counter-force that arrives must also be beaten. At Levels 2 and 3 there are two more ways to win: destroy all of **Lutorin's Works on the Black Sea
+  coast** (below), or break **red's supply**: its Force Index (section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a
+  word: distant, approaching, close, under way). Jet counts alone do not win the war. With nobody flying (v0.41.779, 120 simulated wars a level) a Caucasus war
+  is won in about 11 days at Level 1 and 15 at Level 2; at Level 3 about three in four are won, in about five weeks, and the rest are lost to the supply
+  collapse below, in the second week. Your flying is what tips it.
 * **Defeat** is any of: the coalition's air component falls below 15% of its authorised strength, **3 of your airfields
   have fallen**, or (Caucasus) your supply collapses: your **Force Index** is at 60% or less on **three nights running** and Washington calls the war off. The
   Overview warns while it is that low and counts the days; one better day starts the count again. It is mostly a Level 3 danger, in the first weeks, when red's
   raids hit your fuel and depots. A sunk carrier does not count as a fallen field (its aircraft land elsewhere; the carrier group sails back in after 7
   days).
+
+### Lutorin Works on the Black Sea coast (Caucasus, Levels 2 and 3)
+
+Behind Russia's push stands **Lutorin**, the same man as in Syria (section 10), with the same product: a stabilizer that gives old Soviet-era arsenals new life.
+On this coast it is made with water drawn from the deep Black Sea, which holds no oxygen below about 150 metres, so his five plants stand on the shore, each with
+an intake running down into the deep: **Adler** (beside Sochi-Adler), two at **Tuapse** (the refinery and the port), **Gelendzhik** and **Novorossiysk**. They work
+as Syria's do (section 10, "Lutorin Works"): special targets struck with SLAM-ER stand-off weapons, two rebuild teams that take about a month a plant, counted as
+red supply sites in the Force Index (42 at Levels 2 and 3: 12 fixed sites, 5 works and 25 road sites), and the war is won when every plant is destroyed and
+stays destroyed 11 days at Level 2, 12 at Level 3. What is different here:
+
+* **A plant in a city you take is yours for good.** When an airfield falls, a plant within 10 km of it is in coalition hands: it stops working and is never
+  rebuilt, even if red retakes the field. Adler goes with Sochi-Adler, and at Level 3 Gelendzhik with its field.
+* **They feed Russia's push strongly at Level 2 and only a little at Level 3**, where the army group has its own supply. Red's push and raids are stronger while
+  the plants stand.
 * **No idle surge, no Tactical Edge.** The war runs on its own: red does not press harder when you skip turns, and your sorties do not raise the odds of the AI's jobs. Your flying counts as part of the war through what you really destroy and defend. (The code for both is kept but switched off.)
 
 ---------------------------------------------------------------------------------------------------
@@ -466,7 +484,7 @@ then on the squadron flies as described in section 5. You do not fly it; you wil
 
 ### Lutorin Works
 
-At Levels 2 and 3 five special plants stand in the Syrian rear: two near Palmyra, two in the Homs gap and one at Latakia. They belong to **Lutorin** (a billionaire at Level 2, the richest man in the world at Level 3, the same story), who makes a stabilizer there that gives old Soviet-era arsenals new life. It is made from a crystal that only forms in the Palmyra phosphate beds and cannot be shipped, so it can only be made in Syria; Damascus hosts the plants and his money and arms stand behind its claim on Hatay. The Overview names them in one line ("Lutorin Works: all operational", "most of them still operational", "only a few still operational", "all destroyed"), lists them at the top of the Force Index tab with their health and state, and the red assets list pins them at the top under their own heading and the war log reports each one that falls.
+At Levels 2 and 3 five special plants stand in the Syrian rear: two near Palmyra, two in the Homs gap and one at Latakia. They belong to **Lutorin** (a billionaire at Level 2, the richest man in the world at Level 3, the same story), who makes a stabilizer there that gives old Soviet-era arsenals new life. Here it is made from a crystal that only forms in the Palmyra phosphate beds and cannot be shipped, so it has to be made beside the mine (on the Black Sea he makes it another way, section 6); Damascus hosts the plants and his money and arms stand behind its claim on Hatay. The Overview names them in one line ("Lutorin Works: all operational", "most of them still operational", "only a few still operational", "all destroyed"), lists them at the top of the Force Index tab with their health and state, and the red assets list pins them at the top under their own heading and the war log reports each one that falls.
 
 * **They are special targets.** The planner offers a strike on a Lutorin Works plant ahead of the ordinary supply strikes. A plant is a fixed target, so it is hit with stand-off weapons: SLAM-ER Hornets released far out and low, with no SEAD or DEAD job in front of it and without the flight route being stopped by the belt, for as long as a Hornet squadron has two jets to send. With none, the usual rules apply (behind the SEAD or DEAD on the air defence that covers it). The Palmyra plants sit under the long-range umbrella, so the odds there are the worst. A plant is hunted until it is destroyed (a damaged supply site is left alone to mend, a plant does not mend). **They are red's depots too:** each plant counts as a supply site in the Force Index (a site of the 25 red has at Levels 2 and 3: 12 fixed sites, 8 road sites and the 5 works), so a strike on a plant lowers the Force Index as much as one on a depot, and the nightly repair that mends depots does not mend them.
 * **They are very hard to rebuild.** Two teams rebuild two destroyed plants at a time (at both levels), and each takes weeks (about a month); a third destroyed plant waits for a team to finish. At both levels one good strike puts a works out, as it would a depot. A damaged plant never repairs.

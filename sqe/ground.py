@@ -1168,7 +1168,7 @@ def victory(state) -> bool:
 
 
 def supply_win_rule(state):
-    """S90 (the Force Index win): the active pack's `win_supply` rule for this level, {"below": 0..1, "days": n}, or None (the Caucasus: no such win)."""
+    """S90 (the Force Index win): the active pack's `win_supply` rule for this level, {"below": 0..1, "days": n}, or None (no such win: Level 1, or a pack without the rule; Syria and the Caucasus have it at Levels 2 and 3, S253)."""
     from . import theatres
     return (theatres.active().get("win_supply") or {}).get(str(getattr(state, "level", 2))) or None
 
@@ -1263,6 +1263,12 @@ def apply_red_fall(state, rb) -> list:
         elif a.kind == AssetKind.ARMOR and a.variant == "GARRISON" and a.id.startswith(f"gar_{key}_"):
             a.health = 0.0
     lines += capture_sites(state, rid, [a.id for a in state.assets.values() if a.kind in SUPPLY_KINDS and a.id.endswith("_" + key)])      # v0.41.144: depots and fuel change sides with their stock
+    # S253: a works in the city we take is destroyed for good (measured from the field itself, or the base's point on the line where the level has no field there)
+    from . import works
+    if fa is not None:
+        lines += works.take_near(state, fa.x, fa.y)
+    else:
+        lines += works.take_near(state, rb["x"], rb["y"])
     w = state.enemy_air_at(rid)
     if w is not None and w.sqns:
         dests = [x for x in state.enemy_air if x is not w and not state.assets[x.base_asset_id].destroyed]

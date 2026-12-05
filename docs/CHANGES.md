@@ -1,7 +1,10 @@
 # CHANGES.md
 
+## v0.41.779, Lutorin's works on the Black Sea coast
+At Levels 2 and 3 the Caucasus war can now also be won by destroying Lutorin's five shore plants (Adler, Tuapse, Gelendzhik, Novorossiysk) or by breaking Russia's supply, as in Syria; the march to Sochi (and Krymsk) still wins too. A plant in a city you take is yours and never works again. The Level 2 and 3 stories tell who Lutorin is here. With nobody flying the wars now run about 11 days at Level 1, 15 at Level 2 and five weeks at Level 3, where about three in four are won.
+
 ## v0.41.778, a taken airfield is ready in 3 days
-An airfield you take now gets its AAA and HAWK the first night, its Patriot the second, and a new squadron of yours on the third day (it was days 3, 6, 9 and 16). The next push follows on day 3, in every theatre (it waited 9 days; Level 1 in Syria still waits 1). With nobody flying, a Caucasus war now runs about 11 days at Level 1 and 16 at Level 2 (it was 22 and 27); Level 3 is shorter too, and the next version brings it back to six or seven weeks.
+An airfield you take now gets its AAA and HAWK the first night, its Patriot the second, and a new squadron of yours on the third day (it was days 3, 6, 9 and 16). The next push follows on day 3, in every theatre (it waited 9 days; Level 1 in Syria still waits 1). With nobody flying, a Caucasus war now runs about 11 days at Level 1 and 16 at Level 2 (it was 22 and 27); Level 3 is shorter too (see the next version).
 
 ## v0.41.777, README screenshots refreshed
 The README's Overview, Missions, Settings (Mission Build, DCS Integration) and kneeboard pictures are re-rendered from this version, so they match what the app and the cards show now. Nothing else changed.
