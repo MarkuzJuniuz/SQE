@@ -14,7 +14,7 @@ from .difficulty import Difficulty
 from .models import SEAD_AIMS, Objective, ObjectiveType, AssetKind, Role
 from .packages import Package
 from .state import CampaignState
-from .loadouts import ENEMY_FIGHTERS, EWR_KIT_ORDER, JSOW_PER_JET, SLAM_PER_JET
+from .loadouts import ENEMY_FIGHTERS, red_fighter, EWR_KIT_ORDER, JSOW_PER_JET, SLAM_PER_JET
 from . import threat
 
 JET_CAS_FACTOR = 0.7       # v0.41.188: an AI-flown F-16C / F/A-18C CAS sortie counts 0.7 of an A-10C one (judgment call: Mavericks only, no gun or CBU, one pass; no public source). A player's own sortie is scored from the debrief.
@@ -242,12 +242,10 @@ def red_fighter_power(wings) -> float:
     from . import a2a_power
     total = 0.0
     for wing in wings:
-        fighter_types = set()
+        # S250: the squadrons that fly fighter jobs first; a strikers-first Su-30 squadron is not air cover (it counts with the attack jets, as the Su-24M did)
         for squadron in wing.sqns:
-            if squadron.aircraft in ENEMY_FIGHTERS:
-                fighter_types.add(squadron.aircraft)
-        for aircraft in sorted(fighter_types):
-            total += wing.available_of((aircraft,)) * a2a_power.red_power(aircraft)
+            if red_fighter(squadron):
+                total += squadron.available * a2a_power.red_power(squadron.aircraft)
     theatre_id = theatres.active().get("id")
     scale = RED_POWER_SCALE.get(theatre_id, RED_POWER_SCALE_DEFAULT)
     return total * scale

@@ -1,6 +1,6 @@
 """Red raids on our airfields (ground war, phase 2).
 
-Red plans a raid the way we plan a strike: it looks for one of OUR airfields that its bombers (Su-24M) can reach, preferring the ones nearest
+Red plans a raid the way we plan a strike: it looks for one of OUR airfields that its bombers (Su-24M; at Level 3 the Su-30, S250) can reach, preferring the ones nearest
 its own fields and the least defended. Raids are drawn TURN by turn (v0.41.341, campaign rules plan Phase 5b): S37: by JET BUDGET: each turn red earns raid credit, `RAID_SHARE` of its free attack jets (half of it on a night turn, RED_RAID_NIGHT),
 and builds raids while the credit lasts; a share of them are surprises (raid_surprise):
 
@@ -50,13 +50,13 @@ def attack_types() -> tuple:
 
 
 def bomber_types() -> tuple:
-    """S90 J5c: the red bomber types that fly field raids and are the ONLY ones that fly the SEAD (Kh-31P) and Kh-59M raids: the active pack's `raid_bomber_types`, else loadouts.BOMBER_TYPES (the Su-24M). A type with no
+    """S90 J5c: the red bomber types that fly field raids and are the ONLY ones that fly the SEAD (Kh-31P) and Kh-59M raids: the active pack's `raid_bomber_types`, else loadouts.BOMBER_TYPES (the Su-24M, and at Level 3 the Su-30: S250). A type with no
     such store (the Su-17M4) must not be listed here: the pack loader refuses a type in both lists, and these jobs draw from this list only."""
     return tuple(theatres.hook("raid_bomber_types", BOMBER_TYPES))
 
 
 def sead_types() -> tuple:
-    """B2 (XO 2026-11-21), S167 (XO 2026-11-22: "Su24m only. Just let the su17s do the CAS and bombing work"): the red types that fly SEAD packages: the pack's bomber types only (the Su-24M: Kh-31P or Kh-58U, each with the L-081 pod,
+    """B2 (XO 2026-11-21), S167 (XO 2026-11-22: "Su24m only. Just let the su17s do the CAS and bombing work"): the red types that fly SEAD packages: the pack's bomber types only (S250: at Level 3 the Su-30, Kh-31P with no pod; the Su-24M: Kh-31P or Kh-58U, each with the L-081 pod,
     `loadouts.ARM_POD`). The Su-17M4 carried a Kh-58U but never fired it in the server runs (T3b / T3c: no ELINT pod exists for it, XO checked in the Mission Editor), so it no longer flies SEAD; it keeps its land-strike, runway, troops and CAS kits."""
     return bomber_types()
 
@@ -683,18 +683,29 @@ def raid_objective(base, aim: str = "", desc: str | None = None) -> Objective:
 def free_attack_jets(state, turn: int) -> int:
     """S37: red's free ATTACK jets this turn (every squadron whose aircraft is not a fighter: Su-24M, Su-25, Tu-22M3). Once `redair.plan_turn` has filled `red_air["free"]` for THIS turn it is that pool; for an
     unplanned turn (night with night ops off, tools) it is the ready jets of the attack squadrons of the wings that can still fly."""
-    from .loadouts import ENEMY_FIGHTERS
+    from .loadouts import red_fighter
+    # S250: an attack squadron is any that does not fly fighter jobs first (`red_fighter`): the strikers-first Su-30s count here as the Su-24Ms they replaced did, the fighters-first ones do not
     ra = getattr(state, "red_air", None) or {}
     free = ra.get("free")
     if free and ra.get("turn") == turn:
-        typ = {q.id: q.aircraft for w in state.enemy_air for q in w.sqns}
-        return sum(int(n) for sid, n in free.items() if typ.get(sid) is not None and typ[sid] not in ENEMY_FIGHTERS)
+        attack_ids = set()
+        for w in state.enemy_air:
+            for q in w.sqns:
+                if not red_fighter(q):
+                    attack_ids.add(q.id)
+        total = 0
+        for sid, n in free.items():
+            if sid in attack_ids:
+                total += int(n)
+        return total
     n = 0
     for w in state.enemy_air:
         a = state.assets.get(w.base_asset_id)
         if a is None or a.destroyed:
             continue
-        n += sum(int(q.available) for q in w.sqns if q.aircraft not in ENEMY_FIGHTERS and q.reserve <= 0)
+        for q in w.sqns:
+            if not red_fighter(q) and q.reserve <= 0:
+                n += int(q.available)
     return n
 
 
@@ -949,9 +960,9 @@ def _plan_sead(state, d, base, aim: str, oid: str, turn: int):
         return None                                                                  # no SEAD without its escort
     ba = state.assets[bw.base_asset_id]
     brg = math.degrees(math.atan2(ba.y - ay, ba.x - ax)) % 360
-    jets = [[sid, n, "raid"] for sid, n in redair.take_ready(state, bw, (raider,), nb_lead)]
+    jets = [[sid, n, "raid"] for sid, n in redair.take_ready(state, bw, (raider,), nb_lead, ground=True)]
     for p in pool:
-        jets += [[sid, n, "raid"] for sid, n in redair.take_ready(state, state.enemy_air_at(p["wing"]), (p["raider"],), p["n"])]
+        jets += [[sid, n, "raid"] for sid, n in redair.take_ready(state, state.enemy_air_at(p["wing"]), (p["raider"],), p["n"], ground=True)]
     if escorts:
         jets += [[sid, n, "esc"] for sid, n in redair.take_ready(state, esc[0], (esc[1],), escorts)]
     for p in esc_pool:
@@ -1041,9 +1052,9 @@ def plan_raid(state, d, base, aim: str, oid: str, turn: int, ignore_cover: bool 
     esc_pool = []
     if POOL_ESCORTS and esc and escorts < want_e:                                                    # S46: the escort wing is short too: the next wing's fighters fly with it
         esc_pool = _pool_escorts(state, {bw.base_asset_id, esc[0].base_asset_id, *(p["wing"] for p in pool)}, esc[0], ax, ay, want_e - escorts)
-    jets = [[sid, n, "raid"] for sid, n in redair.take_ready(state, bw, (raider,), nb_lead)]
+    jets = [[sid, n, "raid"] for sid, n in redair.take_ready(state, bw, (raider,), nb_lead, ground=True)]
     for p in pool:
-        jets += [[sid, n, "raid"] for sid, n in redair.take_ready(state, state.enemy_air_at(p["wing"]), (p["raider"],), p["n"])]
+        jets += [[sid, n, "raid"] for sid, n in redair.take_ready(state, state.enemy_air_at(p["wing"]), (p["raider"],), p["n"], ground=True)]
     if esc:
         jets += [[sid, n, "esc"] for sid, n in redair.take_ready(state, esc[0], (esc[1],), escorts)]
     for p in esc_pool:

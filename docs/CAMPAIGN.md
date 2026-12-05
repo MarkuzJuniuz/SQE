@@ -39,7 +39,7 @@ You pick the level when you start a campaign. It sets how strong red is and how 
 | | Level 1, Insurgent | Level 2, Regional power | Level 3, Near-peer |
 |---|---|---|---|
 | Red airfields | 4: Sukhumi, Gudauta, Sochi, Gelendzhik | 12, the whole red coast and the north | 14: Level 2's and Novorossiysk, Krasnodar-Pashkovsky |
-| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 324, modern (MiG-29S, Su-30, Su-24M, Su-25; on the Caucasus no MiG-31, MiG-29A or Su-27: the Su-30 with R-77 missiles is red's heavy fighter), plus the Mozdok bombers and their Su-30 escorts |
+| Red aircraft at the start | 94, old types kept supplied by a sponsor (MiG-21, MiG-23, Su-25, Su-24M) | 240, mixed (MiG-31, MiG-29, MiG-23, Su-24M, Su-25), plus the Mozdok bombers and escorts | 324, modern (MiG-29S, Su-30, Su-25; the Su-30 with R-77 missiles is red's heavy fighter and, in its own strike squadrons, flies the strikes the Su-24M flies at Levels 1 and 2; on the Caucasus no MiG-31, MiG-29A or Su-27), plus the Mozdok bombers and their Su-30 escorts |
 | Red SAMs (sites at each field) | SA-2, SA-3, AAA, MANPADS (4) | SA-2, SA-3, SA-6, SA-11, AAA (3) | SA-10, SA-11, SA-6, SA-15, SA-19 (5) |
 | Air defence integration (`iads`) | 0.15 | 0.55 | 0.90 |
 | Red AI skill | Average | Good | High |
@@ -254,7 +254,7 @@ reinforcements; the rest are free for patrols and raids. Jets that fly go to ref
 
 **How red's jets are laid out.** At Level 2 red fields about as many jets as blue (the Tu-22M3 wing not counted): on the Caucasus about 240, on Syria 270 (blue has 284).
 At Level 3 red has more fields and more jets: on the Caucasus 324 on 14 fields (Novorossiysk and Krasnodar-Pashkovsky join); on Syria about 390 on 15 fields
-(Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah join), its fields filled to 75% of their parking, mostly MiG-29S because Syria's fields have few slots big enough for a Su-30 or Su-24M. With the air fights as DCS showed them, red needs the numbers to keep contesting the air. Each field has a fixed
+(Al Qusayr, Mezzeh, Marj Ruhayyil and Khalkhalah join), its fields filled to 75% of their parking, mostly MiG-29S because Syria's fields have few slots big enough for a Su-30. With the air fights as DCS showed them, red needs the numbers to keep contesting the air. Each field has a fixed
 share of the jets, sized to its parking, and the fields have room left for squadrons that fall back from a lost field. Level 1 fills its four fields to about 70% (Gelendzhik about 60%). (These are the Caucasus figures; Syria's are in section 10.) The jets are grouped into squadrons of a few types per field, up to 6 jets at
 Level 1, and 14 at Levels 2 and 3 (about 10 to 12 is the Soviet and Russian norm, so these are big squadrons), so a field flies one or two types in full squadrons, not
 two or three jets of everything. The Forces screen lists them with in-universe names such as "Sochi-Adler MiG-21Bis Sqn #2"; a squadron that withdraws keeps its name.
@@ -267,7 +267,7 @@ airfields when nothing else is open. Level 1's insurgents have no SEAD: they go 
 SAM sites last. Kh-59M stand-off missiles (below) let red raid a target under cover: while cover stands, an airfield can be hit
 that way even when the anti-radiation raids cannot go.
 
-A **raid** is a package that red actually plans: a Su-24M strike on a field, a supply site, a garrison or a
+A **raid** is a package that red actually plans: a Su-24M strike (a Su-30 strike at Level 3) on a field, a supply site, a garrison or a
 troop column, with escorts. Whether a raid goes in depends on whether red has the jets: nothing is rolled once you click
 Fly. Some raids are **unwarned** (25%, 35% and 45% at Levels 1, 2, 3) and come with no warning. Blue sees a raid when an AWACS
 (the E-3 or the E-2C) is on orbit that turn; with none up it still sees one in a quarter of cases. A raid blue does not see
@@ -282,18 +282,19 @@ it brings two, and a SEAD raid also gets one more package of anti-radiation jets
 (16 jets, 40 aircraft). The extra comes out of red's same wings, so other raids that turn get fewer jets (a sweep can shrink to pay for
 the escorts). It fades one step every two days without a new such loss.
 
-**What red carries.** A raid's kit follows what it attacks. A Su-24M raid on a runway carries four BetAB-500ShP (rocket-boosted
+**What red carries.** A raid's kit follows what it attacks. A Su-24M raid (Levels 1 and 2) on a runway carries four BetAB-500ShP (rocket-boosted
 concrete-piercing bombs, on pylons 2, 3, 6 and 7); on troops or a garrison four RBK-500U cluster bombs (126 OAB-2.5RT
 fragmentation bomblets each, same pylons); on a supply site FAB-500 bombs on those four pylons and FAB-250 on the other four. (A
 satellite-guided KAB-500S is planned for supply sites, a Lutorin pull-forward, but the Su-24M's weapon list in pydcs does not
-offer it yet, so the supply kit is still the FAB one.) On Syria (Levels 1 and 2; Level 3 flies the Su-25 instead) the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
+offer it yet, so the supply kit is still the FAB one.) At Level 3 the Su-30 carries six KAB-500S (satellite-guided, they land within metres) on a supply site, six
+BetAB-500 on a runway, and six KAB-500S on troops when no Su-25 can go. On Syria (Levels 1 and 2; Level 3 flies the Su-25 instead) the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
 (268 PTAB-1M each) on troops and four FAB-500 on a supply site. Red's front-line strike on a blue column carries the troops kit.
 At every level a supply-site or garrison raid carries Kh-59M stand-off missiles whenever a bomber wing that has them can reach,
 under HAWK or Patriot cover too: the bombers come in on the least defended side and fire from about 55 nm, so catch them before
 that. Your fighters can also shoot the missiles down in flight, and in a mission or in the war they often do, a whole salvo at a time;
 your SAMs do not engage them. The same goes for your HAWK and Patriot sites: a Kh-59M raid goes in five minutes behind red's
 anti-radiation raid on that site, or alone when red cannot field one. Troops in contact are bombed, not fired at with it. A raid on one of your airfields does the same, with the missiles aimed along the runway: enough hits close the field (see
-Runways), and such a raid does not damage the defences or parked jets. A closed field, or one no Su-24M can reach, is bombed
+Runways), and such a raid does not damage the defences or parked jets. A closed field, or one no Su-24M (Su-30 at Level 3) can reach, is bombed
 as before.
 Kh-59M raids, the Su-25's eight FAB-500 and the Tu-22M3 (three Kh-22 on the carrier raid, four racks of nine OFAB-250 on a land
 strike: DCS's Kh-22 is an anti-ship missile and the AI does not fire it at land) are as before. Red's SEAD packages fire the
@@ -307,7 +308,9 @@ missiles a jet. Every package fires the **Kh-31P** from about 50 nm out, and the
 missiles reach the site together. Red works from the **outside in**: a SEAD raid goes only for the sites it can attack
 without another live Patriot reaching its attack point (the outermost ones); a site behind them is raided once the ones
 in front are down. At Level 3 red may also send one bomber raid at that field behind its SEAD, from an axis at least 100 degrees away: the Patriot keeps facing the SEAD raid, so the bombers meet only the rest of the field's defences. At Level 3 a raid on an outer Patriot is followed by a second wave on the Patriot behind it (the one only that outer site covers), its missiles due 5 minutes after the first wave's land; it may cross the outer site's ring, but no other live Patriot's.
-Only the **Su-24M** flies SEAD (it carries the pod its anti-radiation missiles need); on Syria the Su-17M4 (the Su-25 at Level 3) does the CAS and bombing work.
+Only the **Su-24M** (the **Su-30** at Level 3) flies SEAD (the Su-24M carries the pod its anti-radiation missiles need; the Su-30 fires them without one); on Syria the Su-17M4 (the Su-25 at Level 3) does the CAS and bombing work.
+
+**Level 3: the Su-30 swings.** Red's Level 3 Su-30s come in two kinds of squadron, both fixed when the campaign starts. The strike squadrons (as many jets as the Su-24Ms they replaced, on the same fields) fly raids, SEAD and Kh-59M strikes first; when red is short of fighters they also fly a raid's escorts and sweeps. The fighter squadrons fly patrols, the reaction reserve, escorts and sweeps first; when red is short of strikers, the jets they have left join a strike. Patrols and the reserve are never stripped for a strike. Only the fighter squadrons count as red's air cover.
 
 At Levels 2 and 3 the **Tu-22M3 bomber wing** (at Mozdok on the Caucasus, split over Damascus and Bassel Al-Assad in Syria) can raid the carrier, after a quiet day, and then not again for 8 days (5 when it is desperate). At Level 3 red sends it when it
 estimates a window it judges safe or when it is desperate; at Level 2 only when desperate (red's air arm or command structure is badly
@@ -330,8 +333,8 @@ the carrier is sunk, its aircraft are moved to land fields (any that cannot be p
 * **Victory** (Caucasus; Syria's is in section 10): the ground war, where you take **Sochi** (Levels 1 and 2) or **Sochi and Krymsk** (Level 3); at Levels 2 and
   3 the red counter-force that arrives must also be beaten. At Levels 2 and 3 there are two more ways to win: destroy all of **Lutorin's Works on the Black Sea
   coast** (below), or break **red's supply**: its Force Index (section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a
-  word: distant, approaching, close, under way). Jet counts alone do not win the war. With nobody flying (v0.41.779, 120 simulated wars a level) a Caucasus war
-  is won in about 11 days at Level 1 and 15 at Level 2; at Level 3 about three in four are won, in about five weeks, and the rest are lost to the supply
+  word: distant, approaching, close, under way). Jet counts alone do not win the war. With nobody flying (v0.41.781, 120 simulated wars a level) a Caucasus war
+  is won in about 11 days at Level 1 and 15 at Level 2; at Level 3 about seven in ten are won, in about five weeks, and the rest are lost to the supply
   collapse below, in the second week. Your flying is what tips it.
 * **Defeat** is any of: the coalition's air component falls below 15% of its authorised strength, **3 of your airfields
   have fallen**, or (Caucasus) your supply collapses: your **Force Index** is at 60% or less on **three nights running** and Washington calls the war off. The
@@ -454,7 +457,7 @@ Who you fight depends on the level: Level 1 is **the Northern Coastal Command** 
 | | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|
 | Red airfields | 5: Bassel Al-Assad, Rene Mouawad, Abu al-Duhur, Hama, Shayrat | 11, the whole coast road and the interior | 15: Level 2's and Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah |
-| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | about 390 (MiG-29S about 260, Su-30 about 26, MiG-31 8, Su-24M about 70, Su-25 about 28; fields at 75% of their parking), plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-24M, and Su-25s for the front instead of the Su-17M4); four more fields around Homs and Damascus (Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah), each with its own SAM sites |
+| Red aircraft at the start | 94 (MiG-21Bis, MiG-23MLD, Su-17M4, Su-24M) | 270 (adds MiG-29A and MiG-25PD) | about 390 (MiG-29S about 260, Su-30 fighters about 26, MiG-31 8, Su-30 strikers about 70, Su-25 about 28; fields at 75% of their parking), plus the bomber wing and its Su-30 escorts (fourth-generation fighters only: MiG-29S, Su-30 with R-77 missiles, a few MiG-31s; no MiG-29As, Su-27s, MiG-23s or MiG-25s; strikers: Su-30 strike squadrons in place of the Su-24M, and Su-25s for the front instead of the Su-17M4); four more fields around Homs and Damascus (Al Qusayr, Mezzeh, Marj Ruhayyil, Khalkhalah), each with its own SAM sites |
 | Red SAMs | SA-2, SA-3, AAA, MANPADS | SA-2, SA-3, SA-6, SA-11, AAA, two SA-5 batteries | SA-10, SA-11, SA-6, SA-15, SA-19, three SA-5 batteries |
 | Air defence integration, red counter-attacks, ground pressure | as in section 2 (0.15 / 0.10 / 0.15) | 0.55 / 0.30 / 0.45 | 0.90 / 0.55 / 0.80 |
 | Tu-22M3 bomber wing | none | none | 20 Tu-22M3 (14 at Damascus, 6 at Bassel Al-Assad) with 12 Su-30 escorts (6 at each) |

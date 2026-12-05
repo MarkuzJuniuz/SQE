@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 import random
 from . import barcap, clock, fraction, patrol_threat, refit, reserve, runways
-from .loadouts import ENEMY_FIGHTERS
+from .loadouts import ENEMY_FIGHTERS, STRIKE_FIRST, red_fighter
 from .models import AssetKind, BaseKind
 from .routes import NM, bearing, dist, offset
 
@@ -84,14 +84,17 @@ def ready_of(state, wing, types) -> int:
     return sum(int(free.get(q.id, 0)) for q in wing.sqns if q.aircraft in types)
 
 
-def take_ready(state, wing, types, n: int) -> list:
+def take_ready(state, wing, types, n: int, ground: bool = False) -> list:
     """Book n of the wing's free jets of these types for a raid this turn, the squadron with most free first. -> [[squadron id, jets]] (short of n when the wing has fewer free). They come off
-    `state.red_air["free"]` (and `["left"]` for fighters), so a second raid, a patrol or an escort does not take them again; the day's sortie cap is `spend`'s job."""
+    `state.red_air["free"]` (and `["left"]` for fighters), so a second raid, a patrol or an escort does not take them again; the day's sortie cap is `spend`'s job.
+    S250 (the Level 3 Su-30 swing): `ground` = the jets fly a ground job (raiders, SEAD, Kh-59M). A ground job takes the strikers-first Su-30 squadrons first and the fighters-first ones only for what is
+    left; any other booking (escorts, sweeps) takes the fighters-first squadrons first and the strikers-first ones only for what is left. The same order every turn, no draw."""
     ra = getattr(state, "red_air", None) or {}
     free = ra.get("free") if ra.get("turn") == state.turn else None
-    def most_free_then_id(q):
-        return (-(int(free.get(q.id, 0)) if free is not None else q.available), q.id)
-    pool = sorted((q for q in wing.sqns if q.aircraft in types), key=most_free_then_id)
+    def own_kind_first_then_most_free_then_id(q):
+        other_kind = (q.role == STRIKE_FIRST) != bool(ground)
+        return (other_kind, -(int(free.get(q.id, 0)) if free is not None else q.available), q.id)
+    pool = sorted((q for q in wing.sqns if q.aircraft in types), key=own_kind_first_then_most_free_then_id)
     out, left_n = [], int(n)
     for q in pool:
         k = min(left_n, int(free.get(q.id, 0)) if free is not None else int(q.available))
@@ -101,7 +104,7 @@ def take_ready(state, wing, types, n: int) -> list:
         left_n -= k
         if free is not None:
             free[q.id] = int(free.get(q.id, 0)) - k
-            if q.aircraft in ENEMY_FIGHTERS and ra.get("left") is not None and wing.base_asset_id in ra["left"]:
+            if red_fighter(q) and ra.get("left") is not None and wing.base_asset_id in ra["left"]:
                 ra["left"][wing.base_asset_id] = max(0, int(ra["left"][wing.base_asset_id]) - k)
         if left_n <= 0:
             break
@@ -140,7 +143,7 @@ def red_ledger(state, level: int, t_abs: int):
         if a is None or a.destroyed or runways.is_closed(state, w.base_asset_id):      # v0.41.254: a cratered field flies no patrols
             continue
         for q in w.sqns:
-            if q.aircraft not in ENEMY_FIGHTERS or q.reserve > 0:                      # v0.41.53: only a fighter squadron flies patrols; a resting one is out
+            if not red_fighter(q) or q.reserve > 0:                      # v0.41.53: only a fighter squadron flies patrols; a resting one is out (S250: nor a strikers-first Su-30 squadron)
                 continue
             led.free[q.id] = q.available
             led.tier[q.id] = Ledger.tiers_of(q, t_abs)
@@ -247,7 +250,7 @@ def plan_turn(state, d, turn: int | None = None, t0: int | None = None, rng: ran
         if a is None or a.destroyed or runways.is_closed(state, w.base_asset_id):
             continue
         for q in w.sqns:
-            if q.aircraft not in ENEMY_FIGHTERS and q.reserve <= 0:
+            if not red_fighter(q) and q.reserve <= 0:                        # S250: a strikers-first Su-30 squadron is an attack squadron here
                 free[q.id] = int(q.available)
     ra["free"] = free                                                        # the turn's one pool of free red jets: raids book from it (`take_ready`), see the module doc
     return flights
@@ -361,7 +364,7 @@ def pick(state, tot_min: float, pts: list, tx: float, ty: float, limit: int) -> 
             continue
         w = state.enemy_air_at(f["wing"])
         a = state.assets.get(f["wing"])
-        if w is None or a is None or a.destroyed or w.available_of(ENEMY_FIGHTERS) // 2 <= used.get(f["wing"], 0):
+        if w is None or a is None or a.destroyed or w.fighters_available() // 2 <= used.get(f["wing"], 0):
             continue
         if not (dist(f["x"], f["y"], tx, ty) <= REL_NM * NM or any(dist(f["x"], f["y"], px, py) <= ROUTE_NM * NM for px, py in pts)):
             continue
