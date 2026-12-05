@@ -177,7 +177,8 @@ firing at our line are the ones you are bombing.
 Blue's CAS and strike work lowers red's force in a sector and lowers its Force Index; red's raids do the same to blue. When
 blue holds a sector in front of a red airfield and red has nothing organised there, **the airfield falls**: it and its
 ground units go down for good, its jets withdraw to the nearest standing red field with 30% lost, and its depots and fuel
-farms change sides with their stock. The next push then waits for the takeover (9 days; 1 day on Level 1 in Syria) and red's own attacks wait 3.
+farms change sides with their stock. The field becomes yours step by step: AAA and a HAWK battery the first night, a Patriot battery the second,
+and a new squadron of your own on the third day. The next push waits for that: the takeover is 3 days (1 day on Level 1 in Syria), and red's own attacks wait 3.
 
 ### The Force Index
 
@@ -459,7 +460,7 @@ then on the squadron flies as described in section 5. You do not fly it; you wil
 
 ### Winning and losing in Syria
 
-* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 9 days at the other levels). With nobody flying (v0.41.768, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: about half are won, in six to seven weeks, over two in five are lost, about four in ten of those after the first month, and a few are still going after 100 days. Your flying is what tips it.
+* **Level 1:** victory is the ground war, as in section 6, a march through the cities in three stages: take **Bassel Al-Assad** (the Latakia coast), then **Rene Mouawad**, then **Shayrat** (the Homs gap). After a city falls the next push waits only one day (the takeover is 3 days at the other levels). With nobody flying (v0.41.778, 60 simulated wars a level) the war is won in about 11 days at Level 1 and 14 days at Level 2. At Level 3 it can go either way: about half are won, in about six weeks, two in five are lost, about four in ten of those after the first month, and a few are still going after 100 days. Your flying is what tips it.
 * **Levels 2 and 3:** no ground victory. The war is won in one of two ways, neither of them a conquest. **Lutorin Works** (below): all of them destroyed at the same time. Or **red's Force Index** (its supply, section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a word: distant, approaching, close, under way); that is the depots, fuel farms and road sites, not the cities. The coalition's stated intent is to break Syria's supply and air defence. With red's air defence as strong as it is, the works are the more likely way.
 * **Defeat:** the coalition's air component below 15% of its strength (as in section 6), or **one** airfield of yours lost (the Caucasus allows three).
 

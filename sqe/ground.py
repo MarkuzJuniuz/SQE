@@ -61,8 +61,8 @@ RETREAT_SHARE = 0.6           # what a routed force saves by falling back
 FALL_LOSS = 0.3               # aircraft lost when a field falls and its squadrons leave
 FALL_MOVE_NEAR_KM = 100       # v0.41.243: a squadron that changes field is out of the line for the time below (judgment call, XO: "1 to 2 days"; v0.41.337: 12 / 24 hours): the ground crews move too
 FALL_MOVE_TURNS = (3, 6)      # S25: was (6, 12), the same 12 and 24 hours at 4-hour turns; v0.41.337 (XO 2026-11-09, plan OPEN 10): turns out of the line for a squadron that changes field: 12 hours to a near field, 24 hours to a far one (was FALL_MOVE_NIGHTS (1, 2))
-TAKEN_STAGES = (("aaa", 3), ("hawk", 6), ("pat", 9))      # v0.41.244 (XO 2026-11-03): a field we take grows its air defence in this order, on these days after the fall, alongside the 9-day takeover clock (judgment calls)
-TAKEN_NEW_DAY = 16            # v0.41.247 (XO 2026-11-03): one week after the Patriots, a NEW squadron is formed at the taken field (`new_squadrons.py`; judgment call)
+TAKEN_STAGES = (("aaa", 1), ("hawk", 1), ("pat", 2))      # a field we take grows its air defence in this order, on these days after the fall: AAA and HAWK the first night, Patriot the second (XO 2026-12-05, judgment call). A game shortcut: a Patriot battery emplaces in about an hour once there, but the move takes days (from memory)
+TAKEN_NEW_DAY = 3             # the day after the Patriots, a NEW squadron is formed at the taken field (`new_squadrons.py`; XO 2026-12-05, judgment call; Tallil 2003 took about two weeks to jets: from memory, unverified, so a game shortcut)
 TAKEN_NEW_SQUADRONS = 1       # per taken field (judgment call: each is up to 18 more jets for blue; raise it if blue is thin at the front)
 SHORT_DAYS = 7                # how long a day's unfilled-slot record is kept
 SHORT_MAX = 600               # v0.41.338: at most this many entries are kept in all (6 turns a day each add their own, S25; judgment call, about a week of the old one-list-a-day)
@@ -84,7 +84,7 @@ L1_RED_SUPPLY_FLOOR = 0.70    # v0.41.141 (XO 2026-10-27, Campaign Revamp): on L
 
 
 GROUND_V = 3                  # state.ground["v"]: 2 = the Campaign Revamp ground war (red bases fall); a campaign with v 1 cannot be loaded
-CLOCK_DAYS = 9                # takeover clock: days after a base falls before our next attack (toy-model base case; judgment call)
+CLOCK_DAYS = 3                # takeover clock: days after a base falls before our next attack: the push waits until the taken field is defended and its new squadron is in (TAKEN_NEW_DAY; XO 2026-12-05, judgment call)
 REAR_FRAC = 0.7               # red strength in the sectors behind its first line, as a share of its first sector's start strength (judgment call)
 BLUE_ATTACK_MIN = 30.0        # our force in a sector must be at least this before we attack (toy model "THR"; judgment call)
 BLUE_ATTACK_RATIO = 0.9       # ...and not weaker than this share of the enemy's strength there (supply-weighted)
@@ -1098,7 +1098,7 @@ def taken_field_lose(state, rid: str) -> list:
 
 
 def _takeover_days(state) -> int:
-    """S172: the takeover clock after a base falls, for this campaign's level (`Difficulty.takeover_days`, default `CLOCK_DAYS` 9; a pack's `level_overrides` can shorten it for one level)."""
+    """S172: the takeover clock after a base falls, for this campaign's level (`Difficulty.takeover_days`, default `CLOCK_DAYS` 3; a pack's `level_overrides` can shorten it for one level)."""
     from . import difficulty
     value = getattr(difficulty.get(int(getattr(state, "level", 2))), "takeover_days", CLOCK_DAYS)
     return max(1, int(value))
