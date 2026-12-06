@@ -188,7 +188,66 @@ function SQE_RELIEF_ON(name, x, z, radius)
   return false
 end
 """
-SPAWN_SEP_M = 2000            # airborne flights never appear closer than this to each other (same height band, same minute)
+# WINGAB (XO 2026-12-05 decisions): your AI wingmen fly with DCS's Restrict Afterburner option (option 16) in transit. Free on the takeoff roll and the
+# catapult stroke, ON once every wingman is airborne (a mission script, not a waypoint), OFF at the IP (CAP1 on a route with no IP), ON again at EGR.
+# Set whether or not AI unlimited fuel is ticked. Why: in S263's all-AI runs Two had burned about 10% more fuel than the lead by the IP (AB bursts holding formation).
+WINGAB_ON = True
+WINGAB_CHECK_S = 3             # how often the script looks whether the wingmen are airborne (judgment call: the join takes minutes, 3 s is soon enough and cheap)
+
+
+def wingab_lua(group_name, wing_names, give_up_s, off_s=None, on_s=None, check_s=WINGAB_CHECK_S) -> str:
+    """WINGAB: the mission script for one player group. It waits until every wingman (units 2..n, never the human lead) is in the air, then sets
+    PROHIBIT_AB on the group's controller and on each wingman's own controller (each call in a pcall), once. It gives up at `give_up_s` (mission
+    seconds: the planned IP / CAP1 time), so it can never undo the IP's OFF. `off_s` / `on_s`: a switch whose waypoint the jet's waypoint scheme
+    dropped (the plain F-14B keeps 3 points), done at that point's planned time instead."""
+    names = []
+    for name in wing_names:
+        names.append('"' + str(name).replace("\\", "\\\\").replace('"', '\\"') + '"')
+    lines = [
+        "-- SQE WINGAB: your AI wingmen keep out of the afterburner in transit (free on the takeoff roll and from the IP to EGR)",
+        "do",
+        '  local group_name = "' + str(group_name).replace("\\", "\\\\").replace('"', '\\"') + '"',
+        "  local wing_names = { " + ", ".join(names) + " }",
+        "  local give_up = %d" % int(give_up_s),
+        "  local check = %d" % int(check_s),
+        "  local function set_burner(prohibit)",
+        "    local group = Group.getByName(group_name)",
+        "    if group ~= nil then",
+        "      pcall(function() group:getController():setOption(AI.Option.Air.id.PROHIBIT_AB, prohibit) end)",
+        "    end",
+        "    for _, name in ipairs(wing_names) do",
+        "      local unit = Unit.getByName(name)",
+        "      if unit ~= nil then",
+        "        pcall(function() unit:getController():setOption(AI.Option.Air.id.PROHIBIT_AB, prohibit) end)",
+        "      end",
+        "    end",
+        "  end",
+        "  local function airborne_check(_, now)",
+        "    if now > give_up then return nil end",
+        "    local seen = 0",
+        "    local on_ground = 0",
+        "    for _, name in ipairs(wing_names) do",
+        "      local unit = Unit.getByName(name)",
+        "      if unit ~= nil and unit:isExist() then",
+        "        seen = seen + 1",
+        "        if not unit:inAir() then on_ground = on_ground + 1 end",
+        "      end",
+        "    end",
+        "    if seen == 0 or on_ground > 0 then return now + check end",
+        "    set_burner(true)",
+        "    return nil",
+        "  end",
+        "  timer.scheduleFunction(airborne_check, nil, timer.getTime() + check)",
+    ]
+    if off_s is not None:
+        lines.append("  timer.scheduleFunction(function() set_burner(false) return nil end, nil, %d)" % int(off_s))
+    if on_s is not None:
+        lines.append("  timer.scheduleFunction(function() set_burner(true) return nil end, nil, %d)" % int(on_s))
+    lines.append("end")
+    return "\n".join(lines) + "\n"
+
+
+SPAWN_SEP_M = 2000           # airborne flights never appear closer than this to each other (same height band, same minute)
 
 
 def cover_reach_nm(aircraft) -> float:
@@ -440,6 +499,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
         self._relief_ct = {}                # GUARDROT: id(relief flight) -> (its orbit task, station x, station y), to chain the rotation
         self._rotation_on = False           # GUARDROT: some orbit task waits for a relief: the mission needs `RELIEF_ON_LUA`
+        self._wingab = {}                   # WINGAB: player group name -> its afterburner switch points and tasks (`_wingab_points`)
         self._ramp_tasks = []               # v0.41.329: the counter-air Bombing tasks made before the jets spawn; `_retarget_ramp_tasks` re-aims them
         self._ramp_pts = []                 # v0.41.313: the parked static jets' positions of this mission (counter-air strike)
         self._supply_built = set()                      # v0.41.209: blue supply sites already put on the map this mission (a raid target is one)
@@ -1919,6 +1979,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._home_leg(f, g, base, wps, idx, hold_end, stop, special, package)
         if self._f14ab_player(f):
             self._f14ab_scheme(package, f, g, wps, first, geom, gate)
+        self._add_wingab(g)
         if gate is not None and gate.get("ai") and gate.get("dead"):
             self._gate_stop_slack(g, int(gate.get("acap") or 0))
         if gate is not None:
@@ -2795,6 +2856,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             manifest.player_unit = u0.name
             if o.ai_unlimited_fuel and len(g.units) > 1 and not o.player_is_ai:
                 g.points[0].tasks.append(task.SetUnlimitedFuelCommand(not past_push))      # S266: your AI wingmen, unlimited until the push (as the AI flights)
+            if self._wingab_flight(f, g):
+                g.points[0].tasks.append(task.OptRestrictAfterburner(False))      # WINGAB: the burner is free for the takeoff roll; the mission script restricts it once the wingmen are airborne
             g.points[0].ETA = 0; g.points[0].ETA_locked = True       # takeoff pinned at mission start. If it is unlocked while PUSH / the target are locked, DCS back-computes a start time from them and holds the player ("Flight is delayed to start"). The kneeboard still shows the buffered takeoff time.
         else:
             g.set_frequency(next((e.mhz for e in plan.package_flights if e.callsign == f.callsign), 130.0))
@@ -2802,6 +2865,60 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 despawn.extend(names)
             if o.ai_unlimited_fuel:
                 g.points[0].tasks.append(task.SetUnlimitedFuelCommand(not past_push))      # already past its PUSH point: the combat leg burns real fuel
+
+    def _wingab_flight(self, f, g) -> bool:
+        """WINGAB: your own flight with AI wingmen (a person flies the lead; not the all-AI test)."""
+        return bool(WINGAB_ON and f.is_player and not self.o.player_is_ai and len(g.units) > 1)
+
+    def _wingab_points(self, f, g, route):
+        """WINGAB: where your AI wingmen's afterburner restriction comes off (the IP, else CAP1) and back on (the first EGR after it).
+        -> {"off_wpt", "on_wpt", "off_task", "on_task"} (the tasks are filled in as the waypoints are made), or None: not your flight with
+        wingmen, or a route with neither an IP nor a CAP1 (then nothing is restricted at all)."""
+        if not self._wingab_flight(f, g):
+            return None
+        off_index = None
+        for index, w in enumerate(route):
+            if off_index is None and w.name == "IP":
+                off_index = index
+        if off_index is None:
+            for index, w in enumerate(route):
+                if off_index is None and w.name == "CAP1":
+                    off_index = index
+        if off_index is None or route[off_index].eta_s is None:
+            return None
+        on_wpt = None
+        for w in route[off_index + 1:]:
+            if on_wpt is None and w.name == "EGR":
+                on_wpt = w
+        info = {"off_wpt": route[off_index], "on_wpt": on_wpt, "off_task": None, "on_task": None}
+        self._wingab[g.name] = info
+        return info
+
+    def _add_wingab(self, g):
+        """WINGAB: the mission script that restricts your AI wingmen's afterburner once they are all airborne (`wingab_lua`). Run after the plain F-14B's
+        waypoint scheme: a switch whose waypoint it dropped (the IP, an escort's CAP1, a BARCAP's EGR) is done by the script at that point's planned time."""
+        info = self._wingab.get(g.name)
+        if info is None:
+            return
+        kept = set()
+        for point in g.points:
+            for point_task in point.tasks:
+                kept.add(id(point_task))
+        off_s = None
+        if info["off_task"] is None or id(info["off_task"]) not in kept:
+            off_s = info["off_wpt"].eta_s
+        on_s = None
+        if info["on_wpt"] is not None and info["on_wpt"].eta_s is not None:
+            if info["on_task"] is None or id(info["on_task"]) not in kept:
+                on_s = info["on_wpt"].eta_s
+        wing_names = []
+        for unit in g.units[1:]:
+            wing_names.append(unit.name)
+        script = wingab_lua(g.name, wing_names, info["off_wpt"].eta_s, off_s, on_s)
+        rule = triggers.TriggerOnce(comment="SQE WINGAB " + g.name)
+        rule.add_condition(condition.TimeAfter(2))
+        rule.add_action(action.DoScript(String(script)))
+        self.m.triggerrules.triggers.append(rule)
 
     def _announce(self, package, f, g, names, wps, push_s, manifest):
         """Record the flight in the manifest and queue the radio calls (on station / pushing / egressing)."""
@@ -2887,6 +3004,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         for w in wps:
             if w.name.startswith("TGT "):
                 has_letters = True
+        wingab_ = self._wingab_points(f, g, wps[first:])
         for w in wps[first:]:
             wp = g.add_waypoint(pt(w.x, w.y), w.alt_ft * FT, w.speed_kts * KPH, w.name)
             if w.rad:
@@ -2919,6 +3037,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                         wp.tasks.insert(0, task.SetUnlimitedFuelCommand(False))
                     if o.ai_unlimited_fuel and len(g.units) > 1 and w.name == "EGR":
                         wp.tasks.insert(0, task.SetUnlimitedFuelCommand(True))
+                    # WINGAB: your AI wingmen's afterburner is free from the IP (CAP1 on a route with no IP) to EGR, restricted again from EGR
+                    if wingab_ is not None and w is wingab_["off_wpt"]:
+                        burner_free = task.OptRestrictAfterburner(False)
+                        wp.tasks.append(burner_free)
+                        wingab_["off_task"] = burner_free
+                    if wingab_ is not None and w is wingab_["on_wpt"]:
+                        burner_restricted = task.OptRestrictAfterburner(True)
+                        wp.tasks.append(burner_restricted)
+                        wingab_["on_task"] = burner_restricted
                     continue
             if ai_a2g and w.name == "EGR":
                 wp.tasks.append(task.OptROE(task.OptROE.Values.ReturnFire))                      # and no chasing on the way home either

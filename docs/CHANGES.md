@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.790, your AI wingmen stay out of the afterburner in transit
+Your AI wingmen now fly with afterburner restricted on the way to the fight and on the way home, so they should save fuel instead of burning it to hold formation. It is free on the takeoff roll and the catapult stroke and comes on once they are all airborne. It is free again from the IP (CAP1 on a TARCAP, escort or CAP) to EGR. AI flights and the all-AI test are unchanged.
+
 ## v0.41.789, the carrier raid opens with fighters up over the sea
 In the carrier-raid mission both sides now have fighters up from the start. Red flies pairs on patrol on the raid's way in, between the bombers' launch point and blue's intercept point. Blue flies extra BARCAP pairs halfway from the carrier to the intercept point. There is one pair a side at Level 2 and two at Level 3, from jets left over after the other patrols. The briefing warns of red fighters over the sea, and a raid nobody flies counts them on both sides.
 
