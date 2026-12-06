@@ -223,6 +223,9 @@ class Session(Merging, SeadTiming):
         for _ln in _fleet.step(st):                     # v0.41.257: a sunk carrier comes back as new on its day; sunk escorts are replaced
             st.note(_ln)
         from . import bombers as _bmb
+        _lapsed = _bmb.call_off_lapsed(st)              # RAIDLAPSE backstop: yesterday's staged raid neither flew nor was called off: called off now, never silent
+        if _lapsed:
+            st.note(_lapsed)
         _off = _bmb.cancel_if_cut(st)                   # S116: a staged raid whose bomber field is cut or destroyed is called off (the fleet then sails back below)
         if _off:
             st.note(_off)
@@ -247,7 +250,10 @@ class Session(Merging, SeadTiming):
             if open_turns:
                 decide_turn = open_turns[0]
             dec = bombers.decide(st, self.d, decide_turn)
-            if dec["mode"] == "hold":
+            short_ = bombers.call_off_short(st, dec)     # RAIDLAPSE: the staged raid is off today for want of bombers or escorts: called off out loud now
+            if short_:
+                st.note(short_)
+            elif dec["mode"] == "hold":
                 had_ = (st.raids or {}).get("bomber_stage")
                 bombers.note_stage(st, dec)
                 now_ = (st.raids or {}).get("bomber_stage")
@@ -365,6 +371,11 @@ class Session(Merging, SeadTiming):
         turn = st.turn
         t0 = clock.minute(turn) - clock.day_start_minute(st.day)             # the turn's first minute of today
         st.raids["planned_turn"] = turn
+        if self.d.bomber_policy != "none":
+            from . import bombers as _bmb
+            called_off = _bmb.raid_turn_check(st, self.d, turn, self._day_turns())      # RAIDLAPSE: the carrier raid's turn with its runway cut again: it waits for the next open turn of the day, or is called off out loud
+            if called_off:
+                st.note(called_off)
         st.raids["sead"] = {}                                                # the SEAD dice are cast per turn (`_cast_sead`)
         st.raids["booked"] = {}                                              # v0.41.341 (Phase 5b): this turn's raids and the red jets they book (`raids.plan_raid`), filled below
         st.plan = []
