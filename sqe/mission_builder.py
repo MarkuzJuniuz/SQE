@@ -1600,10 +1600,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """S218 / S222: a strike on a supply site aims at one of its buildings, the one nearest the site's centre. The centre itself is empty ground (the building block stands
         beside the road, and its first building is off the block's own centre): 40 to 145 m from a lone building (server runs 2026-11-26: six such sites, no bomb within
         20 m of it), and 40 to 108 m from the nearest of several on 12 of 13 sites measured. Returns the target point and moves `geom` to it: the AI's bomb task, your target
-        steerpoint and the kneeboard's coordinates alike. An AI JDAM flight still spreads its bombs over all the buildings (`_gbu_spread_tasks`). Runway, stand-off and
-        sweep jobs aim their own way."""
+        steerpoint and the kneeboard's coordinates alike. An AI JDAM flight still spreads its bombs over all the buildings (`_gbu_spread_tasks`). Runway and sweep jobs aim
+        their own way. STANDOFFTGT (SMOKETGT's check, XO 2026-12-05): a Standoff Strike on a supply site aims at a building too (it aimed at the centre: your SLAM-ER's
+        TGT was 35 to 108 m from the nearest building); the AI's SLAM-ERs keep their own aims, one per building spot (`strike_tasks._slam_aims`). An EWR or artillery
+        stand-off strike has no buildings and keeps its aim on the radar / gun."""
         objective = package.objective
-        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "SWEEP"):
             return tx, ty
         spots = self._bld_xy.get(objective.target_id) or []
         if not spots:
@@ -1621,10 +1623,11 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
     def _add_building_marks(self, package, tx, ty):
         """XO 2026-12-03: the strike target's buildings lettered A, B, C... (A = the TGT building at tx, ty), each a read-only blue F10 mark placed at
         mission start, and kept in `_bld_letters` for the kneeboard. Only a STRIKE on a site of two or more buildings, the same jobs `_aim_at_a_building`
-        aims at a building. Marks only here; the person's own route gets TGT B, TGT C... from `_add_target_letters` (TGTLETTERS)."""
+        aims at a building (a Standoff Strike on a supply site too since STANDOFFTGT). Marks only here; the person's own route gets TGT B, TGT C... from
+        `_add_target_letters` (TGTLETTERS)."""
         self._bld_letters = []
         objective = package.objective
-        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "SWEEP"):
             return
         spots = self._bld_xy.get(objective.target_id) or []
         buildings = building_marks.lettered(spots, tx, ty)

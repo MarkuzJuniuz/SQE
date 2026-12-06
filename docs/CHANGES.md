@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.792, your Standoff Strike aims at a building
+When you fly the Hornet's SLAM-ER Standoff Strike on a depot or fuel farm, your TGT waypoint now sits on a building, not on the empty ground at the site's centre (it was 35 to 108 m off). You also get lettered TGT A, TGT B... waypoints and the Building A, B... map marks, as on any other supply strike. The AI's SLAM-ERs keep their aim points, one per building.
+
 ## v0.41.791, the smoke test checks every strike target waypoint
 The smoke test now builds every kind of stationary strike (runway, depot, fuel farm, EWR, command post, artillery) for every jet you can fly strikes in. It checks that each TGT waypoint, lettered TGT and F-14B ST sits on the building, radar or truck it names, or inside the runway. Run it alone with `--only targets`.
 
