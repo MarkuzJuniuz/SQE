@@ -193,16 +193,11 @@ def render_pages(outdir, ctx: dict) -> list:
             if positions_inline and r.get("pos"):
                 f.line(r["pos"], False, INK, indent=3, gap=6)
         f.band("NOTES")
-        num = str(ctx.get("numbering", "")).replace("...", "").rstrip(" .,")
-        notes = [f"{ctx['jet']} waypoint numbers: {num}.", "PUSH +/-30 s, TOT +/-1 min.", ctx.get("zulu_note", "Times are local.")]
+        # KBNOTES (XO 2026-12-06): only the notes a pilot uses in the cockpit, for every jet: the timing tolerance, local time, the tanker, the MSA.
+        # The waypoint numbering, the SAM-detour line and the F-14 RIO menu lines are no longer printed (the builder still passes them in `ctx`).
+        notes = ["PUSH +/-30 s, TOT +/-1 min.", ctx.get("zulu_note", "Times are local.")]
         if ctx.get("tkr_line"):
-            notes.append(ctx["tkr_line"])                   # S103d: the plain F-14B has no tanker waypoint
-        if ctx.get("detour_line"):
-            notes.append(ctx["detour_line"])                # S140c: the detour round the SAM rings (the TP rows above)
-        if ctx.get("turnpoint_line"):
-            notes.append(ctx["turnpoint_line"])             # the plain F-14B with the Turnpoints script: how to load one
-        if ctx.get("radar_line"):
-            notes.append(ctx["radar_line"])                 # S219: RIO Radar's three calls
+            notes.append(ctx["tkr_line"])                   # S103d: no jet has a tanker waypoint
         if ctx.get("msa"):
             notes.append(f"MSA {int(ctx['msa']):,} ft along the route.")
         for note in notes:
