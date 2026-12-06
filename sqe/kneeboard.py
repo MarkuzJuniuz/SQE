@@ -243,10 +243,22 @@ def render_pages(outdir, ctx: dict) -> list:
         f.line(ctx["objective"], color=DIM)
     if ctx.get("buildings"):
         # the strike target's buildings, lettered as the F10 map marks: pick one with the pod, then send a wingman with Engage > My Target
-        f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
-        for building in ctx["buildings"]:
-            f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
-        f.line("Designate a building, then Wingman > Engage > My Target.", color=DIM)
+        # BOMBSPER (XO 2026-12-06): with SQE's bomb plan the band also says how many direct hits each building needs and who drops them
+        if ctx.get("bomb_line"):
+            f.band("", [(0, "BUILDINGS (F10)"), (12, "LAT/LONG"), (37, "FROM TGT"), (49, "NEEDS"), (62, "PLAN")])
+            for building in ctx["buildings"]:
+                f.row([(0, building["name"].replace("Building ", "Bldg ")), (12, building["pos"]), (37, building["from_tgt"]), (49, building.get("bombs", "")),
+                       (62, building.get("plan", ""))], gap=3)
+            f.line(ctx["bomb_line"], color=DIM)
+            needs_note = "NEEDS = direct hits."
+            if ctx.get("bomb_dumb"):
+                needs_note = "NEEDS = direct hits; dumb bombs scatter (tested: 15 to 136 m), so plan on misses."
+            f.line(needs_note + " Wingmen bomb their plan on Complete mission and rejoin, called at or after the IP.", color=DIM)
+        else:
+            f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
+            for building in ctx["buildings"]:
+                f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
+            f.line("Designate a building, then Wingman > Engage > My Target.", color=DIM)
     f.band("BULLSEYE")
     f.row([(0, ctx["bullseye"])])
     l16 = not ctx.get("link16_off")                  # S103a: a campaign with Link 16 off has no STN column

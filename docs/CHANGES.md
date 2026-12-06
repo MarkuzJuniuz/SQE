@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.804, bombs per building on the kneeboard
+On a strike against several buildings, page 2 of the kneeboard now says how many direct hits each lettered building needs with your flight's bombs ("2 GBU-38", "1 GBU-31"), and who drops them: your wingmen's plan, then yours. A line below adds it all up against what the flight carries. The numbers come from bomb tests on SQE's own buildings: a warehouse takes 2 GBU-38 or 1 GBU-31, an ammo bunker or workshop 6 GBU-38 or 2 GBU-31. AI JDAM flights now drop to the same plan, cheapest buildings first, instead of spreading evenly. The TGT rows on page 1 carry the count too. The old "Engage > My Target" hint is replaced by the call that works: Complete mission and rejoin, at or after the IP.
+
 ## v0.41.803, F-14B(U): DCS-FlightOps can take the nav
 When DCS-FlightOps is running and works the F-14B(U)'s waypoints itself, SQE's Jester steps aside: Your Nav and My Nav leave the RIO Enhancements menu, and the message "RIO: FlightOps has the nav." shows. The Targets folder and TGT A as the ST stay. If FlightOps lets go later, the two calls come back. Without FlightOps nothing changes.
 
