@@ -119,6 +119,8 @@ def bu_legs(rows: list, labels: dict, points: list) -> list:
         name, x, y, planned_s = row
         if name in NOT_LEGS:
             continue
+        if name.startswith("TGT "):
+            continue                       # TGTLETTERS: TGT B, TGT C... are the person's to cycle; Jester's next point after TGT (A) stays EGR
         number = None
         if name == "RTB":
             number = len(points) - 1
