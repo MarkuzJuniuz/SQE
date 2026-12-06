@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.798, shorter kneeboard notes
+In every jet, the NOTES on page 1 of the kneeboard now hold only what you use in the cockpit: the PUSH and TOT tolerance, local time against Zulu, the tanker's TACAN, frequency, height and speed, and the MSA. The waypoint-numbering line, the SAM-detour line and the F-14's RIO Enhancements menu lines are gone. The F-14 menus themselves are unchanged and are described in the Guide.
+
 ## v0.41.797, you see the carrier raid's escort handover
 When a carrier raid needs handover escorts, you can now watch the handover in the mission. The bomber field's own fighters come in from the map edge with the Tu-22M3s and hand over before the fleet's fighters can reach them, even with Phoenix missiles (about 90 nm short of where the interceptors are timed to meet the raid), then land at the nearest red field they can reach on their fuel. The relief fighters fly in from their own field's side, not out of nowhere, and join the bombers at that point for the rest of the way.
 
