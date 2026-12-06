@@ -120,6 +120,8 @@ class _Form:
 def _tgt_note(r, has_target):
     """Remark under the TGT row: where the coordinates are, then the jet's own note."""
     parts = []
+    if r.get("bld"):
+        parts.append(r["bld"])                  # TGTKIND: "Building A: Chemical tank." first
     if has_target:
         parts.append("TGT LAT/LONG - PG 2.")
     for x in (r.get("win", ""), r.get("note", "")):

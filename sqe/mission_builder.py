@@ -496,6 +496,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._raid_xy = []                              # v0.41.220: where each raid scramble's raiders are going (the supply circle runs round these too)
         self._bld_xy = {}                   # v0.41.309: supply site id -> where its buildings stand (`_place_buildings`), the Standoff Strike aims at them
         self._bld_letters = []              # the player's strike target's buildings as [(letter, x, y)], A = the TGT building (`building_marks`)
+        self._bld_kind = {}                 # TGTKIND: supply site id -> each building's static type id, in `_bld_xy` order (`_place_buildings`)
+        self._bld_words = {}                # TGTKIND: letter -> what that lettered building is, in plain words ("Fuel tank"), for the kneeboard
         self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
         self._relief_ct = {}                # GUARDROT: id(relief flight) -> (its orbit task, station x, station y), to chain the rotation
         self._rotation_on = False           # GUARDROT: some orbit task waits for a relief: the mission needs `RELIEF_ON_LUA`
@@ -964,6 +966,11 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 hand_row["name"] = tp_labels.get(i - 1, hand_row["name"])
                 hand_rows.append(hand_row)
                 kn_rows[-1]["pos"] = hand_row["pos"]
+        if card_letters and self._bld_words.get("A"):
+            # TGTKIND: the TGT A row says first what building A is (the B, C... rows carry it in their own note)
+            for kn_row in kn_rows:
+                if kn_row["name"] in ("TGT", "TGT A"):
+                    kn_row["bld"] = building_marks.label("A") + ": " + self._bld_words["A"] + "."
         for code, x_, y_ in (self._f14ab or {}).get("extra", []):             # S103e: the nav target points the planner has no row for (the hostile area), right after HB so the card reads in flight order
             kn_rows.insert(n_route, {"wp": code, "name": "TARGET" if code == "ST" else "HOSTILE", "time": "", "alt": "", "kts": "", "leg": "", "win": "",
                                      "note": "Package ground target (navigation target point)" if code == "ST" else "Hostile area: nearest SAM site (navigation target point)"})
@@ -1626,6 +1633,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         aims at a building (a Standoff Strike on a supply site too since STANDOFFTGT). Marks only here; the person's own route gets TGT B, TGT C... from
         `_add_target_letters` (TGTLETTERS)."""
         self._bld_letters = []
+        self._bld_words = {}
         objective = package.objective
         if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "SWEEP"):
             return
@@ -1634,6 +1642,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if not buildings:
             return
         self._bld_letters = buildings
+        # TGTKIND: what each lettered building is, found by its spot (lettered() returns the spots themselves, in another order)
+        kinds = self._bld_kind.get(objective.target_id) or []
+        for letter, x, y in buildings:
+            for index, spot in enumerate(spots):
+                if index < len(kinds) and spot[0] == x and spot[1] == y:
+                    self._bld_words[letter] = building_marks.kind_word(kinds[index])
         rule = triggers.TriggerStart(comment="SQE building marks")
         rule.add_action(action.DoScript(String(building_marks.mission_script(buildings))))
         self.m.triggerrules.triggers.append(rule)
@@ -1656,7 +1670,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         target = wps[target_index]
         new_points = []
         for letter, x, y in self._bld_letters[1:]:
-            note = building_marks.label(letter) + ", same TOT as TGT A"
+            # TGTKIND (XO 2026-12-06: "remove the note that says "same TOT as..."? Instead ... a note of what the target is"): "Building B: Fuel tank"
+            note = building_marks.label(letter)
+            if self._bld_words.get(letter):
+                note = note + ": " + self._bld_words[letter]
             point = Wpt("TGT " + letter, x, y, target.alt_ft, target.speed_kts, note, "", target.eta_s, agl=target.agl, rad=target.rad)
             new_points.append(point)
         wps[target_index + 1:target_index + 1] = new_points

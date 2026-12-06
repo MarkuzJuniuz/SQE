@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.799, the kneeboard names each lettered target
+On a strike against several buildings, each TGT A, TGT B... row on page 1 of the kneeboard now says what that building is (Building B: Fuel tank, Building C: Ammo bunker) instead of "same TOT as TGT A"; the times on the rows already show that the TOT is the same. DCS's storage tanks ("Tank 1" to "Tank 3") read as Storage tank.
+
 ## v0.41.798, shorter kneeboard notes
 In every jet, the NOTES on page 1 of the kneeboard now hold only what you use in the cockpit: the PUSH and TOT tolerance, local time against Zulu, the tanker's TACAN, frequency, height and speed, and the MSA. The waypoint-numbering line, the SAM-detour line and the F-14's RIO Enhancements menu lines are gone. The F-14 menus themselves are unchanged and are described in the Guide.
 
