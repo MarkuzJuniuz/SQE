@@ -77,9 +77,36 @@ def label(letter) -> str:
 def mission_script(buildings) -> str:
     """The mission-start script: one read-only blue F10 mark per lettered building, at the ground under it.
     DCS map points are x north, z east (pydcs's x, y); y is the height."""
-    lines = ["do", "  local marks = {"]
+    entries = []
     for index, (letter, x, y) in enumerate(buildings):
-        lines.append('    {id = %d, text = "%s", x = %.1f, z = %.1f},' % (MARK_ID_BASE + index + 1, label(letter), x, y))
+        entries.append((MARK_ID_BASE + index + 1, label(letter), x, y))
+    return _marks_script(entries)
+
+
+PAIR_MARK_FIRST = 60                 # TANKPAIR: the pair aims' marks are numbered after the buildings' (a site has 5 buildings at most)
+
+
+def pair_marks_script(aims) -> str:
+    """TANKPAIR: one read-only blue F10 mark per pair aim, "Aim A/B" at the midpoint: [(name "A/B", x, y)]."""
+    entries = []
+    for index, (name, x, y) in enumerate(aims):
+        entries.append((MARK_ID_BASE + PAIR_MARK_FIRST + index + 1, "Aim " + name, x, y))
+    return _marks_script(entries)
+
+
+CBU_MARK_ID = MARK_ID_BASE + 80     # VEHCLUMP: the cluster-bomb aim's mark
+
+
+def cbu_mark_script(x, y) -> str:
+    """VEHCLUMP: one read-only blue F10 mark "CBU AIM" at (x, y)."""
+    return _marks_script([(CBU_MARK_ID, "CBU AIM", x, y)])
+
+
+def _marks_script(entries) -> str:
+    """The Lua that places read-only blue F10 marks: [(mark id, text, x, y)]."""
+    lines = ["do", "  local marks = {"]
+    for mark_id, text, x, y in entries:
+        lines.append('    {id = %d, text = "%s", x = %.1f, z = %.1f},' % (mark_id, text, x, y))
     lines.append("  }")
     lines.append("  for _, mark in ipairs(marks) do")
     lines.append("    local point = {x = mark.x, y = land.getHeight({x = mark.x, y = mark.z}), z = mark.z}")

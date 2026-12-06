@@ -745,9 +745,20 @@ class StrikeTasks:
             attackers = self._bomb_attackers(f)
             spread = f.aircraft in JDAM_JETS and not getattr(f, "kit", "") and package.objective.aim not in ("RUNWAY", "STANDOFF", "SWEEP")
             person = f.is_player and not self.o.player_is_ai
-            ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread)
+            # TANKPAIR: two soft tanks close together take one 2,000 lb bomb at their midpoint; the pair joins the site as an aim of its own (after the letters)
+            pairs = []
+            if spread or person:
+                spots = []
+                kinds = []
+                for building in site:
+                    spots.append(building["xy"])
+                    kinds.append(building["kind"])
+                pairs = bomb_needs.pair_aims(spots, kinds, warhead)
+            for first, second, middle_x, middle_y in pairs:
+                site.append({"xy": (middle_x, middle_y), "kind": "pair", "need": 1, "covers": [first, second]})
+            ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread, pairs)
             out.append((f, {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan,
-                            "callsign": f.callsign, "flight": f}))
+                            "callsign": f.callsign, "flight": f, "letters": len(site) - len(pairs)}))
         return out
 
     def _runway_bomb_tasks(self, package, f, stop_s, alt_m=None):

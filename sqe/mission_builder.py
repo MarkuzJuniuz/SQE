@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import bomb_needs, building_marks, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -509,6 +509,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bld_bombs = {}                # BOMBSPER: letter -> the bombs that building needs, "2 GBU-38" (`_bomb_card`), for the card's TGT notes
         self._bomb_rows = {}                # BOMBSPER: letter -> {"bombs", "plan"} for the card's BUILDINGS band
         self._bomb_line = ""                # BOMBSPER: the card's line under the band: all the buildings' bombs against what the flight carries
+        self._bomb_pairs = []               # TANKPAIR: the card's pair-aim rows [{"name", "x", "y", "bombs", "plan"}]
         self._aim_table = None              # AIMTABLE: the strike plan as a table for companion apps (`SQE/aims.json` in the .miz), or None
         self._bomb_dumb = False             # BOMBSPER: the flight's bombs are unguided (Mk-82): the card warns that they scatter
         self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
@@ -1082,6 +1083,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                               "rwys": runways.fields_for_hook(st, self.t), "craters": self._crater_blasts,
                               "blue_places": self._blue_places(),
                               "magvar": runways.mag_var_deg()})          # S184: bullseye bearings in the shot calls are magnetic (the pack's `mag_var_deg`, east positive)
+            cbu_aim = self._cbu_card(package, pf)              # VEHCLUMP: where your cluster bombs cover the most soft vehicles
             tdata = ""
             if pf.role in (Role.STRIKE, Role.SEAD, Role.CAS):
                 tdata = f"TARGET  {latlon(tx, ty, self.t)}   ({package.objective.description})"
@@ -1090,7 +1092,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                    "numbering": (("0 for the start point, then 1, 2, 3, HB = landing. IP / ST / DP / HA are navigation target points (DP = CAP2, ST = the package target, HA = the hostile area); every other point is on this card only" if self._f14ab else
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
-                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
+                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata, "cbu_aim": cbu_aim,
                    "buildings": (self._building_rows(tx, ty) if tdata else []), "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb,
                    "others": [{"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
@@ -1714,6 +1716,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             bombs = self._bomb_rows.get(letter) or {}
             rows.append({"name": building_marks.label(letter), "pos": latlon(x, y, self.t), "from_tgt": where,
                          "bombs": bombs.get("bombs", ""), "plan": bombs.get("plan", "")})
+        for pair in self._bomb_pairs:
+            # TANKPAIR: "Aim A/B", the midpoint to aim at
+            where = f"{int(round(bearing(tx, ty, pair['x'], pair['y']))) % 360:03d}T {dist(tx, ty, pair['x'], pair['y']):.0f} m"
+            rows.append({"name": "Aim " + pair["name"], "pos": latlon(pair["x"], pair["y"], self.t), "from_tgt": where, "bombs": pair["bombs"], "plan": pair["plan"]})
         return rows
 
     def _bomb_card(self, package, pf) -> None:
@@ -1724,6 +1730,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bomb_rows = {}
         self._bomb_line = ""
         self._bomb_dumb = False
+        self._bomb_pairs = []
         self._aim_table = None
         if pf is None or not pf.is_player or self.o.player_is_ai or pf.role != Role.STRIKE or not self._bld_letters:
             return
@@ -1736,7 +1743,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 bomb_plan = flight_plan
             else:
                 others.append(flight_plan)
-        if bomb_plan is None or len(bomb_plan["site"]) != len(self._bld_letters):
+        if bomb_plan is None or bomb_plan["letters"] != len(self._bld_letters):
             return
         attackers = bomb_plan["attackers"]
         wingmen = "Two"
@@ -1744,43 +1751,65 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             wingmen = "Two, Three"
         if attackers >= 3:
             wingmen = "Two-Four"
-        ai_each = {}
-        for index, each in bomb_plan["ai"]:
-            ai_each[index] = each
-        you_bombs = {}
-        for index, bombs in bomb_plan["you"]:
-            you_bombs[index] = bombs
-        total_need = 0
-        for index, building in enumerate(bomb_plan["site"]):
+        # the PLAN words per aim: a letter ("A"), or a pair aim ("A/B", TANKPAIR: one 2,000 lb bomb between two soft tanks)
+        aim_parts = {}
+        pair_xy = {}
+        for key, each in bomb_plan["ai"]:
+            words = "%s %d each" % (wingmen, each)
+            if attackers == 1:
+                words = "%s %d" % (wingmen, each)
+            aim_parts.setdefault(self._aim_name(bomb_plan, key), []).append(words)
+        for key, bombs in bomb_plan["you"]:
+            aim_parts.setdefault(self._aim_name(bomb_plan, key), []).append("you %d" % bombs)
+        for other in others:
+            for key, each in other["ai"]:
+                words = "%s %d" % (other["callsign"], each)           # in the element's own bombs: the totals line names them
+                if other["attackers"] > 1:
+                    words = words + " each"
+                aim_parts.setdefault(self._aim_name(other, key), []).append(words)
+        for flight_plan in [bomb_plan] + others:
+            for key in range(flight_plan["letters"], len(flight_plan["site"])):
+                pair_xy.setdefault(self._aim_name(flight_plan, key), flight_plan["site"][key]["xy"])
+        for index in range(bomb_plan["letters"]):
             letter = self._bld_letters[index][0]
-            need = building["need"]
-            total_need += need
-            needed = "%d %s" % (need, bomb_plan["label"])
+            needed = "%d %s" % (bomb_plan["site"][index]["need"], bomb_plan["label"])
             self._bld_bombs[letter] = needed
-            parts = []
-            if index in ai_each:
-                if attackers == 1:
-                    parts.append("%s %d" % (wingmen, ai_each[index]))
-                else:
-                    parts.append("%s %d each" % (wingmen, ai_each[index]))
-            if index in you_bombs:
-                parts.append("you %d" % you_bombs[index])
-            for other in others:
-                for other_index, each in other["ai"]:
-                    if other_index != index:
-                        continue
-                    bombs = "%d" % each                  # in the element's own bombs: the totals line names them
-                    if other["attackers"] > 1:
-                        bombs = bombs + " each"
-                    parts.append("%s %s" % (other["callsign"], bombs))
+            parts = list(aim_parts.get(letter, []))
+            for name in pair_xy:
+                if letter in name.split("/") and aim_parts.get(name):
+                    parts.append("Aim " + name)
             plan_text = " + ".join(parts)
             if not plan_text:
                 plan_text = "not planned"
             self._bomb_rows[letter] = {"bombs": needed, "plan": plan_text}
+        self._bomb_pairs = []
+        for name, (x_, y_) in pair_xy.items():
+            if not aim_parts.get(name):
+                continue
+            # TANKPAIR: a row of its own under the buildings, with the point to aim at (the midpoint), and an F10 mark there
+            self._bomb_pairs.append({"name": name, "x": x_, "y": y_, "bombs": "1 %s" % bomb_plan["label"], "plan": " + ".join(aim_parts[name])})
+        if self._bomb_pairs:
+            marks = []
+            for pair in self._bomb_pairs:
+                marks.append((pair["name"], pair["x"], pair["y"]))
+            rule = triggers.TriggerStart(comment="SQE pair aim marks")
+            rule.add_action(action.DoScript(String(building_marks.pair_marks_script(marks))))
+            self.m.triggerrules.triggers.append(rule)
+        # the bombs the whole site takes by the plan's aims (a pair aim counts one bomb for its two tanks)
+        kinds = []
+        for index in range(bomb_plan["letters"]):
+            kinds.append(bomb_plan["site"][index]["kind"])
+        pairs = []
+        for key in range(bomb_plan["letters"], len(bomb_plan["site"])):
+            first, second = bomb_plan["site"][key]["covers"]
+            pairs.append((first, second, 0.0, 0.0))
+        total_need = 0
+        for _key, need in bomb_needs.plan_needs(bomb_needs.site_lives(kinds), bomb_plan["warhead"], pairs):
+            total_need += need
         per_jet = bomb_plan["per_jet"]
         self._bomb_dumb = bomb_plan["label"].startswith("Mk-")
         carried = per_jet * (attackers + 1)
-        line = "All %d buildings: %d %s. Your flight carries %d (you %d" % (len(bomb_plan["site"]), total_need, bomb_plan["label"], carried, per_jet)
+        line = "All %d buildings: %d %s. Your flight carries %d (you %d" % (bomb_plan["letters"], total_need, bomb_plan["label"], carried, per_jet)
         if attackers == 1:
             line = line + ", Two %d" % per_jet
         if attackers > 1:
@@ -1795,6 +1824,61 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bomb_line = line
         self._aim_table = self._make_aim_table(package, pf, bomb_plan, others)
 
+    def _cbu_card(self, package, pf):
+        """VEHCLUMP (XO 2026-12-06: "Clumped vehicles only for missions where vehicles are the point"; Q1/1: the card and a mark for the person, the AI keeps its zone
+        attack): on a vehicle job (CAS, or a strike on an armour column / garrison) where the person's kit carries cluster bombs, the point that covers the most soft
+        vehicles within `vehicle_clump.CBU_KILL_M` (the target group as it starts). Adds an F10 mark "CBU AIM" there and a `cbu_aim` entry to the aim table.
+        -> {"pos", "text"} for kneeboard page 2, or None."""
+        if pf is None or not pf.is_player or self.o.player_is_ai:
+            return None
+        objective = package.objective
+        asset = self.state.assets.get(objective.target_id)
+        vehicle_job = objective.type == ObjectiveType.CAS
+        if objective.type == ObjectiveType.STRIKE and asset is not None and asset.kind == AssetKind.ARMOR:
+            vehicle_job = True
+        if not vehicle_job:
+            return None
+        if not vehicle_clump.carries_cluster(self.lo.for_role(pf.aircraft, pf.role, getattr(pf, "kit", ""))):
+            return None
+        group = self.groups_by_asset.get(objective.target_id)
+        if group is None:
+            return None
+        vehicles = []
+        for unit in group.units:
+            vehicles.append((str(unit.type), unit.position.x, unit.position.y))
+        aim = vehicle_clump.best_aim(vehicles)
+        if aim is None:
+            return None
+        tanks = aim["all"] - aim["soft"]
+        text = "Covers %d of %d soft vehicles within %d m (CBU-87, box test)." % (aim["covers"], aim["soft"], int(vehicle_clump.CBU_KILL_M))
+        if tanks > 0:
+            text = text + " %d tanks: cluster bombs did not kill them, use Mavericks." % tanks
+        if len(group.points) > 1:
+            text = text + " Where they stand at mission start; the column moves."
+        rule = triggers.TriggerStart(comment="SQE CBU aim mark")
+        rule.add_action(action.DoScript(String(building_marks.cbu_mark_script(aim["x"], aim["y"]))))
+        self.m.triggerrules.triggers.append(rule)
+        position = mapping.Point(aim["x"], aim["y"], self.t).latlng()
+        entry = {"lat": round(position.lat, 6), "lon": round(position.lng, 6), "x": round(aim["x"], 1), "y": round(aim["y"], 1),
+                 "covers": aim["covers"], "soft": aim["soft"], "vehicles": aim["all"]}
+        if self._aim_table is None:
+            from . import __version__
+            kind = ""
+            if asset is not None:
+                kind = asset.kind.value
+            self._aim_table = {"version": 1, "sqe": __version__,
+                               "target": {"id": objective.target_id, "name": objective.description, "kind": kind},
+                               "buildings": [], "pairs": [], "flights": [], "call": ""}
+        self._aim_table["cbu_aim"] = entry
+        return {"pos": latlon(aim["x"], aim["y"], self.t), "text": text}
+
+    def _aim_name(self, flight_plan, key) -> str:
+        """TANKPAIR: the name of a plan row's aim: its building's letter, or "A/B" for a pair aim (a key past the letters)."""
+        if key < flight_plan["letters"]:
+            return self._bld_letters[key][0]
+        first, second = flight_plan["site"][key]["covers"]
+        return self._bld_letters[first][0] + "/" + self._bld_letters[second][0]
+
     def _make_aim_table(self, package, pf, bomb_plan, others) -> dict:
         """AIMTABLE (XO 2026-12-06: "on mission start the flight will already be briefed of assigned targets for maximum effect so that I wouldn't have to assign anymore"):
         the plan the card shows, as plain data for a companion app (DCS-FlightOps reads it to brief the flight and to report per building). Written into the .miz as
@@ -1807,7 +1891,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if getattr(asset, "variant", ""):
                 kind = asset.variant
         buildings = []
-        for index, building in enumerate(bomb_plan["site"]):
+        for index in range(bomb_plan["letters"]):
+            building = bomb_plan["site"][index]
             letter, x_, y_ = self._bld_letters[index]
             position = mapping.Point(x_, y_, self.t).latlng()
             needs = {}
@@ -1818,19 +1903,25 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         flights = [self._aim_table_flight(pf, bomb_plan, 1, True)]
         for other in others:
             flights.append(self._aim_table_flight(other["flight"], other, 2, False))
+        pairs = []
+        for pair in self._bomb_pairs:
+            # TANKPAIR: a pair aim: one 2,000 lb bomb at the midpoint kills both soft tanks
+            position = mapping.Point(pair["x"], pair["y"], self.t).latlng()
+            pairs.append({"aim": pair["name"], "letters": pair["name"].split("/"), "lat": round(position.lat, 6), "lon": round(position.lng, 6),
+                          "x": round(pair["x"], 1), "y": round(pair["y"], 1)})
         return {"version": 1, "sqe": __version__,
                 "target": {"id": package.objective.target_id, "name": package.objective.description, "kind": kind},
-                "buildings": buildings, "flights": flights,
+                "buildings": buildings, "pairs": pairs, "flights": flights,
                 "call": "Complete mission and rejoin, at or after the IP"}
 
     def _aim_table_flight(self, f, flight_plan, element, person) -> dict:
         """AIMTABLE: one flight's row: its DCS group name (the callsign), element, jets, bombs, and its plan by letter."""
         plan_rows = []
-        for index, each in flight_plan["ai"]:
-            plan_rows.append({"letter": self._bld_letters[index][0], "bombs_per_jet": each})
+        for key, each in flight_plan["ai"]:
+            plan_rows.append({"letter": self._aim_name(flight_plan, key), "bombs_per_jet": each})
         you_rows = []
-        for index, bombs in flight_plan["you"]:
-            you_rows.append({"letter": self._bld_letters[index][0], "bombs": bombs})
+        for key, bombs in flight_plan["you"]:
+            you_rows.append({"letter": self._aim_name(flight_plan, key), "bombs": bombs})
         # "plan" is per AI jet ("ai_jets" of them: the person's wingmen, or every jet of an AI flight); "you" is the person's own bombs
         return {"group": f.callsign, "callsign": f.callsign, "element": element, "jets": f.count, "ai_jets": flight_plan["attackers"], "person": person,
                 "bomb": flight_plan["label"], "per_jet": flight_plan["per_jet"], "plan": plan_rows, "you": you_rows}
