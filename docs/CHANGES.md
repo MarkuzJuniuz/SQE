@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.807, one bomb for two refinery tanks
+At a refinery, two of the light storage tanks stand 70 m apart. One 2,000 lb bomb dropped between them destroys both, so the bomb plan now aims one there. Page 2 of the kneeboard gets a row "Aim A/D" with that point's coordinates, the two buildings point to it, and the F10 map has a mark there. AI flights with 2,000 lb JDAMs aim at the same point, so a pair now covers the whole refinery. 500 lb bombs still go on each tank, since bomb tests showed they don't reach that far.
+
 ## v0.41.806, the strike plan inside the mission file
 On a strike against several buildings, the mission file now carries SQE's bomb plan as a small table: each lettered building, where it is and how many hits it needs, and which flight bombs which building. Companion apps such as DCS-FlightOps can read it to brief your flight at the start and report results per building. The mission itself plays the same.
 

@@ -706,9 +706,9 @@ class PackageBuilder:
             self._stock_loadouts = LoadoutLibrary()
         return bomb_needs.kit_bombs(self._stock_loadouts.for_role(aircraft, Role.STRIKE, ""))
 
-    def _elements_destroy(self, lives, elements) -> int:
+    def _elements_destroy(self, lives, elements, spots=None, kinds=None) -> int:
         """FOURSHIP: how many buildings these strike flights destroy by the mission's plan (`bomb_needs.plan_element`, the person's flight first, as
-        `StrikeTasks._package_bomb_plans` plans it). `elements` = [(aircraft, jets, person)]."""
+        `StrikeTasks._package_bomb_plans` plans it). `elements` = [(aircraft, jets, person)]. TANKPAIR: `spots` / `kinds` (the site's layout) give the pair aims."""
         from . import bomb_needs
         left = list(lives)
         for aircraft, jets, person in elements:
@@ -719,7 +719,10 @@ class PackageBuilder:
             attackers = jets
             if person:
                 attackers = jets - 1
-            _ai_rows, _you_rows, left = bomb_needs.plan_element(left, warhead, per_jet, attackers, person, True)
+            pairs = []
+            if spots is not None:
+                pairs = bomb_needs.pair_aims(spots, kinds, warhead)
+            _ai_rows, _you_rows, left = bomb_needs.plan_element(left, warhead, per_jet, attackers, person, True, pairs)
         return bomb_needs.destroyed(left)
 
     def _strike_elements(self, pkg, obj, ledger, used, n, tx, ty, chosen, for_player) -> int:
@@ -749,6 +752,12 @@ class PackageBuilder:
         for part in parts[:standing]:
             kinds.append(part.id)
         lives = bomb_needs.site_lives(kinds)
+        # TANKPAIR: where the buildings stand relative to each other (the site's layout; None when the layout has too few spots and the mission falls back to a ring)
+        from .raid_spawns import SITE_LAYOUT
+        layout = SITE_LAYOUT.get(asset.variant) or SITE_LAYOUT.get(asset.kind) or []
+        spots = None
+        if len(layout) >= standing:
+            spots = layout[:standing]
         # the package's strike flights that spread their bombs, with their slots (chosen is in the same order as the flights made from it)
         strikers = []
         for position, (slot, _sq, _count, _is_pl) in enumerate(chosen):
@@ -775,7 +784,7 @@ class PackageBuilder:
             if f.is_player or f.count != 4:
                 continue
             split = elements[:position] + [(f.aircraft, 2, False), (f.aircraft, 2, False)] + elements[position + 1:]
-            if self._elements_destroy(lives, split) <= self._elements_destroy(lives, elements):
+            if self._elements_destroy(lives, split, spots, kinds) <= self._elements_destroy(lives, elements, spots, kinds):
                 continue
             f.count = 2
             n += 1
@@ -791,7 +800,7 @@ class PackageBuilder:
         if person is None:
             return n
         pf, pslot = person
-        before = self._elements_destroy(lives, elements)
+        before = self._elements_destroy(lives, elements, spots, kinds)
         if before >= standing:
             return n
 
@@ -807,7 +816,7 @@ class PackageBuilder:
             candidates.append(sq)
         candidates.sort(key=own_squadron_then_nearest)
         for sq in candidates:
-            if self._elements_destroy(lives, elements + [(sq.aircraft, 2, False)]) <= before:
+            if self._elements_destroy(lives, elements + [(sq.aircraft, 2, False)], spots, kinds) <= before:
                 continue
             ledger.free[sq.id] -= 2
             n += 1

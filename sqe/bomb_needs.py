@@ -28,6 +28,44 @@ BOMB_WARHEAD = {"GBU-38": "MK82", "GBU-12": "MK82", "GBU-54": "MK82", "Mk-82": "
                 "GBU-31": "MK84", "GBU-10": "MK84", "GBU-24": "MK84", "Mk-84": "MK84", "GBU-27": "MK84"}
 
 
+# TANKPAIR: one 2,000 lb bomb between two soft tanks (life 5) kills both when they stand up to this far apart. CLUMP2's soft-tank table, distances from the real
+# impact: GBU-31 8 of 8 dead at 17-40 m, 7 of 9 at 43-49 m (the two left at life 0-1); GBU-38 1 of 8 at 30-40 m, so no pair for 500 lb bombs. JDAM impacts land 1 to 15 m
+# off the aim (CLUMP1-3), so at the midpoint of tanks 70 m apart a bomb lands 20 to 50 m from each: about 9 kills in 10. 80 m (40 m each) is CLUMP2's limit.
+PAIR_MAX_M = {"MK84": 80.0}
+SOFT_LIFE_MAX = 5                    # the soft tanks' life (Tank, Chemical tank A, Fuel tank); everything else needs a direct hit (CLUMP1)
+
+
+def pair_aims(spots, kinds, warhead) -> list:
+    """TANKPAIR: the pair aims of a site for this warhead: [(i, j, x, y)], two soft tanks (indexes into `spots` / `kinds`) and the midpoint between them. Nearest pairs
+    first (a tie keeps letter order), each tank in one pair at most. [] for a warhead with no pair distance (500 lb)."""
+    limit = PAIR_MAX_M.get(warhead)
+    if limit is None:
+        return []
+    soft = []
+    for index, kind in enumerate(kinds):
+        life = STATIC_LIFE.get(kind)
+        if life is not None and life <= SOFT_LIFE_MAX:
+            soft.append(index)
+    candidates = []
+    for position, first in enumerate(soft):
+        for second in soft[position + 1:]:
+            gap = ((spots[first][0] - spots[second][0]) ** 2 + (spots[first][1] - spots[second][1]) ** 2) ** 0.5
+            if gap <= limit:
+                candidates.append((gap, first, second))
+    candidates.sort()
+    used = set()
+    pairs = []
+    for _gap, first, second in candidates:
+        if first in used or second in used:
+            continue
+        used.add(first)
+        used.add(second)
+        middle_x = (spots[first][0] + spots[second][0]) / 2.0
+        middle_y = (spots[first][1] + spots[second][1]) / 2.0
+        pairs.append((first, second, middle_x, middle_y))
+    return pairs
+
+
 def bomb_names(loadout) -> dict:
     """{bomb name: count} of a loadout ({pylon: {"CLSID": id}}), from pydcs's weapon names ("BRU-55 with 2 x GBU-38 ..." counts 2). Only the bombs in
     BOMB_WARHEAD; cluster bombs, missiles and pods are left out."""
@@ -156,32 +194,56 @@ def needs_of_lives(lives, warhead) -> list:
     return needs
 
 
-def _after_drops(lives, rows, jets, warhead) -> list:
-    """The lives left once `jets` jets each drop the planned bombs of `rows` ([(index, bombs per jet)]) as direct hits."""
+def plan_needs(lives, warhead, pairs=()) -> list:
+    """TANKPAIR: what a flight plans on: [(key, bombs needed)], the pair aims first (key len(lives) + the pair's number, need 1, while both its tanks stand), then
+    every other building still standing (key = its index). `pairs` from `pair_aims`."""
+    needs = []
+    in_pair = set()
+    for number, (first, second, _x, _y) in enumerate(pairs):
+        if lives[first] > 0 and lives[second] > 0:
+            needs.append((len(lives) + number, 1))
+            in_pair.add(first)
+            in_pair.add(second)
+    for index, hits in needs_of_lives(lives, warhead):
+        if index not in in_pair:
+            needs.append((index, hits))
+    return needs
+
+
+def _after_drops(lives, rows, jets, warhead, pairs=()) -> list:
+    """The lives left once `jets` jets each drop the planned bombs of `rows` ([(key, bombs per jet)]) as direct hits; a pair aim's key (len(lives) + number) kills both
+    its tanks (TANKPAIR)."""
     damage = HIT_DAMAGE.get(warhead) or 1
     after = list(lives)
     for index, each in rows:
         if 0 <= index < len(after):
             after[index] -= each * jets * damage
+            continue
+        number = index - len(after)
+        if 0 <= number < len(pairs) and each > 0:
+            first, second, _x, _y = pairs[number]
+            after[first] = min(after[first], 0)
+            after[second] = min(after[second], 0)
     return after
 
 
-def plan_element(lives, warhead, per_jet, attackers, person, spread=True):
+def plan_element(lives, warhead, per_jet, attackers, person, spread=True, pairs=()):
     """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"): one flight's share of a
     site, planned on what the flights before it leave standing. `lives` = each building's life still left (`site_lives`, less the earlier flights' hits);
     `attackers` = the jets that fly the group's bomb tasks (the person's AI wingmen in the person's own flight); `person` = the person drops his own bombs
     too, on what his wingmen leave; `spread` = False for a flight whose AI bombs all go on building A, the single task (not a JDAM jet).
-    -> (the AI's rows [(index, bombs per jet)], the person's rows [(index, bombs)], the lives left after both)."""
+    TANKPAIR: `pairs` (`pair_aims`, for this warhead) are planned as aims of their own: a row's key len(lives) + n is pair n.
+    -> (the AI's rows [(key, bombs per jet)], the person's rows [(key, bombs)], the lives left after both)."""
     ai_rows = []
     if attackers > 0 and spread:
-        ai_rows = plan(needs_of_lives(lives, warhead), attackers, per_jet)
+        ai_rows = plan(plan_needs(lives, warhead, pairs), attackers, per_jet)
     elif attackers > 0:
         ai_rows = [(0, per_jet)]
-    after = _after_drops(lives, ai_rows, attackers, warhead)
+    after = _after_drops(lives, ai_rows, attackers, warhead, pairs)
     you_rows = []
     if person:
-        you_rows = plan(needs_of_lives(after, warhead), 1, per_jet)
-        after = _after_drops(after, you_rows, 1, warhead)
+        you_rows = plan(plan_needs(after, warhead, pairs), 1, per_jet)
+        after = _after_drops(after, you_rows, 1, warhead, pairs)
     return ai_rows, you_rows, after
 
 
