@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.784, kneeboard page 3 tidied
+OTHER PACKAGES now names each package as the Missions list does ("Base Defense: Intercept a raid on Incirlik AB", not "FLEET_DEFENSE: ..."), and its DONE time is when that package's flights are really home (an intercept could read done before its TOT). An intelligence line no longer repeats when two alert pairs of one squadron, or two relief pairs, are in the mission (kneeboard and briefing).
+
 ## v0.41.783, the Hawkeye off the carrier's deck, and where the AWACS picture ends
 In the war, the carrier's E-2C now orbits 30 nm from the carrier toward red's nearest fighter field when that spot is safe, so it sees more of red's raids when no E-3 is up. When your target lies beyond the AWACS's radar reach, the briefing and the kneeboard say about how far short of it the AWACS picture ends.
 

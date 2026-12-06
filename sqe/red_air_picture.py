@@ -168,7 +168,9 @@ class RedAirPicture:
             g.points[0].tasks.append(task.SetUnlimitedFuelCommand(True))
         manifest.add("enemy_air", w.base_asset_id, names, ac=tname, grp=g.name)
         self._commit_register("red", g, blue_commit.red_reach_nm(tname), 0, int(max(t_arr + 300, (nxt["end"] - self._start_min) * 60)))      # S160
-        self._red_intel.append(f"Relief for that patrol: a pair of {tname.replace('_', '-')} from {self._short(a.name)} on station {redair.hhmm(nxt['start'])}.")
+        relief_line = f"Relief for that patrol: a pair of {tname.replace('_', '-')} from {self._short(a.name)} on station {redair.hhmm(nxt['start'])}."
+        if relief_line not in self._red_intel:            # two pairs of one type from one field relieving at the same minute would print the same line twice
+            self._red_intel.append(relief_line)
 
     def _spawn_red_standby(self, pf, cp, i, gname, bf, wings, manifest, skill, tot_s, tx, ty, alt, spd) -> None:
         """v0.41.79: the standby of a red patrol. The hook watches the pair (a jet down, winchester or bingo: the pair leaves) and COVER_DELAY_S later calls
