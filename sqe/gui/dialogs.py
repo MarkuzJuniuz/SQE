@@ -417,6 +417,16 @@ class SettingsDialog(QDialog):
             "DCS starts, joins the local server by itself and puts you in your flight lead's slot (a small hook in Saved Games\\DCS\\Scripts\\Hooks that acts only "
             "on SQE's one-shot request, so a DCS you start by hand is never touched). If DCS is already running, nothing is started: open or join the sortie by hand. "
             "Your DCS login is DCS's own (tick its save-password box once).")
+        self.black_vr = tick("Black VR Scene When SQE Starts DCS (Experimental)", getattr(settings, "dcs_black_vr_scene", False),           # DCSMENU-LAUNCH
+            "Off by default. Needs Launch DCS Into the Sortie (above). On: while a DCS that SQE started is running, its VR menu and loading view are plain black "
+            "instead of the Su-27 in its shelter. SQE changes one DCS file for this (Scripts\\DemoScenes\\sceneVR.lua in the DCS folder) just before it starts DCS, "
+            "and puts the original back when that DCS closes, or when SQE closes, whichever comes first. At all other times the file is DCS's own, so multiplayer "
+            "file checks are not affected. If a DCS update replaces the file meanwhile, DCS's new file is kept.",
+            enabled=bool(getattr(settings, "dcs_auto_launch", False)))
+
+        def follow_auto_launch(checked):
+            self.black_vr.setEnabled(bool(checked))
+        self.auto_launch.toggled.connect(follow_auto_launch)
         v.addStretch(1)
         self.inst.textChanged.connect(self._refresh); self.saves.textChanged.connect(self._refresh); self._refresh()
 
@@ -475,6 +485,7 @@ class SettingsDialog(QDialog):
         self.s.dormant_sites = bool(self.dorm.isChecked())
         self.s.dcs_server_fly = bool(self.server_fly.isChecked())
         self.s.dcs_auto_launch = bool(self.auto_launch.isChecked())
+        self.s.dcs_black_vr_scene = bool(self.black_vr.isChecked())
         if not self.s.dcs_auto_launch:
             from .. import dcs_launch
             dcs_launch.remove_hook(self.s.dcs_saves)              # S255: turned off: the join hook leaves Saved Games

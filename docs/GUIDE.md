@@ -165,6 +165,13 @@ hook deletes the request as soon as DCS reads it, so a DCS you start by hand lat
 SQE starts nothing and tells you to open or join the sortie by hand. Your DCS login is DCS's own: tick its save-password box once, or DCS asks for it on start.
 If you click another window while DCS loads (SQE, Virtual Desktop, anything), SQE brings DCS back to the front when its main window opens and once more when the sortie has loaded or you are in your slot, each time only if DCS is not already in front; what it did is noted in `Saved Games\DCS\SQE\sqe_front_log.txt`.
 
+**Experimental: Black VR Scene When SQE Starts DCS** (Settings > DCS Integration, off by default, needs Launch DCS into the sortie). In VR, DCS shows its menu and loading
+view inside a small scene: a Su-27 in a shelter. With this on, a DCS that SQE starts shows plain black there instead. DCS reads that scene from one file in its own folder,
+`Scripts\DemoScenes\sceneVR.lua`, so SQE swaps it just before it starts DCS (keeping the original as `sceneVR.lua.sqe.bak`, plus a tiny black picture,
+`sqe-black-cube.dds`) and puts the original back when that DCS closes, or when SQE closes if that comes first; after a crash SQE puts it back at its next start. At all
+other times the file is DCS's own, so a multiplayer server's file check is not affected by a DCS you start by hand. If a DCS update or repair replaces the file meanwhile,
+DCS's new file is kept. Each swap is noted in `vr_scene_log.txt` in SQE's settings folder (`%APPDATA%\SQE`).
+
 ---------------------------------------------------------------------------------------------------
 
 ## 5. Compile to an executable (SQE.exe)

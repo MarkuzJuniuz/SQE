@@ -1031,9 +1031,12 @@ class MainWindow(QMainWindow):
         # S255 (experimental): start DCS into the sortie (single player straight to the briefing, or joined to the local server)
         if getattr(sess.settings, "dcs_auto_launch", False) and server_up:
             from .. import dcs_launch
-            started, text = dcs_launch.launch(sess.settings.dcs_install, sess.settings.dcs_saves, sess.settings.sortie_miz, on_server)
+            black_scene = bool(getattr(sess.settings, "dcs_black_vr_scene", False))          # DCSMENU-LAUNCH (experimental)
+            started, text, warning = dcs_launch.launch(sess.settings.dcs_install, sess.settings.dcs_saves, sess.settings.sortie_miz, on_server, black_scene)
             if not started:
                 QMessageBox.information(self, "Launch DCS", text)
+            elif warning:
+                QMessageBox.information(self, "Launch DCS", text + "\n\n" + warning)
         self.refresh_all(); self.wait_for_results()
 
     def eventFilter(self, obj, ev):
@@ -1257,6 +1260,17 @@ def run():
             return
         S.restore_mission_scripting(settings.dcs_install)
     app.aboutToQuit.connect(restore_scripting_on_exit)
+
+    def restore_vr_scene_on_exit():
+        """DCSMENU-LAUNCH: SQE closes, so the stock VR scene goes back even if the DCS SQE started still runs. Harmless for that DCS: it read the scene file
+        when it loaded (its menu may show the stock scene again after the flight)."""
+        from .. import vr_scene
+        if vr_scene.pending():
+            vr_scene.restore(settings.dcs_install)
+    app.aboutToQuit.connect(restore_vr_scene_on_exit)
+    if settings.dcs_install:
+        from .. import dcs_launch as _launch, vr_scene as _vr
+        _vr.recover(settings.dcs_install, _launch.client_running)     # DCSMENU-LAUNCH: a crash left SQE's scene in place: put the stock file back (after a running DCS exits)
     if getattr(settings, "dcs_server_fly", False) and settings.dcs_saves:
         from .. import dcs_server as _srv
         _srv.recover(settings.dcs_saves)                         # S161a: a crash left the server settings changed with no server running: put the user's file back
