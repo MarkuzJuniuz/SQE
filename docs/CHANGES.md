@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.793, a black VR scene when SQE starts DCS (experimental)
+A new experimental setting, off by default: Black VR Scene When SQE Starts DCS (Settings > DCS Integration, needs Launch DCS Into the Sortie). While a DCS that SQE started is running, the VR menu and loading view are plain black instead of the Su-27 in its shelter. SQE changes one DCS file for this (`Scripts\DemoScenes\sceneVR.lua`) and puts the original back when that DCS closes or when SQE closes, so the file is DCS's own at all other times.
+
 ## v0.41.792, your Standoff Strike aims at a building
 When you fly the Hornet's SLAM-ER Standoff Strike on a depot or fuel farm, your TGT waypoint now sits on a building, not on the empty ground at the site's centre (it was 35 to 108 m off). You also get lettered TGT A, TGT B... waypoints and the Building A, B... map marks, as on any other supply strike. The AI's SLAM-ERs keep their aim points, one per building.
 
