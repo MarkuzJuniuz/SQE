@@ -28,7 +28,8 @@ NM = 1852.0
 MIN_RAID = 4                  # never fewer bombers than this ("no 2-ship raids, ever", XO)
 ESCORT_PER_BOMBER = 0.5       # escorts per bomber (XO 2026-11-03: 1 escort per 2 bombers; was 2 per bomber)
 MAX_RAID = {2: 8, 3: 16}      # v0.41.260 (XO 2026-11-03): the full raid by level, L3 16 of the 24 at Mozdok, L2 8 of 14 (judgment calls: public sources give no raid size; the IISS count of about 55 to 57 Tu-22M3 in all of Russia says 24 in one raid is too many); was 12 / 24 (v0.41.249); L1 has no bomber wing
-QUIET_DAYS = 1                # days red goes quiet before a staged raid launches (XO: "mysteriously quiet for a day or two"; 0 = no quiet day)
+STAGE_DAYS = 1                # days between the day red stages a carrier raid and the day it launches (the warning day; 0 = no staging). TUSTRIKE (XO 2026-12-05: "no more quiet days"): red flies its other raids and land strikes on the warning day too (was QUIET_DAYS, which also silenced them)
+STAGE_CLEAR_DAYS = 2          # TUSTRIKE (XO 2026-12-05, game rule): red stages a new carrier raid only when no blue strike has cut a bomber field's runway in the last this many days (`field_hit_recently`). Judgment call on the number; XO picked 2
 COOLDOWN_SAFE = 8
 COOLDOWN_DESPERATE = 5
 DESPERATE_AT = 1.0            # desperation score that sends everything
@@ -39,7 +40,7 @@ FRONT_WEIGHT = 0.25           # red's air defence is broken (S20 Phase 3, replac
 FRONT_IADS_AT = 0.40          # ...when the mean health of red's SAM sites and EWRs (war.totals "iads") is this or less
 COVER_FLOOR = 0.3             # share of blue's fighters that is still ready when no patrol is up (alert launch), judgment call
 BLUE_FIGHTERS_CAP = 8         # fighters a carrier can put against one raid, as far as red's estimate goes
-# v0.41.355 (campaign rules plan Phase 10a, XO 2026-11-10: "spread the risk on something more productive for red"): the Tu-22M3 LAND STRIKE, 2 Tu-22M3 + 2 Mozdok Su-27 on a blue supply site, comes FIRST in the bomber pool.
+# v0.41.355 (campaign rules plan Phase 10a, XO 2026-11-10: "spread the risk on something more productive for red"): the Tu-22M3 LAND STRIKE, 2 Tu-22M3 + 2 Mozdok Su-27 on a blue supply site (TUSTRIKE, XO 2026-12-05: or a garrison; never under a Patriot / HAWK), comes FIRST in the bomber pool.
 LAND_TU = 2                   # Tu-22M3 in one land strike (XO plan decision 34: a 2-ship escorted by a 2-ship); B1: a pack's `land_tu` {level: n} replaces it (`land_tu(d)`; Syria L3 4, XO 2026-11-21)
 LAND_ESCORTS = 2              # Mozdok Su-27 that ride along (the floor: a bigger strike takes one escort per two Tu-22M3, rounded up, `land_escorts(d)`; the 2-ship stays 2 + 2)
 LAND_STRIKES_PER_DAY = {2: 1, 3: 2}   # land strikes a day at most, by level (judgment call: a Tu-22M3 is lost outright and comes back one per 48 h, `refit.SLOW_REPL_MIN`, so the cap is what keeps the wing alive); L1 has no bomber wing
@@ -115,7 +116,7 @@ def escorts_held(state) -> bool:
     """v0.41.355 (Phase 10a): is the Mozdok escort squadron (role "escort") held for the carrier raid? True while a raid is staged or launching (`bomber_stage` launches today or later); the other days the
     squadron flies red's normal jobs (reactions, reinforcements, land-raid escorts). THE one place that rule lives: `EnemyAirWing.general_types_up` and `raids.plan_raid` read it."""
     stage = (state.raids or {}).get("bomber_stage") or {}
-    return QUIET_DAYS > 0 and stage.get("launch", -1) >= state.day
+    return STAGE_DAYS > 0 and stage.get("launch", -1) >= state.day
 
 
 def land_cap(d) -> int:
@@ -130,7 +131,12 @@ def land_done(state, turn: int | None = None) -> int:
 
 def carrier_claim(state, d, turn: int) -> tuple:
     """(Tu-22M3, escorts) the carrier raid still needs from the wing: the raid launches today in this turn or a later one (`raids["bomber_turn"]`). The land strikes leave these alone, so a staged raid
-    keeps the bombers it was staged with; (0, 0) when no raid is due."""
+    keeps the bombers it was staged with; (0, 0) when no raid is due.
+    TUSTRIKE: on the warning day (the raid is staged for a later day) the stage already claims its bombers and their escorts, so a land strike flown that day leaves the raid what it was staged with."""
+    stage = (state.raids or {}).get("bomber_stage") or {}
+    if STAGE_DAYS > 0 and int(stage.get("launch", -1)) > state.day:
+        staged_n = int(stage.get("n", 0))
+        return staged_n, escorts_for(staged_n)
     bt = (state.raids or {}).get("bomber_turn")
     if bt is None or bt < turn:
         return 0, 0
@@ -258,8 +264,8 @@ def first_open_turn(state, turns) -> int | None:
 
 def decide(state, d, turn: int | None = None) -> dict:
     """Today's call on the carrier raid: {"mode": "hold" | "safe" | "desperate", "n": bombers, "escorts", "wing", "type", "why"}. Pure: the same state gives
-    the same answer, so the planner and the raid plan agree. v0.41.109: a raid is STAGED the day before (QUIET_DAYS): the day red decides to go it only
-    holds ("quiet": True, "stage": {...}; the planner records it with `note_stage`), and the raid launches on the staged day."""
+    the same answer, so the planner and the raid plan agree. v0.41.109: a raid is STAGED the day before (STAGE_DAYS): the day red decides to go it only
+    holds ("stage": {...}; the planner records it with `note_stage`), and the raid launches on the staged day. TUSTRIKE: a new stage only when no bomber field was cut lately (`field_hit_recently`)."""
     # The "no raid today" answer, with the reason.
     def hold(why):
         return {"mode": "hold", "n": 0, "escorts": 0, "wing": "", "type": "", "why": why}
@@ -295,14 +301,14 @@ def decide(state, d, turn: int | None = None) -> dict:
             out["esc_pool"] = [{"wing": w.base_asset_id, "type": et, "n": k} for w, k in es_[1:]]
         return out
     stage = (state.raids or {}).get("bomber_stage") or {}
-    if QUIET_DAYS > 0 and stage.get("launch") == state.day:      # the staged day: the raid goes if it still has its escorts
+    if STAGE_DAYS > 0 and stage.get("launch") == state.day:      # the staged day: the raid goes if it still has its escorts
         n = min(int(stage.get("n", 0)), n_max)
         n -= n % 2
         if n < MIN_RAID:
             return hold(f"the staged raid is off: only {avail} bombers and {jets} escorts left")
         return go(stage.get("mode", "safe"), n, 0.0)
-    if QUIET_DAYS > 0 and stage.get("launch", -1) > state.day:
-        return {**hold("quiet day before the raid"), "quiet": True}
+    if STAGE_DAYS > 0 and stage.get("launch", -1) > state.day:
+        return hold("warning day: the raid is staged")
     if state.day <= grace_days():                                # S118: the surprise opening: nothing is staged yet (a stage that already exists, an old save, was handled above)
         return hold("surprise opening: red is not ready")
     if n_max < MIN_RAID:
@@ -321,9 +327,26 @@ def decide(state, d, turn: int | None = None) -> dict:
                 mode, n = "safe", full
     if mode == "hold":
         return hold(f"holding the wing (desperation {desp:.2f})")
-    if QUIET_DAYS > 0 and state.day not in days:                 # decided today: red goes quiet, the raid launches QUIET_DAYS from now
-        return {**hold(f"quiet day: the raid ({mode}, {n} bombers) is staged"), "quiet": True, "stage": {"launch": state.day + QUIET_DAYS, "mode": mode, "n": n}}
+    if STAGE_DAYS > 0 and state.day not in days:                 # decided today: the raid is staged, it launches STAGE_DAYS from now
+        # TUSTRIKE: red stages only when blue has left its bomber fields alone lately (a desperate raid too: it still needs the field to launch)
+        if field_hit_recently(state):
+            return hold("bomber field hit recently: red will not stage")
+        return {**hold(f"raid staged ({mode}, {n} bombers)"), "stage": {"launch": state.day + STAGE_DAYS, "mode": mode, "n": n}}
     return go(mode, n, desp)
+
+
+def field_hit_recently(state) -> bool:
+    """TUSTRIKE (XO 2026-12-05): has a blue strike cut the runway of any bomber field (one that is cut now too) on today or one of the last `STAGE_CLEAR_DAYS` days? The crater record
+    keeps the turn the runway was cut (`runways.crater`; a hit while it is still closed does not move it). Counted in days, so every call on one day gives the same answer."""
+    craters = (state.ground or {}).get("craters") or {}
+    for field_id in bomber_base_ids():
+        record = craters.get(field_id)
+        if record is None:
+            continue
+        hit_day = clock.day_of(int(record.get("turn", 0)))
+        if state.day - hit_day <= STAGE_CLEAR_DAYS:
+            return True
+    return False
 
 
 def stage_extras(state, launch: int) -> dict:
@@ -356,12 +379,12 @@ def intel(state) -> dict | None:
     """S115 (XO 2026-11-20): the intelligence pickup of a staged carrier raid, from the day red stages it until the day it launches: {"head", "text", "sub", "pills", "log"} for the banner and the war log, else None.
     The fiction: Tu-22M3s loaded with Kh-22 missiles on a ramp the coalition can see a day out; the fleet sails out of their reach (`carrier_pos.evade`) until it is over."""
     off = (state.raids or {}).get("bomber_off") or {}
-    if QUIET_DAYS > 0 and int(off.get("day", -1)) == state.day:                       # S116: the staged raid was called off today (its field is cut or destroyed)
+    if STAGE_DAYS > 0 and int(off.get("day", -1)) == state.day:                       # S116: the staged raid was called off today (its field is cut or destroyed)
         text = f"{off.get('where', 'The bomber base')} {off.get('why', 'is out of action')}: the Tu-22M3 raid on the carrier is called off."
         sub = "The fleet is returning to its station."
         return {"head": "INTELLIGENCE \u00b7 CARRIER RAID CALLED OFF", "text": text, "sub": sub, "pills": ["Raid called off", "Carrier returning"], "log": f"INTELLIGENCE: {text} {sub}"}
     stage = (state.raids or {}).get("bomber_stage") or {}
-    if QUIET_DAYS <= 0 or int(stage.get("launch", -1)) < state.day or _carrier(state) is None:
+    if STAGE_DAYS <= 0 or int(stage.get("launch", -1)) < state.day or _carrier(state) is None:
         return None
     bws = bomber_wings(state)
     if not bws:                                                                       # S116: cut or destroyed after it was staged: called off now, the day's start cancels the stage (B1: every bomber field)
@@ -369,11 +392,11 @@ def intel(state) -> dict | None:
         return {"head": "INTELLIGENCE \u00b7 CARRIER RAID CALLED OFF", "text": f"{wh} {why}: the Tu-22M3 raid on the carrier is called off.", "sub": "The fleet will return to its station.",
                 "pills": ["Raid called off", "Carrier returning"], "log": f"INTELLIGENCE: {wh} {why}: the Tu-22M3 raid on the carrier is called off."}
     where = names_of(state, bws)
-    quiet = int(stage.get("launch", -1)) > state.day
+    ahead = int(stage.get("launch", -1)) > state.day                                  # the warning day (the raid launches on a later day)
     head = "INTELLIGENCE \u00b7 CARRIER RAID EXPECTED"
-    text = f"Tu-22M3s are loading Kh-22 missiles at {where}. The raid on the carrier is expected " + ("within a day." if quiet else "today.")
-    sub = ("Fighters from other fields cover the base while its own escorts are held for the raid. " if quiet else "") + "The fleet is sailing out of range, until the raid is over."
-    return {"head": head, "text": text, "sub": sub, "pills": ["Carrier sailing", "Bomber base guarded" if quiet else "Raid expected today"], "log": f"INTELLIGENCE: {text} {sub}"}
+    text = f"Tu-22M3s are loading Kh-22 missiles at {where}. The raid on the carrier is expected " + ("within a day." if ahead else "today.")
+    sub = ("Fighters from other fields cover the base while its own escorts are held for the raid. " if ahead else "") + "The fleet is sailing out of range, until the raid is over."
+    return {"head": head, "text": text, "sub": sub, "pills": ["Carrier sailing", "Bomber base guarded" if ahead else "Raid expected today"], "log": f"INTELLIGENCE: {text} {sub}"}
 
 
 def _bomber_field(state) -> tuple:
@@ -393,7 +416,7 @@ def cancel_if_cut(state) -> str | None:
     """S116 (XO 2026-11-20): a staged raid whose bomber field is cut or destroyed before it launches is called off: no Tu-22M3 could take off. The stage goes, the escorts are free again, the fleet may sail back (`cv_evade`
     cleared) and today's banner says so (`raids["bomber_off"]`). -> the war-log line, else None."""
     stage = (state.raids or {}).get("bomber_stage") or {}
-    if QUIET_DAYS <= 0 or int(stage.get("launch", -1)) < state.day or bomber_wings(state):
+    if STAGE_DAYS <= 0 or int(stage.get("launch", -1)) < state.day or bomber_wings(state):
         return None
     # S232: a runway cut now is repaired by a set turn: the raid stays staged while a bomber field opens again by the end of its launch day
     launch_day = int(stage["launch"])
@@ -407,31 +430,32 @@ def cancel_if_cut(state) -> str | None:
     return f"INTELLIGENCE: {wh} {why}: the staged Tu-22M3 raid on the carrier is called off. The fleet is returning to its station."
 
 
-GUARD_PAIRS = {1: 0, 2: 1, 3: 2}      # S116: pairs a turn that cover the bomber base on the quiet day, from OTHER fields (the base's own escorts are held for the raid)
+GUARD_PAIRS = {1: 0, 2: 1, 3: 2}      # S116: pairs a turn that cover the bomber base on the warning day, from OTHER fields (the base's own escorts are held for the raid)
 GUARD_FROM_NM = 300                   # ...from fields within this of the bomber base
 
 
 def guard_base(state, level: int):
-    """S116: [(bomber base asset id, pairs a turn)] while the quiet day before a staged raid is on, one entry per bomber field that can still fly (B1: Syria has two; the Caucasus one), else []. Red flies no ordinary patrol from
+    """S116: [(bomber base asset id, pairs a turn)] on the warning day before a staged raid, one entry per bomber field that can still fly (B1: Syria has two; the Caucasus one), else []. Red flies no ordinary patrol from
     those fields; fighters from nearby fields cover each by day and by night (so a night F-117A strike meets them), a tell the player can read. `redair.plan_turn` reads it."""
-    if not is_quiet(state):
+    if not warning_day(state):
         return []
     n = GUARD_PAIRS.get(max(1, min(3, int(level))), 0)
     return [(w.base_asset_id, n) for w in bomber_wings(state)] if n > 0 else []
 
 
-def is_quiet(state) -> bool:
-    """Is today the quiet day before a staged raid? Red flies its patrols only: no strikes, raids or surprise raids."""
-    return QUIET_DAYS > 0 and ((state.raids or {}).get("bomber_stage") or {}).get("launch", -1) > state.day
+def warning_day(state) -> bool:
+    """Is today the warning day before a staged raid (it launches on a later day)? TUSTRIKE (XO 2026-12-05: "no more quiet days"): red still flies its raids, surprise raids and land strikes
+    that day; only the bomber fields' escort squadrons are held (`escorts_held`) and fighters from other fields guard the bomber fields (`guard_base`)."""
+    return STAGE_DAYS > 0 and ((state.raids or {}).get("bomber_stage") or {}).get("launch", -1) > state.day
 
 
 def status_lines(state) -> list:
-    """Overview lines: the quiet day (v0.41.148: the damaged-deck line is gone, XO wants no carrier line on the Overview)."""
+    """Overview lines: the guard over the bomber fields on the warning day (v0.41.148: the damaged-deck line is gone, XO wants no carrier line on the Overview; TUSTRIKE: the old "unusually quiet" line is gone with the quiet day)."""
     out = []
-    if is_quiet(state):
+    if warning_day(state):
         bws = bomber_wings(state)
-        out.append("Red air is unusually quiet today: no strikes or raids, only patrols"
-                   + (f", and fighters from other fields are on station over {names_of(state, bws)}" if bws else "") + ". Something is being prepared.")
+        if bws:
+            out.append(f"Red fighters from other fields are on station over {names_of(state, bws)}.")
     return out                                                           # v0.41.148 (XO 2026-10-25): the carrier gets no line on the Overview
 
 

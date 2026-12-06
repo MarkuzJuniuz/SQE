@@ -439,7 +439,7 @@ class ObjectivePlanner:
                 bombers.note_launch(state)
                 pool.append((pr, Objective("", ObjectiveType.FLEET_DEFENSE, fleet.id, pr, f"Intercept a bomber raid on {fleet.name}")))
             else:
-                bombers.note_stage(state, dec)                       # v0.41.109: the quiet day before the raid
+                bombers.note_stage(state, dec)                       # v0.41.109: the warning day before the raid
         if fleet:
             tot = sum(x.available for x in state.enemy_air)
             auth = sum(x.authorized for x in state.enemy_air) or 1

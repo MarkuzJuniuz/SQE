@@ -314,14 +314,20 @@ Only the **Su-24M** (the **Su-30** at Level 3) flies SEAD (the Su-24M carries th
 
 **Level 3: the Su-30 swings.** Red's Level 3 Su-30s come in two kinds of squadron, both fixed when the campaign starts. The strike squadrons (as many jets as the Su-24Ms they replaced, on the same fields) fly raids, SEAD and Kh-59M strikes first; when red is short of fighters they also fly a raid's escorts and sweeps. The fighter squadrons fly patrols, the reaction reserve, escorts and sweeps first; when red is short of strikers, the jets they have left join a strike. Patrols and the reserve are never stripped for a strike. Only the fighter squadrons count as red's air cover.
 
-At Levels 2 and 3 the **Tu-22M3 bomber wing** (at Mozdok on the Caucasus, split over Damascus and Bassel Al-Assad in Syria) can raid the carrier, after a quiet day, and then not again for 8 days (5 when it is desperate). At Level 3 red sends it when it
+At Levels 2 and 3 the **Tu-22M3 bomber wing** (at Mozdok on the Caucasus, split over Damascus and Bassel Al-Assad in Syria) can raid the carrier, staged a day ahead, and then not again for 8 days (5 when it is desperate). At Level 3 red sends it when it
 estimates a window it judges safe or when it is desperate; at Level 2 only when desperate (red's air arm or command structure is badly
-hurt, or Mozdok is under pressure). This raid is
+hurt, or Mozdok is under pressure). Red stages it only when no bomber field has had its runway cut in the last 2 days: keep cutting
+the bomber fields and the raid never comes. This raid is
 a flown set piece: the SEAD packages that clear its approach fly in the turn before.
+
+The wing's ordinary work is the **land strike**: two Tu-22M3 (four at Level 3 in Syria) with two escorts drop four racks of nine
+OFAB-250 each on a blue supply site, garrison or forward position that no Patriot or HAWK covers, up to once a day at Level 2 and
+twice at Level 3. A strike with nothing to hit, or no jets free, waits for the next turn. The jets a staged carrier raid needs are
+never used for it.
 
 The carrier does not sit on one spot. Every three days it takes a new station (a seeded pick among the spots within 80 km of the best one, and never more than 30 nm beyond the standoff from the nearest red airfield: the best spot is the nearest to the front that keeps the fleet's standoff from every red airfield and 25 nm off the coast), so red cannot count on finding it in the same place. At the start of a war red stages no raid for a while: three days on the Caucasus (the carrier has just arrived and red has to find it) and a week on Syria (blue's opening strike is a surprise). When a raid is staged (the day before it launches, while the wing is loading Kh-22 missiles) blue's intelligence picks that up: a red **INTELLIGENCE** banner shows above every page, a line goes in the war log, and the fleet sails out to at least 215 nm from every red airfield (at most 250 km in the day), so the raid has to come out over open water. At that distance the fleet's aircraft cannot reach inland targets, which is why there are no inland Hornet missions on those days. Once the raid is over the fleet returns to its station.
 
-The staging day is a tell. Red's strikes, raids and surprise raids stop (as before), and the bomber field flies no ordinary patrol: its own escorts are held for the raid, and fighters from other fields within 300 nm cover it instead (two pairs a turn at Level 3, one at Level 2), by day and by night, so a night F-117A strike on the base meets them. The overview says so and the banner pill reads "Bomber base guarded". If the bomber field is cut or destroyed before the raid launches, no Tu-22M3 could take off: the staged raid is called off (banner and war-log line), the escorts are free again and the fleet sails back. A cut that is repaired before launch day does not stop it.
+The staging day is a tell. Red still flies its raids, surprise raids and land strikes that day, but the bomber field flies no ordinary patrol: its own escorts are held for the raid, and fighters from other fields within 300 nm cover it instead (two pairs a turn at Level 3, one at Level 2), by day and by night, so a night F-117A strike on the base meets them. The overview says so ("Red fighters from other fields are on station over ...") and the banner pill reads "Bomber base guarded". If the bomber field is cut or destroyed before the raid launches, no Tu-22M3 could take off: the staged raid is called off (banner and war-log line), the escorts are free again and the fleet sails back. A cut that is repaired before launch day does not stop it.
 
 ### Blue's air
 

@@ -123,7 +123,7 @@ RAID_SHARE = {1: 0.0045, 2: 0.018, 3: 0.12}
 RAID_CREDIT_TURNS = 2.0                        # S37: unspent credit is kept for the next turns but never beyond this many turns' income
 RAID_MAX_PER_TURN = 4                          # S37: the most raids red builds in one turn
 TURNS_PER_DAY = clock.DAY_MIN // clock.TURN_MIN      # 12: the level's raid_rate (raids a day) is spread over the day's turns
-# v0.41.355 (campaign rules plan Phase 10a): the Tu-22M3 LAND STRIKE (2 Tu-22M3 + 2 Mozdok Su-27 on a blue supply site). All judgment calls (no public figure), tuned on the 40-day cadence runs.
+# v0.41.355 (campaign rules plan Phase 10a): the Tu-22M3 LAND STRIKE (2 Tu-22M3 + 2 Mozdok Su-27 on a blue supply site; TUSTRIKE: or an open garrison). All judgment calls (no public figure), tuned on the 40-day cadence runs.
 TU22 = "Tu_22M3"
 TU_STRIKE_TEMPO = 1.5         # the per-turn chance is the level's land-strike cap a day x this / 12, so most days reach the cap (`bombers.LAND_STRIKES_PER_DAY`)
 TU_HIT_EQUIV = 2.0            # aircraft-equivalents one Tu-22M3 that gets through puts on a supply site: it drops four racks of nine OFAB-250 (about 9 t) against a Su-24M's two or three tonnes, but the bombs beyond the first
@@ -364,8 +364,8 @@ def patriot_ids_over_attack_point(state, site, wing) -> set:
 
 
 def candidates(state, kind: str, tu: bool = False, d_=None) -> list:
-    """[(base, aim, weight)] for one kind of raid ("field" | "supply" | "garrison" | "sector"). The base is the friendly field the package is flown for. `tu` (v0.41.355, Phase 10a; "supply" only): the
-    Tu-22M3 land strike's targets: the supply sites the bomber wing reaches that no live Patriot / HAWK covers (no SEAD is built for it, as for every raid on a covered supply site). S36b: kind "sam" (with the
+    """[(base, aim, weight)] for one kind of raid ("field" | "supply" | "garrison" | "sector"). The base is the friendly field the package is flown for. `tu` (v0.41.355, Phase 10a; "supply" and, since
+    TUSTRIKE, "garrison"): the Tu-22M3 land strike's targets: the supply sites / garrisons the bomber wing reaches that no live Patriot / HAWK covers (no SEAD is built for it, as for every raid on a covered supply site). S36b: kind "sam" (with the
     level `d_`): the blue Patriot / HAWK sites a SEAD package can reach."""
     out = []
     fallen = set((state.ground or {}).get("fallen", []))
@@ -1200,7 +1200,7 @@ def patriots_over_way_in(state, base, brg: float) -> int:
 
 
 def plan_tu_strike(state, d, base, aim: str, oid: str, turn: int):
-    """v0.41.355 (Phase 10a): book a Tu-22M3 LAND STRIKE out of the turn's free red jets: `bombers.land_tu(d)` Tu-22M3 and `bombers.land_escorts(d)` Su-27 of the bomber fields' escort squadrons, on the supply site `aim`. The same
+    """v0.41.355 (Phase 10a): book a Tu-22M3 LAND STRIKE out of the turn's free red jets: `bombers.land_tu(d)` Tu-22M3 and `bombers.land_escorts(d)` Su-27 of the bomber fields' escort squadrons, on the supply site or garrison `aim`. The same
     plan dict as `plan_raid` (`land`, `raider` Tu_22M3, `jets` ...), so the package, the war sim and the builder treat it as one more land raid. The jets the carrier raid still needs today are left alone
     (`bombers.carrier_claim`). None when the wings cannot field it. B1 (XO 2026-11-21): the jets come from every bomber field that is up (the S46 pool, `pool` / `esc_pool`: the first field gives what it has, the next the rest);
     each field's day cap (`redair.can`) holds for its own share. With one bomber field it is the booking it was."""
@@ -1248,7 +1248,7 @@ def plan_tu_strike(state, d, base, aim: str, oid: str, turn: int):
 
 def tu_strike(state, d, rng: random.Random, turn: int):
     """v0.41.355 (Phase 10a, cadence (c)): this turn's Tu-22M3 land strike, drawn BEFORE the ordinary raids so it takes its jets first. -> (objective, booking) or None. Never when the wing never raids
-    (`bomber_policy` "none"), when today's cap (`bombers.land_cap`) is reached, or when no supply site that no live battery covers lies within reach. Each turn accrues `TU_STRIKE_TEMPO` x the cap / 12
+    (`bomber_policy` "none"), when today's cap (`bombers.land_cap`) is reached, or when no supply site or garrison that no live battery covers lies within reach (TUSTRIKE: garrisons too). Each turn accrues `TU_STRIKE_TEMPO` x the cap / 12
     of a strike (half of it at night, `RED_RAID_NIGHT`, S207e: carried, not rolled). The strike is counted in `raids["tu_land"]` (turn -> 1)."""
     from . import bombers
     cap = bombers.land_cap(d)
@@ -1257,14 +1257,23 @@ def tu_strike(state, d, rng: random.Random, turn: int):
     pick_ = random.Random(f"{state.campaign_id}:{turn}:tu-aim")
     if cap <= 0 or not hit_ or bombers.land_done(state, turn) >= cap:
         return None
+    # TUSTRIKE (XO 2026-12-05: "Add open garrisons"): the open garrisons and forward positions are targets too, beside the open supply sites. Both weights come from the same
+    # formula and asset value (5, the forward depot 6), so one list is fair; a forward garrison is weighed by the pressure on its sector as in the ordinary raids (judgment call)
     ws = candidates(state, "supply", tu=True)
+    garrisons = candidates(state, "garrison", tu=True)
+    for row in garrisons:
+        ws.append(row)
+    # TUSTRIKE section 2: a strike that came round but cannot fly this turn (no open target, or the jets are not free) waits for the next turn instead of being lost
+    # (v0.41.787 probe `tu_use.py`: 2,543 of the 2,715 strikes that came round in 60 wars were lost this way, 167 flew). The day's cap is not touched: what passes it is meant to drop.
     if not ws:
+        fraction.keep_one(state, "red_tu", turn)
         return None
     base, aim, _ = _best(pick_, ws)
     o = raid_objective(base, aim, describe(state, base, aim))
     o.id = f"obj-t{turn}-t1"
     bk = plan_tu_strike(state, d, base, aim, o.id, turn)
     if bk is None:
+        fraction.keep_one(state, "red_tu", turn)
         return None
     if state.raids is not None:
         state.raids.setdefault("tu_land", {})[str(turn)] = 1
@@ -1287,9 +1296,7 @@ def turn_raids(state, d, rng: random.Random, turn: int, planned: bool = True) ->
     is kept in `state.raids["booked"]`. Ids are obj-t<turn>-r<n>, and obj-t<turn>-s<n> for an unwarned one (`Session.plan_turn` reads "-s<n>" as "no warning"). A raid no wing can field is a surprise with the
     level's `raid_surprise` chance (settled overnight). `planned` False (a night turn with night ops off: nothing is planned in it and nothing is booked): the credit buys surprises at the level's mean raid size,
     settled overnight."""
-    from . import bombers
-    if bombers.is_quiet(state):                             # v0.41.109: the quiet day before the carrier raid
-        return [], 0
+    # TUSTRIKE (XO 2026-12-05: "no more quiet days"): red raids on the warning day before a carrier raid too (v0.41.109 to .787 returned nothing that day)
     credit, _inc = _credit_start(state, d, turn)
     warned, surprise = [], 0
     booked = state.raids.setdefault("booked", {}) if state.raids is not None else {}
@@ -1577,7 +1584,7 @@ def kh59_runway_hit(state, b, jets: int, ac: str | None, rng: random.Random) -> 
 
 
 def tu_hit(state, base_id: str, wing, rng: random.Random, aim: str, nb: int) -> list:
-    """v0.41.355 (Phase 10a): a Tu-22M3 land strike that got through. 1 to `nb` of the Tu-22M3 drop (random), each worth `TU_HIT_EQUIV` aircraft on the supply site (`hit`, judgment call); the wing loses a jet
+    """v0.41.355 (Phase 10a): a Tu-22M3 land strike that got through. 1 to `nb` of the Tu-22M3 drop (random), each worth `TU_HIT_EQUIV` aircraft on the supply site or garrison (`hit`, judgment call); the wing loses a jet
     only to the batteries round the target (`round(covering_ad)`: none for the uncovered sites the strike picks), where the Su-24M raids always lose one."""
     from .sams import covering_ad
     n_thr = rng.randint(1, max(1, int(nb)))

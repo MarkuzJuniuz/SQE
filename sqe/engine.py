@@ -232,8 +232,8 @@ class Session(Merging, SeadTiming):
         redair.begin_day(st)                            # the enemy's air tasking: the day's shell (v0.41.340, Phase 5a: its patrols and sweeps are planned per turn, `plan_turn`)
         turns = self._day_turns()
         pick = self._rng(72)                            # which turn the carrier raid goes in (seeded: the same campaign gives the same day)
-        # the carrier raid (bombers.decide is pure, so the planner and the raid plan agree): a staged raid is noted the day red decides it (and makes today the quiet day
-        # `raids.todays_raids` reads); a raid that launches today gets one turn of the day, the only turn `ObjectivePlanner.plan` looks at it
+        # the carrier raid (bombers.decide is pure, so the planner and the raid plan agree): a staged raid is noted the day red decides it (and makes today the warning day,
+        # when only the guards change); a raid that launches today gets one turn of the day, the only turn `ObjectivePlanner.plan` looks at it
         bomber_turn = None
         fleet_ = _fleet.carrier(st)
         if fleet_ and self.d.bomber_policy != "none":
