@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.795, a warned carrier raid comes or is called off
+A carrier raid announced the day before used to vanish quite often, mostly at Level 2: the runway was cut again on launch day, or the escorts were short, and no raid came and nothing was said. Now a raid whose runway is closed at its turn waits for the next turn of the same day in which the runway is open. If the raid cannot go at all that day, it is called off out loud, with a banner and a war-log line that say why (runway cut, too few bombers, too few escorts, or escorts that cannot reach the fleet), and the fleet returns to its station.
+
 ## v0.41.794, the guides catch up
 The Guide now describes the lettered TGT A, TGT B... waypoints on a strike against several buildings (Standoff Strike included) and the F-14's RIO Targets menu. The Campaign Guide says that guards and base BARCAPs stay on station until their relief arrives and every package is home, and that reliefs do not count against the unit limit. Nothing else changed.
 

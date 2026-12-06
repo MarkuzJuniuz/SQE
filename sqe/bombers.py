@@ -140,7 +140,8 @@ def carrier_claim(state, d, turn: int) -> tuple:
     bt = (state.raids or {}).get("bomber_turn")
     if bt is None or bt < turn:
         return 0, 0
-    dec = decide(state, d)
+    # RAIDLAPSE: asked at the raid's own turn, so a runway cut now that is repaired by then still keeps the raid's jets
+    dec = decide(state, d, bt)
     return (int(dec["n"]), int(dec["escorts"])) if dec["mode"] != "hold" else (0, 0)
 
 
@@ -305,7 +306,9 @@ def decide(state, d, turn: int | None = None) -> dict:
         n = min(int(stage.get("n", 0)), n_max)
         n -= n % 2
         if n < MIN_RAID:
-            return hold(f"the staged raid is off: only {avail} bombers and {jets} escorts left")
+            out = hold(f"the staged raid is off: only {avail} bombers and {jets} escorts left")
+            out["off"] = _staged_off_reason(state, bws, avail)        # RAIDLAPSE: what the call-off line says (`raid_turn_check`)
+            return out
         return go(stage.get("mode", "safe"), n, 0.0)
     if STAGE_DAYS > 0 and stage.get("launch", -1) > state.day:
         return hold("warning day: the raid is staged")
@@ -424,11 +427,87 @@ def cancel_if_cut(state) -> str | None:
     if first_open_turn(state, range(state.turn, clock.first_turn(launch_day + 1))) is not None:
         return None
     wh, why = _bomber_field(state)
+    return call_off(state, wh, why, "cut")
+
+
+def call_off(state, where: str, why: str, kind: str) -> str:
+    """S116 / RAIDLAPSE: call a staged carrier raid off out loud. The stage goes (the escorts are free again), today's raid turn goes, the fleet may sail back (`cv_evade` cleared; it moves at the next day's
+    start, `carrier_pos.update`) and today's banner says so (`raids["bomber_off"]`, read by `intel`). `where` + `why` make the sentence ("Mozdok" + "has its runway cut"); `kind` names the reason for tools
+    ("cut", "bombers", "escorts", "escorts_reach", "late"). -> the war-log line."""
     state.raids.pop("bomber_stage", None)
-    state.raids["bomber_off"] = {"day": state.day, "where": wh, "why": why}
+    state.raids["bomber_off"] = {"day": state.day, "where": where, "why": why, "kind": kind}
+    state.raids["bomber_turn"] = None
     if state.ground is not None:
         state.ground["cv_evade"] = -1
-    return f"INTELLIGENCE: {wh} {why}: the staged Tu-22M3 raid on the carrier is called off. The fleet is returning to its station."
+    return f"INTELLIGENCE: {where} {why}: the staged Tu-22M3 raid on the carrier is called off. The fleet is returning to its station."
+
+
+def _staged_off_reason(state, bws, avail: int) -> tuple:
+    """RAIDLAPSE: (where, why, kind) for a staged raid that is off on its launch day (`decide`'s staged-day branch: fewer than MIN_RAID bombers with escorts). Too few Tu-22M3s ready; else the escorts:
+    the bomber fields' own escort squadrons have the jets but cannot reach the fleet (it sailed out of reach on the warning day, `carrier_pos.evade`), or too few escorts are ready."""
+    names = names_of(state, bws)
+    if avail < MIN_RAID:
+        return "Too few Tu-22M3s", f"are ready at {names}", "bombers"
+    own_ready = 0
+    for wing in bws:
+        for squadron in wing.sqns:
+            if squadron.role == "escort":
+                own_ready += squadron.available
+    if own_ready >= escorts_for(MIN_RAID):
+        return f"The escorts at {names}", "cannot reach the fleet", "escorts_reach"
+    return "Too few escorts", f"are ready at {names}", "escorts"
+
+
+def raid_turn_check(state, d, turn: int, day_turns) -> str | None:
+    """RAIDLAPSE (finding 2026-12-06: a warned raid that neither flew nor was called off): at the start of the carrier raid's turn on its launch day (`raids["bomber_turn"]`, drawn at the day's start).
+    A runway cut again since then: the raid moves to the next turn of `day_turns` (today's plannable turns, `Session._day_turns`) in which a bomber field is open, as a real wing waits for its runway; the
+    stage's turn moves with it and the old prep record goes, so the raid gets the same-turn prep. No open turn left today, or the raid is off for want of bombers or escorts (`decide`): called off out loud
+    (`call_off`). Deterministic, no dice. -> the war-log line of a call-off, else None."""
+    raids_ = state.raids or {}
+    stage = raids_.get("bomber_stage") or {}
+    if STAGE_DAYS <= 0 or stage.get("launch") != state.day or raids_.get("bomber_turn") != turn:
+        return None
+    if not bomber_wings(state, turn):
+        for later in day_turns:
+            if later > turn and bomber_wings(state, later):
+                raids_["bomber_turn"] = later
+                stage["turn"] = later
+                # The prep planned the turn before was for the old turn. The turn before the new one has its runway cut too (else it would be the new turn), so the prep
+                # cannot be planned ahead there: the raid gets the same-turn prep (`Session._time_raid_prep`, RAID_PREP_LEAD_MIN ahead of it)
+                raids_.pop("raid_prep", None)
+                return None
+        where, why = _bomber_field(state)
+        return call_off(state, where, why, "cut")
+    off = decide(state, d, turn).get("off")
+    if off:
+        return call_off(state, off[0], off[1], off[2])
+    return None
+
+
+def call_off_short(state, dec) -> str | None:
+    """RAIDLAPSE: the day's start found the staged raid off for want of bombers or escorts (`decide`'s staged-day branch, `dec["off"]`): called off at once. -> the war-log line, else None."""
+    off = dec.get("off")
+    if not off or not ((state.raids or {}).get("bomber_stage")):
+        return None
+    return call_off(state, off[0], off[1], off[2])
+
+
+def call_off_lapsed(state) -> str | None:
+    """RAIDLAPSE backstop: a stage whose launch day is over with no raid flown (`bomber_days`) and no call-off is called off at the next day's start, so a warning never ends in silence. `raid_turn_check`
+    and `call_off_short` should leave none; a tool counts these as "late". No carrier (sunk): nothing to say. -> the war-log line, else None."""
+    stage = (state.raids or {}).get("bomber_stage") or {}
+    if STAGE_DAYS <= 0 or not stage or int(stage.get("launch", -1)) >= state.day:
+        return None
+    if int(stage["launch"]) in ((state.raids or {}).get("bomber_days") or []) or _carrier(state) is None:
+        return None
+    names = []
+    for wing in state.enemy_air:
+        if "Tu_22M3" in wing.types and wing.base_asset_id in state.assets:
+            names.append(state.assets[wing.base_asset_id].name)
+    where = "The Tu-22M3s"
+    if names:
+        where = "The Tu-22M3s at " + " and ".join(names)
+    return call_off(state, where, "never took off", "late")
 
 
 GUARD_PAIRS = {1: 0, 2: 1, 3: 2}      # S116: pairs a turn that cover the bomber base on the warning day, from OTHER fields (the base's own escorts are held for the raid)
