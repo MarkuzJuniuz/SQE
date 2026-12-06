@@ -91,7 +91,7 @@ RAID_EDGE_MIN_ACT_S = 60      # ...the earliest activation; a spawn that would n
 # war booked a handover (`ex["first_leg"]`, bombers.pick_relief), the bomber fields' own escorts spawn with the bombers at the edge and turn off at the handover point to land at the nearest red field;
 # the relief escorts appear out of sight, back toward their own field, and fly in to join the bombers there. All judgment calls (XO's design), no source gives a handover geometry.
 HANDOFF_FUEL_SHARE = 0.85     # ...the own escorts' fuel: 2 x radius x this for the whole flight (their field -> the spawn -> along the route -> the field they land at); the share `escort_options` uses for reach
-HANDOFF_BEFORE_IP_NM = 30     # ...the handover is at least this far before blue's intercept point on the route, so the relief is with the bombers before blue arrives
+HANDOFF_BEFORE_IP_NM = 90     # ...the handover is at least this far before blue's intercept point on the route, so the relief is with the bombers before blue's first shots (box run HANDOFF-c2s10, 30 nm: the F-14s fired Phoenixes from 77-79 nm and killed all 8 Tu-22M3 about 35 nm before the handover; XO 2026-12-06 chose 90)
 HANDOFF_MIN_LEG_NM = 15       # ...a first leg shorter than this is not flown: the relief starts with the bombers at the edge (as before)
 HANDOFF_RUN_IN_NM = 40        # ...the relief appears this far back from where it joins, toward its own field (never nearer the fight), and flies in at the raid's speed
 RAID_BOMBER_BATCH = 2         # bombers per runway batch (XO: 2 at a time for the big ones)
