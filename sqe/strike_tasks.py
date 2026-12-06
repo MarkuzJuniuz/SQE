@@ -15,6 +15,7 @@ from . import samtier
 from .aircraft import AIRCRAFT
 from .loadouts import JSOW_PER_JET, JDAM_JETS, PEN_PER_JET, gbu_count
 from . import profiles
+from . import bomb_needs, building_marks
 from .models import SEAD_AIMS, AssetKind, ObjectiveType, Role
 from .routes import AVOID_NM, FT, AGM88_AI_REACH_NM, AGM88_LAUNCH_NM, JDAM_ALT_FT, JSOW_AXIS_DEG, JSOW_LAUNCH_NM, NM, assign_times, bearing, dist, objective_wp, offset, plan_route
 
@@ -61,6 +62,10 @@ def harm_reaches(point_x, point_y, site) -> bool:
 def _expend_for(each):
     """The DCS `Expend` quantity for `each` bombs per aim point: four, two, else one."""
     return task.Expend.Four if each >= 4 else (task.Expend.Two if each >= 2 else task.Expend.One)
+
+
+# BOMBSPER: a `bomb_needs.expend_steps` count as the DCS Expend quantity
+EXPEND_OF_STEP = {1: task.Expend.One, 2: task.Expend.Two, 4: task.Expend.Four}
 
 
 def _span(pts):
@@ -643,50 +648,96 @@ class StrikeTasks:
 
     def _gbu_spread_tasks(self, package, f, w, stop_s, alt_m=None):
         """S67 (XO run 2026-11-12 22-47-24: eight GBU-31s of Viper 8 all landed within 2 to 49 m of the one aim point, one of three Tanks died): an AI JDAM striker on a supply
-        site spreads its bombs over the site's buildings. One Bombing task per aim point (up to the GBUs a jet carries, `loadouts.gbu_count`; the building spots by farthest-point
-        spread, the first the one nearest the site's centre), `Expend` the jet's bombs divided by the aim points, the last one `All` (the remainder). Each task stops at `stop_s`
-        like the single task. None = today's single task: not a plain-GBU strike on a supply site, or fewer than two building spots known."""
+        site spreads its bombs over the site's buildings. BOMBSPER (XO 2026-12-06, "1 each tgt? Pairs?"): each building gets the bombs it needs (`bomb_needs`, measured on the
+        server box), the cheapest first while the jets' bombs last (`bomb_needs.plan`, `_bomb_plan`): one Bombing task per building and DCS Expend step, the last one `All`
+        (the remainder). Group attack: every attacking jet drops the task's count on the same building. Each task stops at `stop_s`. None = today's single task: not a
+        plain-GBU strike on a supply site, fewer than two buildings known, or nothing to drop."""
         o_ = package.objective
         if (f.role != Role.STRIKE or f.tag or getattr(f, "kit", "") or f.aircraft not in JDAM_JETS or o_.type != ObjectiveType.STRIKE
                 or o_.aim in ("RUNWAY", "STANDOFF", "SWEEP") or w.name == "SLAM"):
             return None
-        spots = list(self._bld_xy.get(o_.target_id) or [])
-        if len(spots) < 2:
+        bomb_plan = self._bomb_plan(package, f)
+        if bomb_plan is None or not bomb_plan["ai"]:
             return None
-        n_ = self._gbu_total(f)
-        k_ = min(n_, len(spots))
-        if k_ < 2:
-            return None
-        cen_ = (sum(s_[0] for s_ in spots) / len(spots), sum(s_[1] for s_ in spots) / len(spots))
-        central_spot = None
-        central_gap = None
-        for spot in spots:
-            spot_gap = dist(spot[0], spot[1], cen_[0], cen_[1])
-            if central_gap is None or spot_gap < central_gap:
-                central_spot = spot
-                central_gap = spot_gap
-        chosen = [central_spot]
-        while len(chosen) < k_:
-            rest = [s_ for s_ in spots if s_ not in chosen]
-            # the spot farthest from the ones already chosen (its distance to the nearest chosen spot is the largest)
-            farthest_spot = None
-            farthest_gap = None
-            for rest_spot in rest:
-                nearest_chosen = None
-                for chosen_spot in chosen:
-                    chosen_gap = dist(rest_spot[0], rest_spot[1], chosen_spot[0], chosen_spot[1])
-                    if nearest_chosen is None or chosen_gap < nearest_chosen:
-                        nearest_chosen = chosen_gap
-                if farthest_gap is None or nearest_chosen > farthest_gap:
-                    farthest_spot = rest_spot
-                    farthest_gap = nearest_chosen
-            chosen.append(farthest_spot)
-        each = n_ // k_
-        exp = _expend_for(each)
         out = []
-        for i_, (x_, y_) in enumerate(chosen):
-            out.append(self._stopped_bombing(x_, y_, (task.Expend.All if i_ == k_ - 1 else exp), stop_s, alt_m))
+        for position, (index, each) in enumerate(bomb_plan["ai"]):
+            x_, y_ = bomb_plan["site"][index]["xy"]
+            if position == len(bomb_plan["ai"]) - 1:
+                out.append(self._stopped_bombing(x_, y_, task.Expend.All, stop_s, alt_m))
+                continue
+            for step in bomb_needs.expend_steps(each):
+                out.append(self._stopped_bombing(x_, y_, EXPEND_OF_STEP[step], stop_s, alt_m))
         return out
+
+    def _bomb_attackers(self, f) -> int:
+        """BOMBSPER: the jets of a flight that drop on the AI's bomb tasks: every jet of an AI flight; the person's AI wingmen in the person's own flight."""
+        if f.is_player and not self.o.player_is_ai:
+            return max(0, f.count - 1)
+        return f.count
+
+    def _site_needs(self, package, warhead) -> list:
+        """BOMBSPER: the target site's buildings in letter order (the card's A, B, C... for the lettered target, else the same farthest-point order from the site's
+        middle) with the bombs each needs: [{"xy", "kind", "need"}]. [] when fewer than two buildings are known."""
+        target_id = package.objective.target_id
+        spots = list(self._bld_xy.get(target_id) or [])
+        if len(spots) < 2:
+            return []
+        kinds = self._bld_kind.get(target_id) or []
+        order = []
+        if self._bld_letters and self._bld_letters_target == target_id:
+            for _letter, x_, y_ in self._bld_letters:
+                order.append((x_, y_))
+        else:
+            middle_x = 0.0
+            middle_y = 0.0
+            for spot in spots:
+                middle_x += spot[0]
+                middle_y += spot[1]
+            for _letter, x_, y_ in building_marks.lettered(spots, middle_x / len(spots), middle_y / len(spots)):
+                order.append((x_, y_))
+        out = []
+        for x_, y_ in order:
+            kind = None
+            for index, spot in enumerate(spots):
+                if index < len(kinds) and spot[0] == x_ and spot[1] == y_:
+                    kind = kinds[index]
+            out.append({"xy": (x_, y_), "kind": kind, "need": bomb_needs.bombs_needed(kind, warhead)})
+        return out
+
+    def _bomb_plan(self, package, f):
+        """BOMBSPER: who bombs which building of the target site. -> {"warhead", "label" (the card's bomb name), "per_jet", "attackers", "site" (`_site_needs`),
+        "ai": [(site index, bombs per jet)] (the AI's bomb tasks: `_gbu_spread_tasks` for a JDAM flight, else every bomb on building A, the single task),
+        "you": [(site index, bombs)] (the person's own bombs on what the wingmen leave standing; [] for an AI flight)}; None without a bomb kit or 2+ buildings."""
+        kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, ""))
+        if kit is None:
+            return None
+        warhead, per_jet, label = kit
+        site = self._site_needs(package, warhead)
+        if len(site) < 2:
+            return None
+        attackers = self._bomb_attackers(f)
+        needs = []
+        for index, building in enumerate(site):
+            needs.append((index, building["need"]))
+        spread = f.aircraft in JDAM_JETS and not getattr(f, "kit", "") and package.objective.aim not in ("RUNWAY", "STANDOFF", "SWEEP")
+        ai_plan = []
+        if attackers > 0 and spread:
+            ai_plan = bomb_needs.plan(needs, attackers, per_jet)
+        elif attackers > 0:
+            ai_plan = [(0, per_jet)]                           # the single task on the TGT point (building A), Expend All
+        you_plan = []
+        if f.is_player and not self.o.player_is_ai:
+            # the person's own bombs: on what the wingmen's plan leaves short, cheapest first
+            dropped = {}
+            for index, each in ai_plan:
+                dropped[index] = each * attackers
+            left_needs = []
+            for index, need in needs:
+                short = need - dropped.get(index, 0)
+                if short > 0:
+                    left_needs.append((index, short))
+            you_plan = bomb_needs.plan(left_needs, 1, per_jet)
+        return {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan}
 
     def _runway_bomb_tasks(self, package, f, stop_s, alt_m=None):
         """S70 (XO run 2026-11-13_00-15-28, the third run in a row: the AI runway strikers ran in to 7 nm of the field at 20,000 ft and turned for home without releasing; the GBU-31s all came back, the

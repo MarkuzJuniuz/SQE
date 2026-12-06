@@ -498,6 +498,11 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bld_letters = []              # the player's strike target's buildings as [(letter, x, y)], A = the TGT building (`building_marks`)
         self._bld_kind = {}                 # TGTKIND: supply site id -> each building's static type id, in `_bld_xy` order (`_place_buildings`)
         self._bld_words = {}                # TGTKIND: letter -> what that lettered building is, in plain words ("Fuel tank"), for the kneeboard
+        self._bld_letters_target = None     # BOMBSPER: the site id the letters belong to (`_add_building_marks`)
+        self._bld_bombs = {}                # BOMBSPER: letter -> the bombs that building needs, "2 GBU-38" (`_bomb_card`), for the card's TGT notes
+        self._bomb_rows = {}                # BOMBSPER: letter -> {"bombs", "plan"} for the card's BUILDINGS band
+        self._bomb_line = ""                # BOMBSPER: the card's line under the band: all the buildings' bombs against what the flight carries
+        self._bomb_dumb = False             # BOMBSPER: the flight's bombs are unguided (Mk-82): the card warns that they scatter
         self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
         self._relief_ct = {}                # GUARDROT: id(relief flight) -> (its orbit task, station x, station y), to chain the rotation
         self._rotation_on = False           # GUARDROT: some orbit task waits for a relief: the mission needs `RELIEF_ON_LUA`
@@ -901,6 +906,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     pw[index].eta_s = pw[index - 1].eta_s + leg_seconds(pw[index - 1], pw[index])
         # TGTLETTERS: the card's route gets the same TGT B, TGT C... rows as your group (`_spawn_flight`), so the card and the jet number them alike
         card_letters = False
+        self._bomb_card(pkg_p, pf)                             # BOMBSPER: the bombs each lettered building needs and who drops them
         if pf is not None and pf.is_player and not self.o.player_is_ai and not self._f14ab_player(pf):
             card_letters = self._add_target_letters(pw)
         to_note = self._short(pbase.name)
@@ -971,6 +977,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             for kn_row in kn_rows:
                 if kn_row["name"] in ("TGT", "TGT A"):
                     kn_row["bld"] = building_marks.label("A") + ": " + self._bld_words["A"] + "."
+                    if self._bld_bombs.get("A"):
+                        kn_row["bld"] = building_marks.label("A") + ": " + self._bld_words["A"] + ", " + self._bld_bombs["A"] + "."      # BOMBSPER
         for code, x_, y_ in (self._f14ab or {}).get("extra", []):             # S103e: the nav target points the planner has no row for (the hostile area), right after HB so the card reads in flight order
             kn_rows.insert(n_route, {"wp": code, "name": "TARGET" if code == "ST" else "HOSTILE", "time": "", "alt": "", "kts": "", "leg": "", "win": "",
                                      "note": "Package ground target (navigation target point)" if code == "ST" else "Hostile area: nearest SAM site (navigation target point)"})
@@ -1073,7 +1081,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
                    "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
-                   "buildings": (self._building_rows(tx, ty) if tdata else []),
+                   "buildings": (self._building_rows(tx, ty) if tdata else []), "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb,
                    "others": [{"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
                    "intel": [l_.replace(" are within reach of the target area and may be sent to reinforce.", " may reinforce.").replace(" are on cockpit alert and may launch to help.", " on alert, may launch.") for l_ in self._intel],
@@ -1634,6 +1642,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         `_add_target_letters` (TGTLETTERS)."""
         self._bld_letters = []
         self._bld_words = {}
+        self._bld_letters_target = None
         objective = package.objective
         if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "SWEEP"):
             return
@@ -1642,6 +1651,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if not buildings:
             return
         self._bld_letters = buildings
+        self._bld_letters_target = objective.target_id
         # TGTKIND: what each lettered building is, found by its spot (lettered() returns the spots themselves, in another order)
         kinds = self._bld_kind.get(objective.target_id) or []
         for letter, x, y in buildings:
@@ -1674,6 +1684,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             note = building_marks.label(letter)
             if self._bld_words.get(letter):
                 note = note + ": " + self._bld_words[letter]
+            if self._bld_bombs.get(letter):
+                note = note + ", " + self._bld_bombs[letter]           # BOMBSPER: "Building B: Warehouse, 2 GBU-38"
             point = Wpt("TGT " + letter, x, y, target.alt_ft, target.speed_kts, note, "", target.eta_s, agl=target.agl, rad=target.rad)
             new_points.append(point)
         wps[target_index + 1:target_index + 1] = new_points
@@ -1688,8 +1700,66 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             where = "TGT point"
             if gap_m >= 5:
                 where = f"{int(round(bearing(tx, ty, x, y))) % 360:03d}T {gap_m:.0f} m"
-            rows.append({"name": building_marks.label(letter), "pos": latlon(x, y, self.t), "from_tgt": where})
+            bombs = self._bomb_rows.get(letter) or {}
+            rows.append({"name": building_marks.label(letter), "pos": latlon(x, y, self.t), "from_tgt": where,
+                         "bombs": bombs.get("bombs", ""), "plan": bombs.get("plan", "")})
         return rows
+
+    def _bomb_card(self, package, pf) -> None:
+        """BOMBSPER (XO 2026-12-06: "indicate on the kneeboard what would be optimal, 1 each tgt? Pairs?"): the card's words for the person's strike on a lettered
+        site: per letter the bombs it needs ("2 GBU-38", measured direct hits, `bomb_needs`) and who drops them by SQE's plan (`_bomb_plan`: the wingmen's bomb
+        tasks, then your own bombs on what they leave), and one line of totals. Nothing for another job, an all-AI test or a site without letters."""
+        self._bld_bombs = {}
+        self._bomb_rows = {}
+        self._bomb_line = ""
+        self._bomb_dumb = False
+        if pf is None or not pf.is_player or self.o.player_is_ai or pf.role != Role.STRIKE or not self._bld_letters:
+            return
+        if self._bld_letters_target != package.objective.target_id:
+            return
+        bomb_plan = self._bomb_plan(package, pf)
+        if bomb_plan is None or len(bomb_plan["site"]) != len(self._bld_letters):
+            return
+        attackers = bomb_plan["attackers"]
+        wingmen = "Two"
+        if attackers == 2:
+            wingmen = "Two, Three"
+        if attackers >= 3:
+            wingmen = "Two-Four"
+        ai_each = {}
+        for index, each in bomb_plan["ai"]:
+            ai_each[index] = each
+        you_bombs = {}
+        for index, bombs in bomb_plan["you"]:
+            you_bombs[index] = bombs
+        total_need = 0
+        for index, building in enumerate(bomb_plan["site"]):
+            letter = self._bld_letters[index][0]
+            need = building["need"]
+            total_need += need
+            needed = "%d %s" % (need, bomb_plan["label"])
+            self._bld_bombs[letter] = needed
+            parts = []
+            if index in ai_each:
+                if attackers == 1:
+                    parts.append("%s %d" % (wingmen, ai_each[index]))
+                else:
+                    parts.append("%s %d each" % (wingmen, ai_each[index]))
+            if index in you_bombs:
+                parts.append("you %d" % you_bombs[index])
+            plan_text = " + ".join(parts)
+            if not plan_text:
+                plan_text = "not planned"
+            self._bomb_rows[letter] = {"bombs": needed, "plan": plan_text}
+        per_jet = bomb_plan["per_jet"]
+        self._bomb_dumb = bomb_plan["label"].startswith("Mk-")
+        carried = per_jet * (attackers + 1)
+        line = "All %d buildings: %d %s. Your flight carries %d (you %d" % (len(bomb_plan["site"]), total_need, bomb_plan["label"], carried, per_jet)
+        if attackers == 1:
+            line = line + ", Two %d" % per_jet
+        if attackers > 1:
+            line = line + ", %s %d each" % (wingmen, per_jet)
+        self._bomb_line = line + ")."
 
     def _target_xy(self, package):
         o = package.objective
