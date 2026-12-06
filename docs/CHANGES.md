@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.791, the smoke test checks every strike target waypoint
+The smoke test now builds every kind of stationary strike (runway, depot, fuel farm, EWR, command post, artillery) for every jet you can fly strikes in. It checks that each TGT waypoint, lettered TGT and F-14B ST sits on the building, radar or truck it names, or inside the runway. Run it alone with `--only targets`.
+
 ## v0.41.790, your AI wingmen stay out of the afterburner in transit
 Your AI wingmen now fly with afterburner restricted on the way to the fight and on the way home, so they should save fuel instead of burning it to hold formation. It is free on the takeoff roll and the catapult stroke and comes on once they are all airborne. It is free again from the IP (CAP1 on a TARCAP, escort or CAP) to EGR. AI flights and the all-AI test are unchanged.
 
