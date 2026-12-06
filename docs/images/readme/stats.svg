@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="150" viewBox="0 0 1200 150" role="img" aria-label="8 flyable jets, 2 theatres (Caucasus and Syria), 3 difficulty levels, free and open source">
+  <style>
+    .card { fill: #1b2430; stroke: #2a3644; stroke-width: 1.5; }
+    .label { font: 700 15px 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif; fill: #8b9bb0; letter-spacing: 0.5px; }
+    .value { font: 700 46px 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif; }
+    .sub { font: 400 15px 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif; fill: #8b9bb0; }
+  </style>
+  <rect x="1" y="1" width="1198" height="148" rx="10" fill="#0e1319"/>
+  <rect class="card" x="16" y="16" width="279" height="118" rx="8"/>
+  <text class="label" x="36" y="46">FLYABLE JETS</text>
+  <text class="value" x="34" y="98" fill="#3ea6ff">8</text>
+  <text class="sub" x="36" y="121">F-16C · F/A-18C · F-14 · F-15C · A-10</text>
+  <rect class="card" x="311" y="16" width="279" height="118" rx="8"/>
+  <text class="label" x="331" y="46">THEATRES</text>
+  <text class="value" x="329" y="98" fill="#3ddc97">2</text>
+  <text class="sub" x="331" y="121">Caucasus · Syria</text>
+  <rect class="card" x="606" y="16" width="279" height="118" rx="8"/>
+  <text class="label" x="626" y="46">DIFFICULTY</text>
+  <text class="value" x="624" y="98" fill="#ffb454">3</text>
+  <text class="sub" x="626" y="121">levels, from insurgents to near-peer</text>
+  <rect class="card" x="901" y="16" width="283" height="118" rx="8"/>
+  <text class="label" x="921" y="46">PRICE</text>
+  <text class="value" x="919" y="98" fill="#e6edf3">Free</text>
+  <text class="sub" x="921" y="121">MIT licence · single player</text>
+</svg>

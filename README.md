@@ -1,8 +1,59 @@
 <p align="center"><img src="docs/images/banner.png" alt="Squadron Campaign Engine" width="100%"></p>
 
-# Squadron Campaign Engine (SQE)
+<h1 align="center">Squadron Campaign Engine (SQE)</h1>
 
-## Introduction
+<p align="center"><b>A single-player campaign for DCS World. Fly your squadron's sortie while the war goes on around you.</b></p>
+
+<p align="center">
+  <a href="https://github.com/MarkuzJuniuz/SQE/releases/latest"><img src="https://img.shields.io/github/v/release/MarkuzJuniuz/SQE?style=flat-square&label=release&labelColor=1b2430&color=3ea6ff" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/DCS%20World-single%20player-3ddc97?style=flat-square&labelColor=1b2430" alt="DCS World, single player">
+  <img src="https://img.shields.io/badge/platform-Windows-8b9bb0?style=flat-square&labelColor=1b2430" alt="Windows">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/MarkuzJuniuz/SQE?style=flat-square&labelColor=1b2430&color=ffb454" alt="MIT licence"></a>
+</p>
+
+<p align="center"><a href="https://github.com/MarkuzJuniuz/SQE/releases/latest"><img src="docs/images/readme/download.svg" alt="Download SQE: latest release, Windows, free" width="330"></a></p>
+
+<p align="center">
+  <a href="#whats-changed-since-then">What's new</a> ·
+  <a href="#background">Background</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#legal">Legal</a> ·
+  <a href="docs/GUIDE.md">Guide</a> ·
+  <a href="docs/CHANGES.md">Changes</a>
+</p>
+
+<p align="center"><img src="docs/images/readme/stats.svg" alt="8 flyable jets, 2 theatres (Caucasus and Syria), 3 difficulty levels, free and open source" width="100%"></p>
+
+## What's changed since then
+
+I wrote the background below back in October 2026 (around v0.41.28). A LOT has changed since then, so here's the short version.
+
+**The war makes sense now.** The old version had some weird stuff going on. You shoot down a bunch of MiGs, come back to the same target the next day, and the same number of MiGs scramble at you again. Where did they come from? A SAM site you hit yesterday is back to full health today. Red raids crash into each other before they even start. AI flights fly into mountains on the way to the marshal point. SAM sites sitting in the sea. Red losing jets that actually made it home. Only the leader of a red bomb raid dropping bombs while his wingmen just watched.
+
+That's all fixed. Every jet is counted now. If you kill them, they're gone until replacements arrive. A SAM site that lost its radar stays blind for days. Red doesn't roll dice anymore either, it picks its targets based on how the war is going. It feels like a real war now instead of a slot machine.
+
+**Red fights back.** Red plans its own war now. It sends bombers at your airfields and your carrier, SEAD packages at your Patriots and HAWKs, and cruise missiles at your runways. Your tankers and AWACS are targets too, so they run when red's fighters come. Every jet in a red raid drops its bombs now, the Tu-22M3s go after your garrisons and supply, and at Level 3 red's Su-30s fly the strikes. Sometimes you're the one defending.
+
+**The packages you don't fly act like DCS.** The ones you skip are scored from real all-AI DCS missions: how many jets each side loses, how many bombs hit, how SAMs do. So the war in the background plays out about like it would if you flew it. Level 3 is now a really big, really hard war.
+
+**Smarter AI.** AI flights go around SAM rings instead of through them. Escorts and TARCAPs sit where the threat comes from. Strikers wait for the SEAD to clear the way. Runways get cratered and closed. The AWACS sits where it can actually see the fight, the guards on the AWACS and tanker stay until their relief shows up, and your wingmen stay out of afterburner on the way so they don't run dry. The front line moves, and the ground fight at the front starts when your CAS flight shows up. Take an airfield and it's yours in 3 days, with its own SAMs and a new squadron.
+
+**Syria!** A second map. Syria, June 2001. Hold the Hatay border from Incirlik, Akrotiri, Larnaca, Jordan and the USS Eisenhower. It starts right after an F-117 strike on the SA-5 sites, and at the higher levels you win by starving the enemy's supply, not by marching to a city. The Caucasus got the same at Levels 2 and 3: march to Sochi, break Russia's supply, or burn Lutorin's plants on the Black Sea coast.
+
+**More jets.** Era Equipment lets you fly the older ones too: the F-14B next to the F-14B(U), the A-10A and the A-10C II next to the A-10C. That's 8 flyable jets with the F-16C, F-15C and F/A-18C.
+
+**Tomcat help (experimental).** An optional script for the F-14: Jester follows your waypoints through the flight and loads your turnpoints from the F10 menu. On a strike with several buildings you get a target waypoint for each one (TGT A, TGT B...), and a Targets menu lets you pick which building becomes the ST.
+
+**Less clicking (experimental).** Click FLY and SQE can start DCS and put you right in the sortie. You can also fly it on your own local dedicated server. In VR, the DCS loading scene can be plain black instead of the Su-27 in its shelter.
+
+**Small stuff.** Four-hour turns, Auto-Skip and Crew Rest, a window that shows how the mission is going while you fly, a better After-Action Report, and Help > Campaign rules if you want to know how the war works.
+
+**Why I keep going.** DCS is beautiful, but once you've learned a jet there's not much left to do. Buy another module and learn that one, or go multiplayer, and multiplayer isn't really my thing. I want a reason to keep flying the jets I already have. Every change above is for that. I want SQE to feel like a real game inside DCS, one you actually want to come back to.
+
+Everything else is in docs/CHANGES.md.
+
+## Background
 
 I think a lot of DCS World single-player flyers have been waiting for its dynamic campaign for years. I am one of those people. It’s a very beautiful looking game, very enjoyable flight physics and its full-fidelity modules make you really feel like you’re a pilot working on the planes’ cockpit switches.
 
@@ -38,24 +89,43 @@ This lets me play DCS the way I like it. I hope others get to enjoy it too. Down
 
 ## Screenshots
 
-| | |
-|---|---|
-| ![Overview](docs/images/overview.png) | ![New campaign](docs/images/new-campaign.png) |
-| ![Settings: general](docs/images/settings-general.png) | ![Settings: campaign](docs/images/settings-campaign.png) |
-| ![Settings: mission build](docs/images/settings-mission-build.png) | ![Settings: DCS integration](docs/images/settings-dcs-integration.png) |
+<p align="center"><img src="docs/images/overview.png" alt="Overview" width="100%"><br><sub><b>Overview</b>: the front, both sides' forces and this turn's tasking</sub></p>
+
+<p align="center"><img src="docs/images/new-campaign.png" alt="New campaign" width="50%"><br><sub><b>New Campaign</b>: theatre, level, squadron and era</sub></p>
+
+<details>
+<summary><b>Settings pages</b></summary>
+
+<br>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/settings-general.png" alt="Settings: general"><br><sub><b>Settings</b>: general</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/settings-campaign.png" alt="Settings: campaign"><br><sub><b>Settings</b>: campaign</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/settings-mission-build.png" alt="Settings: mission build"><br><sub><b>Settings</b>: mission build</sub></td>
+    <td valign="top"><img src="docs/images/settings-dcs-integration.png" alt="Settings: DCS integration"><br><sub><b>Settings</b>: DCS integration</sub></td>
+  </tr>
+</table>
+
+</details>
 
 ## Get started
 
-<p align="center"><a href="https://github.com/MarkuzJuniuz/SQE/releases/latest"><b>⬇ Download the latest release</b></a></p>
+<p align="center"><a href="https://github.com/MarkuzJuniuz/SQE/releases/latest"><img src="docs/images/readme/download.svg" alt="Download SQE: latest release, Windows, free" width="330"></a></p>
 
 1. Download **`SQE_vX.Y.Z.zip`** from the [latest release](https://github.com/MarkuzJuniuz/SQE/releases/latest).
 2. Extract the whole `SQE` folder anywhere (not inside DCS's own folders) and run **`SQE.exe`**. Keep the folder together; the .exe needs the files beside it.
 3. Windows may show **"Windows protected your PC"** because SQE isn't code-signed. Click **More info → Run anyway**.
 4. On first run, set the two folders in Settings (your DCS install and `Saved Games\DCS`) and answer the scripting-access question (see Legal below).
 
-Needs Windows and DCS World with the Caucasus map. To update, extract the new zip over the old folder; campaigns are kept in `Saved Games\DCS\SQE`.
+Needs Windows and DCS World with the Caucasus or Syria map. To update, extract the new zip over the old folder; campaigns are kept in `Saved Games\DCS\SQE`.
 
-### Running from source
+<details>
+<summary><b>Running from source</b></summary>
+
+<br>
 
 Start here: **docs/GUIDE.md**   |   Sample briefing: docs/SAMPLE_BRIEFING.txt
 
@@ -65,6 +135,7 @@ Start here: **docs/GUIDE.md**   |   Sample briefing: docs/SAMPLE_BRIEFING.txt
     tools\smoke_test.bat           # the same in one command, any folder, no venv activation
     python -m sqe                   # the app
 
+</details>
 
 ## Legal
 
