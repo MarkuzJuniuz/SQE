@@ -475,9 +475,12 @@ local function reported(reason)
   end
 end
 
+local watch_flightops                      -- SCOPENAV: made below, once Your Nav / My Nav exist
+
 local function tick()
   local unit = Unit.getByName(UNIT)
   local now = timer.getTime()
+  watch_flightops(now)
   if unit and unit:isExist() then
     if not started and now >= 30 then
       started = true
@@ -530,6 +533,46 @@ local function my_nav()
   else
     release = BU                               -- stops a reload he started for TGT or home base
     say("Your nav.")
+  end
+end
+
+-- SCOPENAV (XO 2026-12-06: "if FlightOps is on the your/my nav script/menu won't be there"): in the F-14B(U), FlightOps' Scope works the waypoints
+-- himself. FlightOps' hook sets SQE_FLIGHTOPS_NAV = true in this mission from the moment it sees it. Seen between 10 and 25 s, Jester steps aside:
+-- Your Nav / My Nav leave the menu, he never takes the nav, and the next request ends in an empty HOLD (FlightOps' nav waits for that).
+-- The Targets folder and TGT A as the ST stay. Set false later (FlightOps' box off): the two calls come back and Jester waits to be asked.
+local FLIGHTOPS_FROM_S, FLIGHTOPS_UNTIL_S = 10, 25
+local nav_items = {}
+local flightops_nav = false
+
+local function add_nav_items()
+  nav_items = {}
+  local menu = SQE_RIO_MENUS[GROUP]          -- the RIO Enhancements menu (made further down, before the first call)
+  nav_items[1] = missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", menu, your_nav)
+  nav_items[2] = missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", menu, my_nav)
+end
+
+local function step_aside()
+  flightops_nav = true
+  for _, item in ipairs(nav_items) do
+    missionCommands.removeItemForGroup(GROUP, item)
+  end
+  nav_items = {}
+  last_order, restoring_until = nil, 0
+  if on then
+    on = false
+    release = true
+  end
+  say("FlightOps has the nav.")
+end
+
+watch_flightops = function(now)
+  if not BU then return end                  -- FlightOps' nav is the F-14B(U)'s only
+  if not flightops_nav then
+    if SQE_FLIGHTOPS_NAV == true and now >= FLIGHTOPS_FROM_S and now <= FLIGHTOPS_UNTIL_S then step_aside() end
+  elseif SQE_FLIGHTOPS_NAV == false then
+    flightops_nav = false
+    add_nav_items()
+    say("FlightOps let go of the nav. Your Nav hands it to Jester.")
   end
 end
 
@@ -613,8 +656,7 @@ if #targets > 0 then
     return nil
   end, nil, timer.getTime() + FIRST_ST_S)
 end
-missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", rio_menu, your_nav)
-missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", rio_menu, my_nav)
+add_nav_items()
 timer.scheduleFunction(function(_, t)
   local ok, problem = pcall(tick)
   if not ok then env.info("SQE RIO navigation: " .. tostring(problem)) end

@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.803, F-14B(U): DCS-FlightOps can take the nav
+When DCS-FlightOps is running and works the F-14B(U)'s waypoints itself, SQE's Jester steps aside: Your Nav and My Nav leave the RIO Enhancements menu, and the message "RIO: FlightOps has the nav." shows. The Targets folder and TGT A as the ST stay. If FlightOps lets go later, the two calls come back. Without FlightOps nothing changes.
+
 ## v0.41.802, F-14 Your Nav after a long target run
 Saying Your Nav late now sends Jester to the next route point you have not flown yet, instead of the one the clock says you should be at. After a long run on a target, he goes to EGR instead of skipping ahead to RCV. In the F-14B(U) that skip deleted EGR from the CDNU, since a direct-to past a waypoint deletes it.
 
