@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.797, you see the carrier raid's escort handover
+When a carrier raid needs handover escorts, you can now watch the handover in the mission. The bomber field's own fighters come in from the map edge with the Tu-22M3s and hand over before the fleet's fighters can reach them, even with Phoenix missiles (about 90 nm short of where the interceptors are timed to meet the raid), then land at the nearest red field they can reach on their fuel. The relief fighters fly in from their own field's side, not out of nowhere, and join the bombers at that point for the rest of the way.
+
 ## v0.41.796, handover escorts for the carrier raid
 When the fleet sails out of reach of the bomber field's own escort fighters on the warning day (on the Caucasus, Mozdok's Su-27s), red now holds back fighters from a field that can reach the fleet, such as MiG-29s at Sochi or MiG-31s at Anapa. The own escorts take the Tu-22M3s out, and those fighters guard them the rest of the way. A war-log line names them. Fewer carrier raids are called off for want of escorts (most at Level 2).
 
