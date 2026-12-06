@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import building_marks, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import bomb_needs, building_marks, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -509,6 +509,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bld_bombs = {}                # BOMBSPER: letter -> the bombs that building needs, "2 GBU-38" (`_bomb_card`), for the card's TGT notes
         self._bomb_rows = {}                # BOMBSPER: letter -> {"bombs", "plan"} for the card's BUILDINGS band
         self._bomb_line = ""                # BOMBSPER: the card's line under the band: all the buildings' bombs against what the flight carries
+        self._aim_table = None              # AIMTABLE: the strike plan as a table for companion apps (`SQE/aims.json` in the .miz), or None
         self._bomb_dumb = False             # BOMBSPER: the flight's bombs are unguided (Mk-82): the card warns that they scatter
         self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
         self._relief_ct = {}                # GUARDROT: id(relief flight) -> (its orbit task, station x, station y), to chain the rotation
@@ -1108,6 +1109,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             self._free_locked_speeds(m)
             self._add_ship_warehouses(m)
             self._save_without_carrier_slots(m, out_path)
+            self._write_aim_table(out_path)
         return BuildResult(out_path, manifest, plan, player_wps, package, tl, text, counts, whois, warns, self.seed_code, merged,
                            dict(self._pkg_units), any("left out to stay under" in w_ and "wrecks" not in w_ for w_ in warns), self._units_pre_wrecks)
 
@@ -1722,6 +1724,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bomb_rows = {}
         self._bomb_line = ""
         self._bomb_dumb = False
+        self._aim_table = None
         if pf is None or not pf.is_player or self.o.player_is_ai or pf.role != Role.STRIKE or not self._bld_letters:
             return
         if self._bld_letters_target != package.objective.target_id:
@@ -1790,6 +1793,56 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 other_bombs = other_bombs + " " + other["label"]
             line = line + " %s carries %s (%d each)." % (other["callsign"], other_bombs, other["per_jet"])
         self._bomb_line = line
+        self._aim_table = self._make_aim_table(package, pf, bomb_plan, others)
+
+    def _make_aim_table(self, package, pf, bomb_plan, others) -> dict:
+        """AIMTABLE (XO 2026-12-06: "on mission start the flight will already be briefed of assigned targets for maximum effect so that I wouldn't have to assign anymore"):
+        the plan the card shows, as plain data for a companion app (DCS-FlightOps reads it to brief the flight and to report per building). Written into the .miz as
+        `SQE/aims.json` (`_write_aim_table`). Version 1; keys are plain words, no SQE internals."""
+        from . import __version__
+        asset = self.state.assets.get(package.objective.target_id)
+        kind = ""
+        if asset is not None:
+            kind = asset.kind.value
+            if getattr(asset, "variant", ""):
+                kind = asset.variant
+        buildings = []
+        for index, building in enumerate(bomb_plan["site"]):
+            letter, x_, y_ = self._bld_letters[index]
+            position = mapping.Point(x_, y_, self.t).latlng()
+            needs = {}
+            for warhead in bomb_needs.HIT_DAMAGE:
+                needs[warhead] = bomb_needs.bombs_needed(building["kind"], warhead)
+            buildings.append({"letter": letter, "type": building["kind"] or "", "label": building_marks.kind_word(building["kind"]),
+                              "lat": round(position.lat, 6), "lon": round(position.lng, 6), "x": round(x_, 1), "y": round(y_, 1), "needs": needs})
+        flights = [self._aim_table_flight(pf, bomb_plan, 1, True)]
+        for other in others:
+            flights.append(self._aim_table_flight(other["flight"], other, 2, False))
+        return {"version": 1, "sqe": __version__,
+                "target": {"id": package.objective.target_id, "name": package.objective.description, "kind": kind},
+                "buildings": buildings, "flights": flights,
+                "call": "Complete mission and rejoin, at or after the IP"}
+
+    def _aim_table_flight(self, f, flight_plan, element, person) -> dict:
+        """AIMTABLE: one flight's row: its DCS group name (the callsign), element, jets, bombs, and its plan by letter."""
+        plan_rows = []
+        for index, each in flight_plan["ai"]:
+            plan_rows.append({"letter": self._bld_letters[index][0], "bombs_per_jet": each})
+        you_rows = []
+        for index, bombs in flight_plan["you"]:
+            you_rows.append({"letter": self._bld_letters[index][0], "bombs": bombs})
+        # "plan" is per AI jet ("ai_jets" of them: the person's wingmen, or every jet of an AI flight); "you" is the person's own bombs
+        return {"group": f.callsign, "callsign": f.callsign, "element": element, "jets": f.count, "ai_jets": flight_plan["attackers"], "person": person,
+                "bomb": flight_plan["label"], "per_jet": flight_plan["per_jet"], "plan": plan_rows, "you": you_rows}
+
+    def _write_aim_table(self, out_path) -> None:
+        """AIMTABLE: add `SQE/aims.json` to the saved .miz (after pydcs wrote it). DCS reads only the members it knows, so the extra one is left alone."""
+        if not self._aim_table:
+            return
+        import json
+        import zipfile
+        with zipfile.ZipFile(str(out_path), "a", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("SQE/aims.json", json.dumps(self._aim_table, indent=1))
 
     def _target_xy(self, package):
         o = package.objective

@@ -747,7 +747,7 @@ class StrikeTasks:
             person = f.is_player and not self.o.player_is_ai
             ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread)
             out.append((f, {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan,
-                            "callsign": f.callsign}))
+                            "callsign": f.callsign, "flight": f}))
         return out
 
     def _runway_bomb_tasks(self, package, f, stop_s, alt_m=None):

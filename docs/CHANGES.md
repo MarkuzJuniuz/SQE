@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.806, the strike plan inside the mission file
+On a strike against several buildings, the mission file now carries SQE's bomb plan as a small table: each lettered building, where it is and how many hits it needs, and which flight bombs which building. Companion apps such as DCS-FlightOps can read it to brief your flight at the start and report results per building. The mission itself plays the same.
+
 ## v0.41.805, a second element for big strikes
 DCS sends every jet of one flight at the same building, so a four-ship covers no more buildings than a pair. On a strike against a supply site, an AI four-ship of JDAM jets now splits into two pairs with buildings of their own when that destroys more. When your own flight can't cover every building, an AI pair joins your package as a second element, 60 seconds behind you, with the buildings you can't reach. Page 2 of the kneeboard names it in the PLAN column ("Viper 6 2 each") and counts its bombs in the totals line.
 
