@@ -759,7 +759,7 @@ class PackageBuilder:
         # The dogleg is what gives blue the room. Probed (seed 3, L3): bearing 20 gives a lane for every interceptor, bearing 60 none.
         plan = {"brg": brg_ if brg_ is not None else bombers.raid_bearing(st, rnd), "bombers": dec["n"], "bomber_wing": bw_id,
                 "escort_wing": dec["wing"], "escort_type": dec["type"], "escorts": dec["escorts"], "mode": dec["mode"]}
-        for k_ in ("pool", "esc_pool"):                                  # B1 (S46 keys): only when the raid is drawn from more than one bomber field
+        for k_ in ("pool", "esc_pool", "first_leg"):                     # B1 (S46 keys): only when the raid is drawn from more than one bomber field; HANDOVER: "first_leg" = the own escorts out to the handover
             if dec.get(k_):
                 plan[k_] = dec[k_]
         return plan

@@ -210,12 +210,126 @@ def escort_options(state, bw, cv):
     def bomber_field_index(row):
         return next((i for i, b in enumerate(bws) if b is row[1]), 0)
 
-    def most_escorts_then_field(row):
-        return (-row[0], row[1].base_asset_id, row[2])
+    # HANDOVER: among the other fields the most ready escorts still go first; the relief squadron's field and type held for a staged raid (`pick_relief`) wins a tie
+    # (forcing it first lost raids that another reaching field could have escorted: Caucasus L3 81 -> 65 launched)
+    relief = staged_relief(state)
+
+    def most_escorts_then_relief_then_field(row):
+        not_relief = 1
+        if relief and row[1].base_asset_id == relief["wing"] and row[2] == relief["type"]:
+            not_relief = 0
+        return (-row[0], not_relief, row[1].base_asset_id, row[2])
 
     own.sort(key=bomber_field_index)                 # B1: the lead field's escorts first (one field: the order it had)
-    rest = sorted((r for r in out if r not in own), key=most_escorts_then_field)
+    rest = sorted((r for r in out if r not in own), key=most_escorts_then_relief_then_field)
     return own + rest
+
+
+# HANDOVER ESCORTS (XO 2026-12-05: "Get handover escorts that will guard the TU-22s all the way?"): when the bomber fields' own escorts cannot reach the carrier (the fleet sails out of their reach on the
+# warning day, `carrier_pos.evade`), red holds fighters of a field whose type does reach it; the own escorts take the bombers out to the handover and those fighters guard them the rest of the way.
+# Soviet naval aviation planned fighter cover for its raids (see the module notes); the handover itself is a judgment call (XO's design), not from a source.
+
+
+def staged_relief(state) -> dict:
+    """HANDOVER: the relief escort squadron of the staged raid ({"wing", "sq", "type", "n"}, `pick_relief`) while the raid is staged or launching today, else {}."""
+    stage = (state.raids or {}).get("bomber_stage") or {}
+    if STAGE_DAYS <= 0 or int(stage.get("launch", -1)) < state.day:
+        return {}
+    relief = stage.get("relief") or {}
+    if not relief.get("sq"):
+        return {}
+    return relief
+
+
+def _own_escorts_reach(state, cv) -> bool:
+    """HANDOVER: does an own escort squadron (role "escort") of a bomber field that is not destroyed reach the carrier (radius x 0.85, as `escort_options`)?"""
+    for wing in state.enemy_air:
+        if "Tu_22M3" not in wing.types:
+            continue
+        field = state.assets[wing.base_asset_id]
+        if field.destroyed:
+            continue
+        d_nm = math.hypot(field.x - cv.x, field.y - cv.y) / NM
+        for squadron in wing.sqns:
+            if squadron.role == "escort" and ENEMY_RADIUS_NM.get(squadron.aircraft, 0) * 0.85 >= d_nm:
+                return True
+    return False
+
+
+def pick_relief(state) -> str | None:
+    """HANDOVER: once per staged raid, after the fleet has sailed (`carrier_pos.evade`): if no own escort squadron reaches the carrier, pick the relief squadron: a fighters-first squadron (`red_fighter`)
+    of a field that is not a bomber field, not destroyed, whose type reaches the carrier (radius x 0.85) and that has at least the raid's escorts on strength; the most jets on strength first, then the
+    nearest field, then the id (no dice). It holds that many jets (`relief_hold`) and is the raid's escort (`escort_options`). Stored in the stage ("relief", {} when none is needed or none fits).
+    -> a war-log line when a relief is picked, else None."""
+    from .loadouts import red_fighter
+    stage = (state.raids or {}).get("bomber_stage") or {}
+    if STAGE_DAYS <= 0 or not stage or int(stage.get("launch", -1)) < state.day or "relief" in stage:
+        return None
+    cv = _carrier(state)
+    if cv is None:
+        return None
+    if _own_escorts_reach(state, cv):
+        stage["relief"] = {}
+        return None
+    need = escorts_for(int(stage.get("n", 0)))
+    best = None
+    for wing in state.enemy_air:
+        if "Tu_22M3" in wing.types:
+            continue
+        field = state.assets[wing.base_asset_id]
+        if field.destroyed:
+            continue
+        d_nm = math.hypot(field.x - cv.x, field.y - cv.y) / NM
+        for squadron in wing.sqns:
+            if not red_fighter(squadron) or squadron.role == "escort":
+                continue
+            if ENEMY_RADIUS_NM.get(squadron.aircraft, 0) * 0.85 < d_nm or squadron.authorized < need:
+                continue
+            key = (-squadron.authorized, round(d_nm, 3), squadron.id)
+            if best is None or key < best[0]:
+                best = (key, wing, squadron)
+    if best is None:
+        stage["relief"] = {}
+        return None
+    _key, wing, squadron = best
+    stage["relief"] = {"wing": wing.base_asset_id, "sq": squadron.id, "type": squadron.aircraft, "n": need}
+    field_name = state.assets[wing.base_asset_id].name
+    own_names = names_of(state, [w for w in state.enemy_air if "Tu_22M3" in w.types and not state.assets[w.base_asset_id].destroyed])
+    return (f"INTELLIGENCE: {squadron.aircraft.replace('_', '-')} fighters at {field_name} are being held back. They are expected to take over the bombers' escort from {own_names}'s fighters, "
+            f"which cannot reach the fleet.")
+
+
+def _first_leg(state, bws, escort_wing, escort_type, n: int) -> list:
+    """HANDOVER: when the raid's escort is the relief squadron's field and type (`staged_relief`), the bomber fields' own escort squadrons fly the first leg to the handover: up to `n` of their ready jets,
+    the lead field first. -> [{"wing", "type", "n"}] (booked as sorties, `Session._keep_bookings`; not spawned: the setpiece starts at the map edge, and not counted in the fight), else []."""
+    relief = staged_relief(state)
+    if not relief or escort_wing is None or escort_wing.base_asset_id != relief["wing"] or escort_type != relief["type"]:
+        return []
+    out = []
+    left = int(n)
+    for wing in bws:
+        for squadron in wing.sqns:
+            if squadron.role != "escort" or left <= 0:
+                continue
+            k = min(left, int(squadron.available))
+            if k > 0:
+                out.append({"wing": wing.base_asset_id, "type": squadron.aircraft, "n": k})
+                left -= k
+    return out
+
+
+def relief_hold(state, turn: int) -> dict:
+    """HANDOVER: {relief squadron id: jets} held back from red's patrols, raids and reaction reserve in `turn` (`redair.red_ledger`): on the warning day, and on the launch day up to and including the raid's
+    turn (the raid itself books them, `Session._keep_bookings` gives them back first). {} otherwise."""
+    relief = staged_relief(state)
+    if not relief:
+        return {}
+    stage = (state.raids or {}).get("bomber_stage") or {}
+    if int(stage.get("launch", -1)) == state.day:
+        raid_turn = (state.raids or {}).get("bomber_turn")
+        if raid_turn is None or turn > raid_turn:
+            return {}
+    return {relief["sq"]: int(relief["n"])}
 
 
 def mozdok_pressure(state, bw) -> float:
@@ -300,6 +414,9 @@ def decide(state, d, turn: int | None = None) -> dict:
         if len(es_) > 1:
             out["wing"] = es_[0][0].base_asset_id
             out["esc_pool"] = [{"wing": w.base_asset_id, "type": et, "n": k} for w, k in es_[1:]]
+        leg = _first_leg(state, bws, ew, et, escorts_for(n))
+        if leg:
+            out["first_leg"] = leg
         return out
     stage = (state.raids or {}).get("bomber_stage") or {}
     if STAGE_DAYS > 0 and stage.get("launch") == state.day:      # the staged day: the raid goes if it still has its escorts
@@ -448,6 +565,9 @@ def _staged_off_reason(state, bws, avail: int) -> tuple:
     names = names_of(state, bws)
     if avail < MIN_RAID:
         return "Too few Tu-22M3s", f"are ready at {names}", "bombers"
+    relief = staged_relief(state)
+    if relief:                                                   # HANDOVER: the escort at the fleet is the relief squadron's
+        return "Too few escorts", f"are ready at {state.assets[relief['wing']].name}", "escorts"
     own_ready = 0
     for wing in bws:
         for squadron in wing.sqns:

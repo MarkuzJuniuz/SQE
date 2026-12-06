@@ -131,11 +131,14 @@ def spend(state, wing_id: str, n: int, fighters: bool = False) -> None:
         ra["left"][wing_id] = max(0, int(ra["left"][wing_id]) - int(n))
 
 
-def red_ledger(state, level: int, t_abs: int):
+def red_ledger(state, level: int, t_abs: int, turn: int | None = None):
     """Red's fighter squadrons' jets for one turn (it opens at `t_abs`), as a `packages.Ledger` keyed by RedSquadron id: `free` = ready now less the reaction reserve, `tier` = the jets that come
     ready by each later wave (S110: four waves, `Ledger.tiers_of`, the same code as blue's). A cratered or destroyed field, a resting squadron and a non-fighter squadron have none.
+    HANDOVER: `turn` (default now): the turn whose relief-escort hold applies (`bombers.relief_hold`).
     -> (ledger, {squadron id: jets held back})."""
     from .packages import Ledger
+    from .bombers import relief_hold
+    relief = relief_hold(state, state.turn if turn is None else turn)
     led = Ledger.blank()
     units = []
     for w in sorted(state.enemy_air, key=_wing_field_id):
@@ -147,6 +150,16 @@ def red_ledger(state, level: int, t_abs: int):
                 continue
             led.free[q.id] = q.available
             led.tier[q.id] = Ledger.tiers_of(q, t_abs)
+            # HANDOVER: the relief escort squadron of a staged carrier raid keeps its held jets for the raid: off the ready jets first, then off the later waves
+            hold_left = int(relief.get(q.id, 0))
+            take = min(hold_left, led.free[q.id])
+            led.free[q.id] -= take
+            hold_left -= take
+            tiers = led.tier[q.id]
+            for i in range(len(tiers)):
+                take = min(hold_left, tiers[i])
+                tiers[i] -= take
+                hold_left -= take
             units.append(q)
     return led, reserve.apply(led, units, level)
 
@@ -172,7 +185,7 @@ def plan_turn(state, d, turn: int | None = None, t0: int | None = None, rng: ran
     lvl = _level(d)
     ra = _today(state)
     night = clock.is_night_turn(turn)
-    led, held = red_ledger(state, lvl, clock.minute(turn))
+    led, held = red_ledger(state, lvl, clock.minute(turn), turn)
     bc = barcap.ensure(state)
     from . import bombers
     gb = bombers.guard_base(state, lvl)                                    # S116: the warning day before a carrier raid: no ordinary patrol from the bomber field, fighters from other fields cover it (B1: [(field, pairs)], one per bomber field that is up)
