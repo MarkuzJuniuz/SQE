@@ -54,6 +54,21 @@ def lettered(spots, first_x, first_y) -> list:
     return out
 
 
+# TGTKIND (XO 2026-12-06): the kneeboard names each lettered building in plain words. DCS's static type id -> the word on the card (judgment call: "Tank 1/2/3"
+# would read as armour, so they are storage tanks; the rest keep DCS's name without its letter). A type not listed shows its own id.
+KIND_WORDS = {"Warehouse": "Warehouse", ".Ammunition depot": "Ammo bunker", "Tank": "Storage tank", "Tank 2": "Storage tank", "Tank 3": "Storage tank",
+              "Chemical tank A": "Chemical tank", "Fuel tank": "Fuel tank", "Boiler-house A": "Boiler house", "Workshop A": "Workshop",
+              "Tech combine": "Plant building", "Hangar A": "Hangar", "Repair workshop": "Repair workshop"}
+
+
+def kind_word(type_id) -> str:
+    """TGTKIND: what a building of this static type is, in plain words."""
+    word = KIND_WORDS.get(type_id)
+    if word is None:
+        word = str(type_id).lstrip(".")
+    return word
+
+
 def label(letter) -> str:
     """The mark's text on the F10 map, also the kneeboard's name for it."""
     return "Building " + letter

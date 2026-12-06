@@ -1055,6 +1055,7 @@ class RaidSpawns:
             sg.units[0].name = nm
             names.append(nm)
             self._bld_xy.setdefault(aim, []).append((x, y))          # v0.41.309: where each building stands, for the SLAM-ER aim points
+            self._bld_kind.setdefault(aim, []).append(vt.id)         # TGTKIND: what each building is, same order (the kneeboard names the lettered ones)
         return names
 
     def _spawn_raid_target(self, package, base, aim, dx, dy, manifest):
