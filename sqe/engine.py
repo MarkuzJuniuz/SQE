@@ -249,6 +249,9 @@ class Session(Merging, SeadTiming):
             decide_turn = None
             if open_turns:
                 decide_turn = open_turns[0]
+            relief_old = bombers.pick_relief(st)        # HANDOVER: a stage from an older save gets its relief before today's call
+            if relief_old:
+                st.note(relief_old)
             dec = bombers.decide(st, self.d, decide_turn)
             short_ = bombers.call_off_short(st, dec)     # RAIDLAPSE: the staged raid is off today for want of bombers or escorts: called off out loud now
             if short_:
@@ -266,6 +269,9 @@ class Session(Merging, SeadTiming):
                 stg_t = ((st.raids or {}).get("bomber_stage") or {})
                 stg_t = stg_t.get("turn") if stg_t.get("launch") == st.day else None      # v0.41.356 (Phase 10b part 1): the launch turn was drawn when the raid was staged (the turn before it plans the prep); an older stage has none: drawn now
                 bomber_turn = stg_t if stg_t in open_turns else (pick.choice(open_turns) if open_turns else st.turn)
+            relief_line = bombers.pick_relief(st)       # HANDOVER: a raid staged just now, the fleet has sailed: if the bomber fields' own escorts cannot reach it, fighters of a field that can are held to take over (once per stage)
+            if relief_line:
+                st.note(relief_line)
         keep = {k: v for k, v in (st.raids or {}).items() if k in ("carry", "sead_fail", "bomber_days", "bomber_stage", "bomber_off", "deck_out_to", "retask", "credit", "credit_in", "f117_last", "opening_strike", "carry_frac", "cover_learn", "red_cover_learn")}      # S104c: + the F-117A cooldown clock (`f117.cooling`); S104d: + the opening strike's record (`f117.returning`)
         st.raids = {**keep, "day": st.day, "surprise": 0, "surprise_by": {}, "carry": [], "bomber_turn": bomber_turn, "booked": {}}      # v0.41.341 (Phase 5b): the day's raids are drawn turn by turn in `plan_turn` (`raids.turn_raids`); "surprise" adds up the unwarned ones nobody flew, settled overnight
         bc = barcap_.ensure(st)                          # the day's BARCAP areas (made once a day); the standing patrols, guards and the AWACS / tanker windows are planned turn by turn (`plan_turn`, Phase 4b)
@@ -719,12 +725,22 @@ class Session(Merging, SeadTiming):
                 keep[oid] = {**old[oid], "start": _hm(p.start), "turn": turn}
             elif carrier_raid(st, p.objective) and ex.get("bomber_wing"):
                 from .raids import raid_members, escort_members
+                from . import bombers
                 jets = []
                 for aid_, t_, n_ in raid_members(ex):                         # B1: a carrier raid drawn from several bomber fields books each field's share (one field: the one call it was)
                     jets += [[sid, n, "raid"] for sid, n in redair.take_ready(st, st.enemy_air_at(aid_), (t_,), n_)]
                 if ex.get("escort_wing") and ex.get("escorts"):
+                    # HANDOVER: the relief squadron's held jets were kept off the turn's patrols and raids for this raid: they are free for its own booking
+                    ra_free = (st.red_air or {}).get("free")
+                    if (st.red_air or {}).get("turn") == st.turn and isinstance(ra_free, dict):
+                        owner_ = {q.id: q for w in st.enemy_air for q in w.sqns}
+                        for sid, n in bombers.relief_hold(st, turn).items():
+                            if sid in ra_free and sid in owner_:
+                                ra_free[sid] = min(int(owner_[sid].available), int(ra_free[sid]) + int(n))
                     for aid_, t_, n_ in escort_members(ex):
                         jets += [[sid, n, "esc"] for sid, n in redair.take_ready(st, st.enemy_air_at(aid_), (t_,), n_)]
+                for leg in ex.get("first_leg") or []:                          # HANDOVER: the own escorts fly the bombers out to the handover (a sortie each; not in the fight)
+                    jets += [[sid, n, "leg"] for sid, n in redair.take_ready(st, st.enemy_air_at(leg["wing"]), (leg["type"],), int(leg["n"]))]
                 keep[oid] = {"jets": jets, "start": _hm(p.start), "turn": turn}
         st.raids["booked"] = keep
 

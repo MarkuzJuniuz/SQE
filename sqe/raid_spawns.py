@@ -1712,7 +1712,7 @@ class RaidSpawns:
             for ei, (eaid_, et_, n_) in enumerate(eent_):
                 eload = enemy_cap_loadout(et_)
                 esc_nm_ = a2a_zone_nm(et_)
-                ehome_ = home_of(eaid_) if (pooled_ or (sead_r and ei < n_sweep)) else None        # S46: a pooled raid's escorts go home to their own field; a one-wing raid keeps the old way (the raid's field)
+                ehome_ = home_of(eaid_) if (pooled_ or (sead_r and ei < n_sweep) or ex.get("first_leg")) else None        # S46: a pooled raid's escorts go home to their own field; a one-wing raid keeps the old way (the raid's field). HANDOVER: the relief escorts go home to theirs
                 if ei < n_sweep:
                     eg = build_group(f"Raid Sweep {rn_['sw'] + 1}", getattr(planes, et_), n_, task.FighterSweep, shift=-(SEAD_SWEEP_LEAD_S if sead_r else RAID_SWEEP_LEAD_S) - 15 * ei, home=ehome_, stop_short=sead_r)
                     rn_["sw"] += 1
