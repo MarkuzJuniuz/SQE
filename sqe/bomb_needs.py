@@ -130,6 +130,70 @@ def plan(needs, attackers, per_jet) -> list:
     return out
 
 
+def site_lives(kinds) -> list:
+    """FOURSHIP: each building's life at mission start, in the order given (a list of static type ids). A type with no measured life counts 1: any
+    direct hit destroys it, as `bombs_needed` counts it."""
+    lives = []
+    for kind in kinds:
+        life = STATIC_LIFE.get(kind)
+        if life is None:
+            life = 1
+        lives.append(life)
+    return lives
+
+
+def needs_of_lives(lives, warhead) -> list:
+    """FOURSHIP: [(index, direct hits still needed)] of each building still standing (life above 0), for this warhead."""
+    damage = HIT_DAMAGE.get(warhead) or 1
+    needs = []
+    for index, life in enumerate(lives):
+        if life <= 0:
+            continue
+        hits = life // damage
+        if life % damage:
+            hits += 1
+        needs.append((index, max(1, hits)))
+    return needs
+
+
+def _after_drops(lives, rows, jets, warhead) -> list:
+    """The lives left once `jets` jets each drop the planned bombs of `rows` ([(index, bombs per jet)]) as direct hits."""
+    damage = HIT_DAMAGE.get(warhead) or 1
+    after = list(lives)
+    for index, each in rows:
+        if 0 <= index < len(after):
+            after[index] -= each * jets * damage
+    return after
+
+
+def plan_element(lives, warhead, per_jet, attackers, person, spread=True):
+    """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"): one flight's share of a
+    site, planned on what the flights before it leave standing. `lives` = each building's life still left (`site_lives`, less the earlier flights' hits);
+    `attackers` = the jets that fly the group's bomb tasks (the person's AI wingmen in the person's own flight); `person` = the person drops his own bombs
+    too, on what his wingmen leave; `spread` = False for a flight whose AI bombs all go on building A, the single task (not a JDAM jet).
+    -> (the AI's rows [(index, bombs per jet)], the person's rows [(index, bombs)], the lives left after both)."""
+    ai_rows = []
+    if attackers > 0 and spread:
+        ai_rows = plan(needs_of_lives(lives, warhead), attackers, per_jet)
+    elif attackers > 0:
+        ai_rows = [(0, per_jet)]
+    after = _after_drops(lives, ai_rows, attackers, warhead)
+    you_rows = []
+    if person:
+        you_rows = plan(needs_of_lives(after, warhead), 1, per_jet)
+        after = _after_drops(after, you_rows, 1, warhead)
+    return ai_rows, you_rows, after
+
+
+def destroyed(lives) -> int:
+    """FOURSHIP: how many buildings the plan destroys (life down to 0)."""
+    count = 0
+    for life in lives:
+        if life <= 0:
+            count += 1
+    return count
+
+
 def expend_steps(count) -> list:
     """A per-jet bomb count as DCS Expend quantities (DCS offers One, Two and Four, no Three): 3 = Two + One, 6 = Four + Two. Each step is its own
     Bombing task on the same building; DCS may fly a step as its own pass (not seen yet)."""

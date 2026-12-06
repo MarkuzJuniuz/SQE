@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.805, a second element for big strikes
+DCS sends every jet of one flight at the same building, so a four-ship covers no more buildings than a pair. On a strike against a supply site, an AI four-ship of JDAM jets now splits into two pairs with buildings of their own when that destroys more. When your own flight can't cover every building, an AI pair joins your package as a second element, 60 seconds behind you, with the buildings you can't reach. Page 2 of the kneeboard names it in the PLAN column ("Viper 6 2 each") and counts its bombs in the totals line.
+
 ## v0.41.804, bombs per building on the kneeboard
 On a strike against several buildings, page 2 of the kneeboard now says how many direct hits each lettered building needs with your flight's bombs ("2 GBU-38", "1 GBU-31"), and who drops them: your wingmen's plan, then yours. A line below adds it all up against what the flight carries. The numbers come from bomb tests on SQE's own buildings: a warehouse takes 2 GBU-38 or 1 GBU-31, an ammo bunker or workshop 6 GBU-38 or 2 GBU-31. AI JDAM flights now drop to the same plan, cheapest buildings first, instead of spreading evenly. The TGT rows on page 1 carry the count too. The old "Engage > My Target" hint is replaced by the call that works: Complete mission and rejoin, at or after the IP.
 

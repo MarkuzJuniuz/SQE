@@ -707,37 +707,48 @@ class StrikeTasks:
     def _bomb_plan(self, package, f):
         """BOMBSPER: who bombs which building of the target site. -> {"warhead", "label" (the card's bomb name), "per_jet", "attackers", "site" (`_site_needs`),
         "ai": [(site index, bombs per jet)] (the AI's bomb tasks: `_gbu_spread_tasks` for a JDAM flight, else every bomb on building A, the single task),
-        "you": [(site index, bombs)] (the person's own bombs on what the wingmen leave standing; [] for an AI flight)}; None without a bomb kit or 2+ buildings."""
-        kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, ""))
-        if kit is None:
-            return None
-        warhead, per_jet, label = kit
-        site = self._site_needs(package, warhead)
-        if len(site) < 2:
-            return None
-        attackers = self._bomb_attackers(f)
-        needs = []
-        for index, building in enumerate(site):
-            needs.append((index, building["need"]))
-        spread = f.aircraft in JDAM_JETS and not getattr(f, "kit", "") and package.objective.aim not in ("RUNWAY", "STANDOFF", "SWEEP")
-        ai_plan = []
-        if attackers > 0 and spread:
-            ai_plan = bomb_needs.plan(needs, attackers, per_jet)
-        elif attackers > 0:
-            ai_plan = [(0, per_jet)]                           # the single task on the TGT point (building A), Expend All
-        you_plan = []
-        if f.is_player and not self.o.player_is_ai:
-            # the person's own bombs: on what the wingmen's plan leaves short, cheapest first
-            dropped = {}
-            for index, each in ai_plan:
-                dropped[index] = each * attackers
-            left_needs = []
-            for index, need in needs:
-                short = need - dropped.get(index, 0)
-                if short > 0:
-                    left_needs.append((index, short))
-            you_plan = bomb_needs.plan(left_needs, 1, per_jet)
-        return {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan}
+        "you": [(site index, bombs)] (the person's own bombs on what the wingmen leave standing; [] for an AI flight), "callsign"}; None without a bomb kit or 2+ buildings.
+        FOURSHIP: the flight's share of the package's plan (`_package_bomb_plans`): a second element bombs what the first one leaves."""
+        for flight, bomb_plan in self._package_bomb_plans(package):
+            if flight is f:
+                return bomb_plan
+        return None
+
+    def _package_bomb_plans(self, package) -> list:
+        """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"; box probe CLUMP4: one group's jets
+        cannot be sent at different buildings, so more buildings need more groups): the bomb plan of every STRIKE flight of the package, the person's flight first, then
+        the others in package order; each one plans on the buildings' life the flights before it leave (`bomb_needs.plan_element`). -> [(flight, plan as `_bomb_plan`)];
+        [] when fewer than two buildings are known."""
+        flights = []
+        for f in package.flights:
+            if f.role != Role.STRIKE or f.tag:
+                continue
+            if f.is_player:
+                flights.insert(0, f)
+            else:
+                flights.append(f)
+        out = []
+        lives = None
+        for f in flights:
+            kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, ""))
+            if kit is None:
+                continue
+            warhead, per_jet, label = kit
+            site = self._site_needs(package, warhead)
+            if len(site) < 2:
+                return []
+            if lives is None:
+                kinds = []
+                for building in site:
+                    kinds.append(building["kind"])
+                lives = bomb_needs.site_lives(kinds)
+            attackers = self._bomb_attackers(f)
+            spread = f.aircraft in JDAM_JETS and not getattr(f, "kit", "") and package.objective.aim not in ("RUNWAY", "STANDOFF", "SWEEP")
+            person = f.is_player and not self.o.player_is_ai
+            ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread)
+            out.append((f, {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan,
+                            "callsign": f.callsign}))
+        return out
 
     def _runway_bomb_tasks(self, package, f, stop_s, alt_m=None):
         """S70 (XO run 2026-11-13_00-15-28, the third run in a row: the AI runway strikers ran in to 7 nm of the field at 20,000 ft and turned for home without releasing; the GBU-31s all came back, the
