@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.800, DCS on the performance cores (experimental)
+A new experimental setting, off by default: DCS on Performance Cores Only (Settings > DCS Integration, needs Launch DCS Into the Sortie). On a hybrid CPU (Intel 12th generation and later), the DCS that SQE starts is kept on the performance cores, as a Start-menu shortcut with start /affinity does. The settings window shows the cores it found (for example "P-cores: FFFF"). The local DCS server is left on all cores.
+
 ## v0.41.799, the kneeboard names each lettered target
 On a strike against several buildings, each TGT A, TGT B... row on page 1 of the kneeboard now says what that building is (Building B: Fuel tank, Building C: Ammo bunker) instead of "same TOT as TGT A"; the times on the rows already show that the TOT is the same. DCS's storage tanks ("Tank 1" to "Tank 3") read as Storage tank.
 

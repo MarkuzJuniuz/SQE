@@ -16,6 +16,10 @@ keeps it behind. So, on Windows: SQE allows any process to take the foreground r
 Fly), and a background thread brings DCS to the front at most twice: when its main window ("DCS") appears, and once more when the sortie has loaded
 (single player: the client dcs.log says "loadMission Done"; server: the join hook has taken the slot). Each push happens only if DCS is not already
 in front, so SQE never fights you after the load. Every step is noted in Saved Games\\DCS\\SQE\\sqe_front_log.txt.
+
+DCSAFFINITY (XO 2026-12-05, Experimental "DCS on Performance Cores Only"): with `perf_cores`, right after DCS starts SQE sets its CPU affinity to the
+performance cores (`cpu_affinity`), as a Start-menu shortcut with /affinity does. The mask set, or why none was, goes in the same log. It never stops or
+delays the launch. The local dedicated server is not touched.
 """
 import shutil
 import subprocess
@@ -26,7 +30,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import dcs_server, vr_scene
+from . import cpu_affinity, dcs_server, vr_scene
 
 HOOK_NAME = "sqe_autojoin_hook.lua"
 REQUEST_NAME = "sqe_autojoin.lua"
@@ -445,8 +449,22 @@ def start_front_watch(process, dcs_saves: str, on_server: bool, started_at: floa
         pass
 
 
-def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool, black_scene: bool = False) -> tuple:
-    """Starts DCS into the built sortie. With `black_scene` the VR scene file is swapped first and put back when that DCS exits (DCSMENU-LAUNCH).
+def pin_to_performance_cores(process, dcs_saves: str, started_at: float) -> None:
+    """DCSAFFINITY: DCS (the Popen `process`) onto the performance cores; the result goes in sqe_front_log.txt. Never raises, never waits."""
+    try:
+        mask = cpu_affinity.performance_core_mask()
+        problem = cpu_affinity.apply_to_process(process, mask)
+        if problem:
+            write_front_note(dcs_saves, started_at, "performance cores: not set (%s)" % problem)
+        else:
+            write_front_note(dcs_saves, started_at, "performance cores: DCS affinity set to %X" % mask)
+    except Exception as error:      # never stop DCS from starting over this
+        write_front_note(dcs_saves, started_at, "performance cores: not set (error: %s)" % error)
+
+
+def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool, black_scene: bool = False, perf_cores: bool = False) -> tuple:
+    """Starts DCS into the built sortie. With `black_scene` the VR scene file is swapped first and put back when that DCS exits (DCSMENU-LAUNCH). With `perf_cores`
+    DCS is put on the CPU's performance cores once it has started (DCSAFFINITY).
     -> (started, text for the user, warning: "" or why the black scene could not be put in place)."""
     exe = dcs_server.dcs_exe_path(dcs_install)
     if not exe.exists():
@@ -469,6 +487,8 @@ def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool, black_sc
             started_at = time.time()
             allow_any_foreground()
             process = subprocess.Popen([str(exe)], cwd=str(exe.parent))
+            if perf_cores:
+                pin_to_performance_cores(process, dcs_saves, started_at)
             start_front_watch(process, dcs_saves, on_server, started_at)
             if swapped:
                 vr_scene.watch_and_restore(dcs_install, client_running, started_at)
@@ -476,6 +496,8 @@ def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool, black_sc
         started_at = time.time()
         allow_any_foreground()
         process = subprocess.Popen([str(exe), "--mission", str(miz_path)], cwd=str(exe.parent))
+        if perf_cores:
+            pin_to_performance_cores(process, dcs_saves, started_at)
         start_front_watch(process, dcs_saves, on_server, started_at)
         if swapped:
             vr_scene.watch_and_restore(dcs_install, client_running, started_at)

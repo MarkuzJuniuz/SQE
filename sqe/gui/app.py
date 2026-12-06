@@ -1032,7 +1032,8 @@ class MainWindow(QMainWindow):
         if getattr(sess.settings, "dcs_auto_launch", False) and server_up:
             from .. import dcs_launch
             black_scene = bool(getattr(sess.settings, "dcs_black_vr_scene", False))          # DCSMENU-LAUNCH (experimental)
-            started, text, warning = dcs_launch.launch(sess.settings.dcs_install, sess.settings.dcs_saves, sess.settings.sortie_miz, on_server, black_scene)
+            perf_cores = bool(getattr(sess.settings, "dcs_perf_cores_only", False))          # DCSAFFINITY (experimental)
+            started, text, warning = dcs_launch.launch(sess.settings.dcs_install, sess.settings.dcs_saves, sess.settings.sortie_miz, on_server, black_scene, perf_cores)
             if not started:
                 QMessageBox.information(self, "Launch DCS", text)
             elif warning:

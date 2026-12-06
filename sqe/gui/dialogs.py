@@ -424,8 +424,18 @@ class SettingsDialog(QDialog):
             "file checks are not affected. If a DCS update replaces the file meanwhile, DCS's new file is kept.",
             enabled=bool(getattr(settings, "dcs_auto_launch", False)))
 
+        from .. import cpu_affinity
+        core_text = cpu_affinity.mask_text(cpu_affinity.performance_core_mask())          # DCSAFFINITY: what this PC's CPU gives, read once
+        self.perf_cores = tick("DCS on Performance Cores Only (Experimental) - " + core_text, getattr(settings, "dcs_perf_cores_only", False),
+            "Off by default. Needs Launch DCS Into the Sortie (above). On: right after SQE starts DCS, it keeps DCS on the CPU's performance cores (P-cores), "
+            "as a Start-menu shortcut with start /affinity does; the efficiency cores (E-cores) are left to Windows and other programs. Only hybrid CPUs "
+            "(Intel 12th generation and later) have E-cores; on any other CPU this does nothing. The DCS dedicated server is not touched. "
+            "What was set is noted in Saved Games\\DCS\\SQE\\sqe_front_log.txt.",
+            enabled=bool(getattr(settings, "dcs_auto_launch", False)))
+
         def follow_auto_launch(checked):
             self.black_vr.setEnabled(bool(checked))
+            self.perf_cores.setEnabled(bool(checked))
         self.auto_launch.toggled.connect(follow_auto_launch)
         v.addStretch(1)
         self.inst.textChanged.connect(self._refresh); self.saves.textChanged.connect(self._refresh); self._refresh()
@@ -486,6 +496,7 @@ class SettingsDialog(QDialog):
         self.s.dcs_server_fly = bool(self.server_fly.isChecked())
         self.s.dcs_auto_launch = bool(self.auto_launch.isChecked())
         self.s.dcs_black_vr_scene = bool(self.black_vr.isChecked())
+        self.s.dcs_perf_cores_only = bool(self.perf_cores.isChecked())
         if not self.s.dcs_auto_launch:
             from .. import dcs_launch
             dcs_launch.remove_hook(self.s.dcs_saves)              # S255: turned off: the join hook leaves Saved Games

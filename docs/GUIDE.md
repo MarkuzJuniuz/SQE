@@ -166,6 +166,8 @@ hook deletes the request as soon as DCS reads it, so a DCS you start by hand lat
 SQE starts nothing and tells you to open or join the sortie by hand. Your DCS login is DCS's own: tick its save-password box once, or DCS asks for it on start.
 If you click another window while DCS loads (SQE, Virtual Desktop, anything), SQE brings DCS back to the front when its main window opens and once more when the sortie has loaded or you are in your slot, each time only if DCS is not already in front; what it did is noted in `Saved Games\DCS\SQE\sqe_front_log.txt`.
 
+**Experimental: DCS on Performance Cores Only** (Settings > DCS Integration, off by default, needs Launch DCS into the sortie). On a hybrid CPU (Intel 12th generation and later), right after SQE starts DCS it keeps DCS on the performance cores (P-cores), as a Start-menu shortcut with `start /affinity` does, and leaves the efficiency cores to Windows. The box shows the cores found on your PC ("P-cores: FFFF" on a 12700K: logical processors 0 to 15), or "no E-cores on this CPU", where it does nothing. The local DCS server is not touched. What was set is noted in `Saved Games\DCS\SQE\sqe_front_log.txt`.
+
 **Experimental: Black VR Scene When SQE Starts DCS** (Settings > DCS Integration, off by default, needs Launch DCS into the sortie). In VR, DCS shows its menu and loading
 view inside a small scene: a Su-27 in a shelter. With this on, a DCS that SQE starts shows plain black there instead. DCS reads that scene from one file in its own folder,
 `Scripts\DemoScenes\sceneVR.lua`, so SQE swaps it just before it starts DCS (keeping the original as `sceneVR.lua.sqe.bak`, plus a tiny black picture,
