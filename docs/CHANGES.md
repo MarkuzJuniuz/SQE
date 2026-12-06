@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.802, F-14 Your Nav after a long target run
+Saying Your Nav late now sends Jester to the next route point you have not flown yet, instead of the one the clock says you should be at. After a long run on a target, he goes to EGR instead of skipping ahead to RCV. In the F-14B(U) that skip deleted EGR from the CDNU, since a direct-to past a waypoint deletes it.
+
 ## v0.41.801, the handover escorts land at an open field
 After a carrier-raid handover, the bomber field's own escorts now head for the nearest red field whose runway is open. Before, they could be sent to a field with a cratered runway, and DCS then diverted them elsewhere on its own.
 
