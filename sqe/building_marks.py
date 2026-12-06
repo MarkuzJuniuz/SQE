@@ -94,6 +94,14 @@ def pair_marks_script(aims) -> str:
     return _marks_script(entries)
 
 
+CBU_MARK_ID = MARK_ID_BASE + 80     # VEHCLUMP: the cluster-bomb aim's mark
+
+
+def cbu_mark_script(x, y) -> str:
+    """VEHCLUMP: one read-only blue F10 mark "CBU AIM" at (x, y)."""
+    return _marks_script([(CBU_MARK_ID, "CBU AIM", x, y)])
+
+
 def _marks_script(entries) -> str:
     """The Lua that places read-only blue F10 marks: [(mark id, text, x, y)]."""
     lines = ["do", "  local marks = {"]

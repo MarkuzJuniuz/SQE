@@ -270,6 +270,11 @@ def render_pages(outdir, ctx: dict) -> list:
         coord = ctx["target_data"].split("  ", 1)[1].split("   (")[0].strip()
         f.row([(0, coord)], True, gap=2)
         f.line(ctx["objective"], color=DIM)
+    if ctx.get("cbu_aim"):
+        # VEHCLUMP (XO 2026-12-06): where your cluster bombs cover the most soft vehicles; the F10 map has a CBU AIM mark there
+        f.band("CBU AIM (F10)")
+        f.row([(0, ctx["cbu_aim"]["pos"])], True, gap=2)
+        f.line(ctx["cbu_aim"]["text"], color=DIM)
     if ctx.get("buildings"):
         # the strike target's buildings, lettered as the F10 map marks: pick one with the pod, then send a wingman with Engage > My Target
         # BOMBSPER (XO 2026-12-06): with SQE's bomb plan the band also says how many direct hits each building needs and who drops them

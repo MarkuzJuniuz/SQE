@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import bomb_needs, building_marks, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -1083,6 +1083,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                               "rwys": runways.fields_for_hook(st, self.t), "craters": self._crater_blasts,
                               "blue_places": self._blue_places(),
                               "magvar": runways.mag_var_deg()})          # S184: bullseye bearings in the shot calls are magnetic (the pack's `mag_var_deg`, east positive)
+            cbu_aim = self._cbu_card(package, pf)              # VEHCLUMP: where your cluster bombs cover the most soft vehicles
             tdata = ""
             if pf.role in (Role.STRIKE, Role.SEAD, Role.CAS):
                 tdata = f"TARGET  {latlon(tx, ty, self.t)}   ({package.objective.description})"
@@ -1091,7 +1092,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                    "numbering": (("0 for the start point, then 1, 2, 3, HB = landing. IP / ST / DP / HA are navigation target points (DP = CAP2, ST = the package target, HA = the hostile area); every other point is on this card only" if self._f14ab else
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
-                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
+                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata, "cbu_aim": cbu_aim,
                    "buildings": (self._building_rows(tx, ty) if tdata else []), "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb,
                    "others": [{"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
@@ -1822,6 +1823,54 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             line = line + " %s carries %s (%d each)." % (other["callsign"], other_bombs, other["per_jet"])
         self._bomb_line = line
         self._aim_table = self._make_aim_table(package, pf, bomb_plan, others)
+
+    def _cbu_card(self, package, pf):
+        """VEHCLUMP (XO 2026-12-06: "Clumped vehicles only for missions where vehicles are the point"; Q1/1: the card and a mark for the person, the AI keeps its zone
+        attack): on a vehicle job (CAS, or a strike on an armour column / garrison) where the person's kit carries cluster bombs, the point that covers the most soft
+        vehicles within `vehicle_clump.CBU_KILL_M` (the target group as it starts). Adds an F10 mark "CBU AIM" there and a `cbu_aim` entry to the aim table.
+        -> {"pos", "text"} for kneeboard page 2, or None."""
+        if pf is None or not pf.is_player or self.o.player_is_ai:
+            return None
+        objective = package.objective
+        asset = self.state.assets.get(objective.target_id)
+        vehicle_job = objective.type == ObjectiveType.CAS
+        if objective.type == ObjectiveType.STRIKE and asset is not None and asset.kind == AssetKind.ARMOR:
+            vehicle_job = True
+        if not vehicle_job:
+            return None
+        if not vehicle_clump.carries_cluster(self.lo.for_role(pf.aircraft, pf.role, getattr(pf, "kit", ""))):
+            return None
+        group = self.groups_by_asset.get(objective.target_id)
+        if group is None:
+            return None
+        vehicles = []
+        for unit in group.units:
+            vehicles.append((str(unit.type), unit.position.x, unit.position.y))
+        aim = vehicle_clump.best_aim(vehicles)
+        if aim is None:
+            return None
+        tanks = aim["all"] - aim["soft"]
+        text = "Covers %d of %d soft vehicles within %d m (CBU-87, box test)." % (aim["covers"], aim["soft"], int(vehicle_clump.CBU_KILL_M))
+        if tanks > 0:
+            text = text + " %d tanks: cluster bombs did not kill them, use Mavericks." % tanks
+        if len(group.points) > 1:
+            text = text + " Where they stand at mission start; the column moves."
+        rule = triggers.TriggerStart(comment="SQE CBU aim mark")
+        rule.add_action(action.DoScript(String(building_marks.cbu_mark_script(aim["x"], aim["y"]))))
+        self.m.triggerrules.triggers.append(rule)
+        position = mapping.Point(aim["x"], aim["y"], self.t).latlng()
+        entry = {"lat": round(position.lat, 6), "lon": round(position.lng, 6), "x": round(aim["x"], 1), "y": round(aim["y"], 1),
+                 "covers": aim["covers"], "soft": aim["soft"], "vehicles": aim["all"]}
+        if self._aim_table is None:
+            from . import __version__
+            kind = ""
+            if asset is not None:
+                kind = asset.kind.value
+            self._aim_table = {"version": 1, "sqe": __version__,
+                               "target": {"id": objective.target_id, "name": objective.description, "kind": kind},
+                               "buildings": [], "pairs": [], "flights": [], "call": ""}
+        self._aim_table["cbu_aim"] = entry
+        return {"pos": latlon(aim["x"], aim["y"], self.t), "text": text}
 
     def _aim_name(self, flight_plan, key) -> str:
         """TANKPAIR: the name of a plan row's aim: its building's letter, or "A/B" for a pair aim (a key past the letters)."""

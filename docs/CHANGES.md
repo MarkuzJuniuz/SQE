@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.808, where to drop cluster bombs on a vehicle group
+On a CAS or armour strike, when you carry cluster bombs (A-10C CBU-87s, for example), page 2 of the kneeboard gets a "CBU AIM" row. It gives the point that catches the most trucks and light armoured vehicles within 30 m ("Covers 3 of 3 soft vehicles"), and the F10 map has a mark there. Tanks are left out, since bomb tests showed cluster bombs don't kill them. The card says so and points you to Mavericks. If the group moves, the point is where it stands at mission start. AI flights attack as before.
+
 ## v0.41.807, one bomb for two refinery tanks
 At a refinery, two of the light storage tanks stand 70 m apart. One 2,000 lb bomb dropped between them destroys both, so the bomb plan now aims one there. Page 2 of the kneeboard gets a row "Aim A/D" with that point's coordinates, the two buildings point to it, and the F10 map has a mark there. AI flights with 2,000 lb JDAMs aim at the same point, so a pair now covers the whole refinery. 500 lb bombs still go on each tank, since bomb tests showed they don't reach that far.
 
