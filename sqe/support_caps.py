@@ -24,6 +24,8 @@ TKR_HVAACAP_ZONE_NM = 40           # v0.41.26: the tanker CAP engages inside thi
 CARRIER_BARCAP_ZONE_NM = 30            # v0.41.21: the carrier BARCAP engages within this of the boat (v0.41.14: 50; it reached out and set off red scrambles)
 CAP_REACH_BEYOND_NM = 25     # v0.41.113: a base / carrier BARCAP's engage circle reaches this far past its station (judgment call)
 CARRIER_BARCAP_NM = 12                 # v0.41.21: the carrier BARCAP orbits this far out from the boat toward the nearest enemy field (v0.41.7: 22)
+RAID_ALERT_ZONE_NM = 25           # RAIDALERT: a FLEET_ALERT pair engages inside this circle round its station (judgment call: an AMRAAM / Phoenix shot's reach, the support CAPs' 25 nm)
+RAID_ALERT_SPREAD_NM = 20         # RAIDALERT: the stations of the alert pairs (blue's and red's) lie this far apart across the raid's bearing, centred on it (judgment call)
 CARRIER_BARCAP_DETECT_MARGIN_NM = 5    # v0.41.21: its orbit and engage circle stay this far outside every enemy field's scramble circle
 
 
@@ -260,6 +262,28 @@ class SupportCaps:
                 out.append(z_)
         return out
 
+    def _raid_alert_station(self, package, f):
+        """RAIDALERT: where a FLEET_ALERT pair sits. On the raid's bearing `bombers.RAID_ALERT_BLUE_SHARE` of the way from the carrier to the intercept point (the interceptors' dash point,
+        `_rsp`; `RAID_IP_NEAR_NM` out when there is none), the pairs RAID_ALERT_SPREAD_NM apart across the bearing, in package order. -> ((carrier x, y), (station x, y), bearing it faces)."""
+        from . import bombers
+        from .routes import RAID_IP_NEAR_NM
+        cv = self.state.bases[package.objective.target_id]
+        gx_, gy_ = (package.extra or {}).get("dest") or (cv.x, cv.y)
+        brg_ = float((package.extra or {}).get("brg", 20.0))
+        ip_ = ((getattr(self, "_rsp", {}) or {}).get(package.id) or {}).get("ip") or {}
+        ip_d = RAID_IP_NEAR_NM * NM
+        if ip_.get("ip") is not None:
+            ip_d = dist(gx_, gy_, ip_["ip"][0], ip_["ip"][1])
+        ids = []
+        for x in package.flights:
+            if x.tag == "FLEET_ALERT" and x.id not in ids:
+                ids.append(x.id)
+        k = ids.index(f.id) if f.id in ids else 0
+        mid_x, mid_y = offset(gx_, gy_, brg_, bombers.RAID_ALERT_BLUE_SHARE * ip_d)
+        across = (k - (len(ids) - 1) / 2.0) * RAID_ALERT_SPREAD_NM * NM
+        sx, sy = offset(mid_x, mid_y, brg_ + 90, across)
+        return (gx_, gy_), (sx, sy), brg_
+
     def _support_cap_route(self, package, f, geom, hav_xy, tot_s, rtb_s):
         """A support CAP's route: airborne on station for the whole package, one thing to guard. -> (cap_zone, wps, stop). Moved out of _spawn_flight in v0.41.54, unchanged."""
         st, o = self.state, self.o
@@ -281,6 +305,11 @@ class SupportCaps:
             gx_, gy_ = base.x, base.y
             thr_ = ar_["bearing"] if ar_ else tm.nearest_threat_bearing(st, gx_, gy_, geom.hdg)
             sx, sy = offset(gx_, gy_, thr_, (barcap.STATION_FLEET_NM if ar_ else CARRIER_BARCAP_NM) * NM); zr_ = CARRIER_BARCAP_ZONE_NM
+        elif f.tag == "FLEET_ALERT":
+            # RAIDALERT: the carrier raid's extra fleet pair, on its station up the raid's way in (`_raid_alert_station`); the step back below keeps it clear of red's SAMs
+            ar_ = None
+            (gx_, gy_), (sx, sy), thr_ = self._raid_alert_station(package, f)
+            zr_ = RAID_ALERT_ZONE_NM
         else:           # base BARCAP: over the field it guards (v0.41.10: the one red is likeliest to raid), else its own
             gb_ = st.bases.get(getattr(f, "guard", "") or f.base_id, base)
             ar_ = barcap.facing_area(st, "blue", gb_.id, (geom.tx, geom.ty))                   # v0.41.74: its BARCAP area facing the target
@@ -316,6 +345,8 @@ class SupportCaps:
             room_ = min([(dist(gx_, gy_, fx_, fy_) / NM - r_) for fx_, fy_, r_ in det_] or [zr_])
             zr_ = max(10, min(zr_, room_))                      # the circle round the boat ends short of the nearest scramble circle
         cap_zone = (gx_, gy_, min(self.o.friendly_cap_engage_nm or 999, zr_))
+        if f.tag == "FLEET_ALERT":
+            cap_zone = (sx, sy, min(self.o.friendly_cap_engage_nm or 999, zr_))      # RAIDALERT: round its own station, 100 nm or so out, not round the boat
         p = spec.profile
         # S9 (v0.41.350): the leg wished for this job, across the axis, shortened until clear; None = today's point (the floor leg_ on thr_ + 90)
         from .mission_builder import CAP_SPREAD_NM          # here, not at the top: mission_builder imports this module

@@ -220,6 +220,9 @@ def plan_turn(state, d, turn: int | None = None, t0: int | None = None, rng: ran
                     flights.append({"id": f"rf{turn}-{ar['id']}.g{made}.{j}", "kind": "CAP", "wing": w.base_asset_id, "type": sq.aircraft, "size": 2, "start": lo, "end": hi, "x": ar["x"], "y": ar["y"],
                                     "area": ar["id"], "bearing": ar["bearing"], "ax": ar["ax"], "ay": ar["ay"], "turn": turn, "wave": wave, "squadron": sq.id, "guard": True})
                 made += 1 if got else 0
+    alert_flights = _raid_alert(state, d, turn, lvl, led, t0, t1)          # RAIDALERT: the carrier raid's sea patrols, after the ordinary patrols and the guards
+    for alert_flight in alert_flights:
+        flights.append(alert_flight)
     g = state.ground or {}
     contested = [i for i, (r, b) in enumerate(zip(g.get("red", []), g.get("blue", []))) if r >= 15 and b >= 15]
     sw_p = 0.0 if night else SWEEPS_PER_DAY[lvl] / max(1, DAY_TURNS)         # the day's sweeps spread over its day turns by a seeded chance (judgment call)
@@ -256,7 +259,86 @@ def plan_turn(state, d, turn: int | None = None, t0: int | None = None, rng: ran
     return flights
 
 
-CALLIN_LINK_NM = 40            # v0.41.73: a patrol is linked to (and called in to) the best-rated SAM site within this of its BARCAP station (judgment call)
+def _raid_alert(state, d, turn: int, lvl: int, led, t0: int, t1: int) -> list:
+    """RAIDALERT (XO 2026-12-05 player rule, "for fun"): on the carrier raid's turn, `bombers.RAID_ALERT_RED_PAIRS` pairs patrol over the sea on the raid's way in. Booked here like a patrol
+    (crewed from `led` with `blue_barcap._pairs`, so a short-legged pair gets its relief and the commit charges every pair), from the wings nearest the station guess (`RAID_ALERT_RED_NM` out on the
+    staged bearing) whose fighters reach it. Never the bomber fields' escort squadrons (role "escort") nor the raid's escort type at its escort wings: those fly the escort. No staged bearing, no
+    raid this turn or no carrier: none. Fewer pairs crewed than asked: what there is (the mission warns). The mission places the stations (`RaidSpawns._spawn_raid_alert`).
+    -> [flight] in `plan_turn`'s shape, with "raid_alert" = the station number (1, 2...) and no "area"."""
+    from . import blue_barcap, bombers
+    from . import fleet as fleet_module
+    from .loadouts import ENEMY_RADIUS_NM
+    want = bombers.RAID_ALERT_RED_PAIRS.get(lvl, 0)
+    raids_ = state.raids or {}
+    if want <= 0 or raids_.get("bomber_turn") != turn:
+        return []
+    carrier = fleet_module.carrier(state)
+    if carrier is None:
+        return []
+    stage = raids_.get("bomber_stage") or {}
+    if stage.get("launch") != state.day or stage.get("brg") is None:
+        return []
+    decision = bombers.decide(state, d)
+    if decision.get("mode") == "hold":
+        return []
+    brg = float(stage["brg"])
+    sx, sy = offset(carrier.x, carrier.y, brg, bombers.RAID_ALERT_RED_NM * NM)
+    # the escort wings keep their escort type for the raid
+    escort_wings = {decision.get("wing")}
+    for partner in decision.get("esc_pool") or []:
+        escort_wings.add(partner.get("wing"))
+    escort_type = decision.get("type")
+
+    def wing_distance_then_id(wing):
+        field = state.assets[wing.base_asset_id]
+        return (dist(field.x, field.y, sx, sy), wing.base_asset_id)
+
+    flights = []
+    made = 0
+    for w in sorted(state.enemy_air, key=wing_distance_then_id):
+        if made >= want:
+            break
+        field = state.assets[w.base_asset_id]
+        reach_nm = dist(field.x, field.y, sx, sy) / NM
+        squadrons = []
+        for q in w.sqns:
+            if q.id not in led.free or q.role == "escort":
+                continue
+            if w.base_asset_id in escort_wings and q.aircraft == escort_type:
+                continue
+            if ENEMY_RADIUS_NM.get(q.aircraft, 0) * 0.85 < reach_nm:
+                continue
+            squadrons.append(q)
+        # one station at a time from this wing while it can crew one
+        while squadrons and made < want:
+            got = blue_barcap._pairs(led, squadrons, t0, t1, 0)
+            if not got:
+                break
+            made += 1
+            for j, (sq, wave, lo, hi) in enumerate(got):
+                flights.append({"id": f"rf{turn}-alert{made}.{j}", "kind": "CAP", "wing": w.base_asset_id, "type": sq.aircraft, "size": 2, "start": lo, "end": hi, "x": sx, "y": sy,
+                                "area": None, "bearing": brg, "ax": sx, "ay": sy, "turn": turn, "wave": wave, "squadron": sq.id, "raid_alert": made})
+    return flights
+
+
+def raid_alert_flights(state, turn: int | None = None) -> list:
+    """RAIDALERT: the carrier-raid sea patrols booked by `_raid_alert` for today's raid turn (`raids["bomber_turn"]`, the only turn they are booked on; a mission or the war sim may run
+    with `state.turn` set to another turn of the day), station by station: [[flight, ...] for station 1, 2...] (a station's later entries are its reliefs). [] with no raid turn today."""
+    if turn is None:
+        turn = (state.raids or {}).get("bomber_turn")
+    if turn is None:
+        return []
+    stations = {}
+    for f in (state.red_air or {}).get("flights", []):
+        if f.get("raid_alert") and f.get("turn") == turn:
+            stations.setdefault(int(f["raid_alert"]), []).append(f)
+    out = []
+    for number in sorted(stations):
+        out.append(stations[number])
+    return out
+
+
+CALLIN_LINK_NM = 40           # v0.41.73: a patrol is linked to (and called in to) the best-rated SAM site within this of its BARCAP station (judgment call)
 GUARD_VALUE = {"SA-10": 4.0, "SA-5": 3.5, "SA-9": 1.0, "SA-11": 3.0, "SA-6": 2.5, "SA-15": 2.0, "SA-19": 1.5, "SA-8": 1.5, "SA-3": 1.5, "SA-2": 1.2}
 # v0.41.20: no needless banzai, red's side. "commit": red fighters go after blue only with at least this quality-weighted edge (red : blue), except
 # over their own field or a SAM site blue is attacking (then at any odds). "soft": how much a raid's pick shies from a target under a full Patriot
@@ -361,6 +443,8 @@ def pick(state, tot_min: float, pts: list, tx: float, ty: float, limit: int) -> 
         if len(out) >= limit:
             break
         if not (f["start"] <= t <= f["end"] or f["start"] <= t + 1440 <= f["end"]):
+            continue
+        if f.get("raid_alert"):                                              # RAIDALERT: the carrier raid's sea patrols fly in the raid mission only
             continue
         w = state.enemy_air_at(f["wing"])
         a = state.assets.get(f["wing"])

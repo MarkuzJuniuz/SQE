@@ -93,7 +93,7 @@ def candidates(state, tx, ty) -> list:
     """Red's planned flights near this area that a sweep could take: patrol pairs and sweeps in the open with a clear station short of them."""
     out = []
     for f in (getattr(state, "red_air", None) or {}).get("flights", []):
-        if f.get("kind") not in ("CAP", "SWEEP"):
+        if f.get("kind") not in ("CAP", "SWEEP") or f.get("raid_alert"):      # RAIDALERT: the carrier raid's sea patrols are met in the raid mission
             continue
         a = state.assets.get(f.get("wing"))
         if a is None or a.destroyed:

@@ -78,7 +78,7 @@ BLUE_BASE_DEF_SKILL = "Excellent"   # v0.41.222 (XO 2026-10-31): blue's base Pat
 # S155 (XO 2026-11-22, test T1fix Caucasus): TARCAP 15 -> 5. With 15 nm the loop (DCS overshoots CAP2 by 8 to 13 km) took the TARCAP 36 km from its station for about
 # 9 minutes a lap, away through most of the strike window. 5 nm keeps it within about 15 to 20 km and about 4 minutes a lap. Judgment call; 5 is also cap2_point's floor.
 CAP_SPREAD_NM = {"TARCAP": 5, "ESCORT": 10, "SWEEP": 20,
-                 "BASE_BARCAP": 25, "CARRIER_BARCAP": 30, "HVAACAP": 20, "TKR_HVAACAP": 20}   # S9 (v0.41.350): the support CAPs, used by support_caps (judgment calls, no public figure); Phase 8 (v0.41.349): the race-track leg from CAP1 (the station) to CAP2, across the threat axis. Judgment calls: no public leg length found (FAA anchor tracks of about 50 nm are civil)
+                 "BASE_BARCAP": 25, "CARRIER_BARCAP": 30, "HVAACAP": 20, "TKR_HVAACAP": 20, "FLEET_ALERT": 10}   # S9 (v0.41.350): the support CAPs, used by support_caps (judgment calls, no public figure); Phase 8 (v0.41.349): the race-track leg from CAP1 (the station) to CAP2, across the threat axis. Judgment calls: no public leg length found (FAA anchor tracks of about 50 nm are civil)
 STATION_EGR_NM = 10.0         # S267 (XO 2026-12-02: "Put EGR on every flight that is player flyable ... just for the unlimited fuel trick"): a station flight's EGR lies this far along its leg home from the station, so unlimited fuel comes back as it leaves (judgment call: just clear of the race-track)
 CAP2_ROOM_NM = 8            # Phase 8: CAP2 must have at least this much SAM room (nm to the nearest SAM ring), or as much as the station itself has when that is less (8 is the cover circle's own floor)
 TARCAP_BEHIND_NM = 8          # v0.41.43 (16; v0.41.115: 8, XO 2026-10-22: it sat 56 nm from red's patrols, too far to snipe): with a JSOW flight the TARCAP holds this far behind the JSOW launch point, further back (stepped) until it is outside live medium-range SAM rings (judgment call)
@@ -423,6 +423,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self.rng = rng or random.Random()
         self._runway_busy = set()                                      # bases whose runway / catapult already holds a group at mission start
         self._dormant_sites = []                                       # S89 B1: (asset, group, ring nm) of every route SAM site built dormant (`_spawn_opfor_ground`); `_wire_dormant` wakes them
+        self.raid_alert_report = []                                    # RAIDALERT: one entry per red sea patrol built (`_spawn_raid_alert`), for the checks; nothing in the mission reads it
         self._bandit_stations = []                                     # S89 B1: (x, y) of every known red CAP station ("Bandit N", live from second 0): the BARCAP detectors
         self._dormant_red_added = []                                   # S89 F: ids of the red EWR / SAM sites `_dormant_red_extras` added (probes)
         self._dormant_fields = []                                      # S89 C: ids of the blue fields built dormant (probes)
@@ -2524,7 +2525,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """How the flight fights: the engage circles, hold and homeward fight, ROE and range options. One branch for support CAPs, one for stations, one for other AI fighters, one for raid scrambles."""
         st, o = self.state, self.o
         if f.tag:
-            czone_ = self._clear_zone(cap_zone, package, hold=(wps[1].x, wps[1].y) if len(wps) > 1 and f.tag in ("BASE_BARCAP", "CARRIER_BARCAP") else None)
+            czone_ = self._clear_zone(cap_zone, package, hold=(wps[1].x, wps[1].y) if len(wps) > 1 and f.tag in ("BASE_BARCAP", "CARRIER_BARCAP", "FLEET_ALERT") else None)
             self._limit_engage(g, self.o.friendly_cap_engage_nm, None, czone_)
             # v0.41.14: support CAP snipes (maximum range: the bandits turn defensive before they reach what it guards) and goes home when its
             # air-to-air missiles are gone (the SAMs and the boat's SM-2s cover what it guards)
@@ -2563,7 +2564,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             else:
                 # S160c: a base / carrier BARCAP guard is on a leash round its station too, so it does not fight out of its SAM and SM-2 cover
                 barcap_leash_nm = blue_commit.BARCAP_LEASH_BASE_NM
-                if f.tag == "CARRIER_BARCAP":
+                if f.tag in ("CARRIER_BARCAP", "FLEET_ALERT"):
                     barcap_leash_nm = blue_commit.BARCAP_LEASH_FLEET_NM
                 barcap_reach_nm = min(cover_reach_nm(f.aircraft), blue_commit.BARCAP_REACH_NM)
                 self._commit_register("blue", g, barcap_reach_nm, 0, commit_end_, station_, barcap_leash_nm, track_end)
