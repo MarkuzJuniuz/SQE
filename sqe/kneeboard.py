@@ -65,6 +65,35 @@ def hms(t) -> str:
     return re.sub(r"(?<![\d:])(\d\d:\d\d)(?![\d:])", r"\1:00", str(t))
 
 
+PLAN_CHARS = 22          # FOURSHIP: the room under the buildings band's PLAN heading (column 58 of the card's 80)
+
+
+def _plan_lines(plan, width) -> list:
+    """FOURSHIP: a building's PLAN text ("Two 1 each + you 1 + Ford 4 1 each") cut at its " + " into lines of at most `width` characters; each line after
+    the first starts with "+ ". A part too long for one line is cut between words. Never empty: [""] for no text."""
+    parts = []
+    for part in str(plan or "").split(" + "):
+        # a part longer than the room: cut between words (a long callsign)
+        while len(part) > width and " " in part[:width]:
+            cut = part[:width].rindex(" ")
+            parts.append(part[:cut])
+            part = part[cut + 1:]
+        parts.append(part)
+    lines = []
+    current = ""
+    for part in parts:
+        if not current:
+            current = part
+            continue
+        if len(current) + 3 + len(part) <= width:
+            current = current + " + " + part
+            continue
+        lines.append(current)
+        current = "+ " + part
+    lines.append(current)
+    return lines
+
+
 class _Form:
     def __init__(self, title):
         self.img = Image.new("RGB", (W, H), BG); self.d = ImageDraw.Draw(self.img); self.y = 14
@@ -245,10 +274,14 @@ def render_pages(outdir, ctx: dict) -> list:
         # the strike target's buildings, lettered as the F10 map marks: pick one with the pod, then send a wingman with Engage > My Target
         # BOMBSPER (XO 2026-12-06): with SQE's bomb plan the band also says how many direct hits each building needs and who drops them
         if ctx.get("bomb_line"):
-            f.band("", [(0, "BUILDINGS (F10)"), (12, "LAT/LONG"), (37, "FROM TGT"), (49, "NEEDS"), (62, "PLAN")])
+            f.band("", [(0, "BLDG (F10)"), (8, "LAT/LONG"), (33, "FROM TGT"), (45, "NEEDS"), (58, "PLAN")])
             for building in ctx["buildings"]:
-                f.row([(0, building["name"].replace("Building ", "Bldg ")), (12, building["pos"]), (37, building["from_tgt"]), (49, building.get("bombs", "")),
-                       (62, building.get("plan", ""))], gap=3)
+                plan_lines = _plan_lines(building.get("plan", ""), PLAN_CHARS)
+                f.row([(0, building["name"].replace("Building ", "Bldg ")), (8, building["pos"]), (33, building["from_tgt"]), (45, building.get("bombs", "")),
+                       (58, plan_lines[0])], gap=3)
+                # FOURSHIP: a plan with a second element goes on more rows under PLAN ("+ Ford 4 1 each")
+                for more in plan_lines[1:]:
+                    f.row([(58, more)], gap=3)
             f.line(ctx["bomb_line"], color=DIM)
             needs_note = "NEEDS = direct hits."
             if ctx.get("bomb_dumb"):

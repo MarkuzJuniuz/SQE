@@ -104,6 +104,7 @@ class FlightPlan:
     tag: str = ""
     kit: str = ""                      # "JSOW": a JSOW slinger in a SEAD package (its loadout, route and attack differ from a plain strike)
     guard: str = ""                    # v0.41.10: a base BARCAP's guarded field (base id), when it is not the squadron's own base
+    element: int = 0                   # FOURSHIP: 2 = the second element of a strike on a supply site (its own buildings; pushes ELEMENT_GAP_S later); 0 = any other flight
 
 
 @dataclass
@@ -371,6 +372,7 @@ class PackageBuilder:
         self._tk, self._ctx = {}, (None, None)
         self._rt, self._rings = {}, None                  # S140d1: routed reach per (base, target), and the live rings it goes round
         self.short = []                                  # v0.41.247: (role, x, y) of every slot of the day that no squadron could fill (ground.note_shortfall)
+        self._stock_loadouts = None                      # FOURSHIP: SQE's own loadout tables, read once (`_strike_kit_bombs`)
         self.missing = 0                                 # v0.41.338: the jets the REQUIRED slots of the last `build` are short of (the turn planner moves a package with some to a later wave)
 
     def target_xy(self, obj: Objective):
@@ -688,11 +690,131 @@ class PackageBuilder:
                                           sq.aircraft, count, sq.base_id,
                                           (_CA_JSOW_TASK if (kit_ == "JSOW" and obj.type == ObjectiveType.COUNTER_AIR) else None) or (_ARTY_KIT_TASK.get(kit_) if arty_so_ and slot.role == Role.STRIKE else None) or (_EWR_KIT_TASK.get(kit_) if ewr_so_ and slot.role == Role.STRIKE else None) or _KIT_TASK.get(kit_) or (_SO_SEAD_TASK if (obj.aim == "STANDOFF" and slot.role == Role.SEAD) else None) or (_ESC_TASK if slot.role == Role.ESCORT else None) or (_DEAD_TASK.get(slot.role) if obj.type == ObjectiveType.DEAD else None) or (_SETPIECE_TASK.get(slot.role) if pkg.extra.get("setpiece") else None) or _TASK[slot.role],
                                           is_pl, "", kit_, ""))
+        n = self._strike_elements(pkg, obj, ledger, used, n, tx, ty, chosen, for_player)      # FOURSHIP: a second element when one group cannot cover the site
         if extra.get("setpiece"):
             self._raid_alert_flights(pkg, ledger, used, n)                 # RAIDALERT: the extra fleet pairs, after every slot of the setpiece
         pkg.support = self._support(pkg)
         pkg.jtac = obj.type in JTAC_OBJECTIVES
         return pkg
+
+    def _strike_kit_bombs(self, aircraft):
+        """FOURSHIP: (warhead, bombs per jet, label) of the airframe's stock STRIKE kit, `bomb_needs.kit_bombs`; None without bombs. The planner reads SQE's own
+        tables: the mission reads XO's captured loadouts when there are some (judgment call: the planner's guess may then be off by a bomb or two)."""
+        from . import bomb_needs
+        from .loadouts import LoadoutLibrary
+        if self._stock_loadouts is None:
+            self._stock_loadouts = LoadoutLibrary()
+        return bomb_needs.kit_bombs(self._stock_loadouts.for_role(aircraft, Role.STRIKE, ""))
+
+    def _elements_destroy(self, lives, elements) -> int:
+        """FOURSHIP: how many buildings these strike flights destroy by the mission's plan (`bomb_needs.plan_element`, the person's flight first, as
+        `StrikeTasks._package_bomb_plans` plans it). `elements` = [(aircraft, jets, person)]."""
+        from . import bomb_needs
+        left = list(lives)
+        for aircraft, jets, person in elements:
+            kit = self._strike_kit_bombs(aircraft)
+            if kit is None:
+                continue
+            warhead, per_jet, _label = kit
+            attackers = jets
+            if person:
+                attackers = jets - 1
+            _ai_rows, _you_rows, left = bomb_needs.plan_element(left, warhead, per_jet, attackers, person, True)
+        return bomb_needs.destroyed(left)
+
+    def _strike_elements(self, pkg, obj, ledger, used, n, tx, ty, chosen, for_player) -> int:
+        """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"; Q1/1: "Second AI element").
+        Box probe CLUMP4: DCS cannot send the jets of ONE group at different buildings (group attack on: every jet bombs each task's building), so a site with more
+        buildings than one group's plan destroys needs a second group with buildings of its own. Only a plain supply strike (aim "" or "SEAD", not the F-117A job)
+        flown by JDAM jets (their AI bombs spread by need, `StrikeTasks._gbu_spread_tasks`):
+        * the person's strike flight: when the plan leaves buildings standing, an AI pair of a JDAM squadron in range (his own squadron first, then the nearest)
+          joins as the second element, when it destroys more. None free: nothing is added (the card shows what is not planned). Charged off the ledger.
+        * an AI strike four-ship: split into two pairs (the second under the next callsign) when two groups destroy more than one. A tie keeps the four-ship.
+        The second element is marked `element` 2 (it pushes `ELEMENT_GAP_S` after the first, mission_builder). -> the package's flight counter."""
+        from .raid_spawns import SUPPLY_BUILDINGS, supply_parts
+        from .loadouts import JDAM_JETS
+        from . import bomb_needs
+        if obj.type != ObjectiveType.STRIKE or obj.aim not in ("", "SEAD") or f117.is_job(obj):
+            return n
+        asset = self.state.assets.get(obj.target_id)
+        if asset is None or asset.kind not in SUPPLY_BUILDINGS:
+            return n
+        parts = supply_parts(asset.kind, asset.variant)
+        standing = 0
+        if parts:
+            standing = max(1, round(len(parts) * asset.health))       # as `_place_buildings` places them: the first ones of the list
+        if standing < 2:
+            return n
+        kinds = []
+        for part in parts[:standing]:
+            kinds.append(part.id)
+        lives = bomb_needs.site_lives(kinds)
+        # the package's strike flights that spread their bombs, with their slots (chosen is in the same order as the flights made from it)
+        strikers = []
+        for position, (slot, _sq, _count, _is_pl) in enumerate(chosen):
+            f = pkg.flights[position]
+            if f.role != Role.STRIKE or f.tag or f.kit or f.aircraft not in JDAM_JETS:
+                continue
+            if self._strike_kit_bombs(f.aircraft) is None:
+                continue
+            strikers.append((f, slot))
+        if not strikers:
+            return n
+        # the person's flight first, as the mission plans it
+        ordered = []
+        for f, slot in strikers:
+            if f.is_player and for_player:
+                ordered.insert(0, (f, slot))
+            else:
+                ordered.append((f, slot))
+        elements = []
+        for f, _slot in ordered:
+            elements.append((f.aircraft, f.count, f.is_player and for_player))
+        # the AI four-ships: two pairs when they destroy more than one group of four
+        for position, (f, slot) in enumerate(ordered):
+            if f.is_player or f.count != 4:
+                continue
+            split = elements[:position] + [(f.aircraft, 2, False), (f.aircraft, 2, False)] + elements[position + 1:]
+            if self._elements_destroy(lives, split) <= self._elements_destroy(lives, elements):
+                continue
+            f.count = 2
+            n += 1
+            sq = self.state.squadrons[f.squadron_id]
+            callsign = _next_callsign(self.state, sq, used)
+            pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", callsign, Role.STRIKE, sq.id, sq.aircraft, 2, sq.base_id, f.task, False, "", "", "", 2))
+            elements = split
+        # the person's flight: an AI pair as the second element when buildings stay standing
+        person = None
+        for f, slot in ordered:
+            if f.is_player and for_player:
+                person = (f, slot)
+        if person is None:
+            return n
+        pf, pslot = person
+        before = self._elements_destroy(lives, elements)
+        if before >= standing:
+            return n
+
+        def own_squadron_then_nearest(sq):
+            return (sq.id != pf.squadron_id, self._dist_nm(sq.id, tx, ty), sq.id)
+
+        candidates = []
+        for sq in self.state.squadrons.values():
+            if sq.aircraft not in JDAM_JETS or Role.STRIKE not in AIRCRAFT[sq.aircraft].roles or not self._slot_ok(sq.aircraft, pslot):
+                continue
+            if ledger.free[sq.id] < 2 or not self._in_range(sq.id, tx, ty):
+                continue
+            candidates.append(sq)
+        candidates.sort(key=own_squadron_then_nearest)
+        for sq in candidates:
+            if self._elements_destroy(lives, elements + [(sq.aircraft, 2, False)]) <= before:
+                continue
+            ledger.free[sq.id] -= 2
+            n += 1
+            callsign = _next_callsign(self.state, sq, used)
+            pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", callsign, Role.STRIKE, sq.id, sq.aircraft, 2, sq.base_id, pf.task, False, "", "", "", 2))
+            break
+        return n
 
     def _raid_alert_flights(self, pkg: Package, ledger: Ledger, used: dict, n: int) -> None:
         """RAIDALERT (XO 2026-12-05 player rule, "for fun"): the carrier-raid setpiece gets `bombers.RAID_ALERT_BLUE_PAIRS` extra pairs (tag FLEET_ALERT), airborne from the start on stations

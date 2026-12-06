@@ -314,6 +314,13 @@ def _has_untagged_flight(package) -> bool:
     return False
 
 
+# FOURSHIP (XO 2026-12-06, Q1/1: "Second AI element"): the second element of a strike on a supply site pushes this long after the first. JUDGMENT CALL, no public figure
+# found for the gap: it keeps the elements apart over buildings 55 to 120 m apart (the first element's bombs land and their fragments fall before the second
+# element arrives; from memory, not checked: a 2,000 lb bomb's fragments stay dangerous out to about 1 km and take some seconds to fall), and it is short enough that the site's guns
+# cannot reset between them.
+ELEMENT_GAP_S = 60
+
+
 def stagger(package, role) -> int:
     """SEAD leads the strikers by five minutes in a DEAD package (the radars must be blind before the DEAD flight commits); the sweep and the
     escorts keep their usual 30 s spacing around it: the sweep ahead, the escorts behind."""
@@ -758,6 +765,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 return P0
             if self._escort_lead(package, f) is not None:
                 return P0
+            if getattr(f, "element", 0) == 2:
+                return P0 + stagger(package, f.role) + ELEMENT_GAP_S          # FOURSHIP: the second element of a supply strike, on its own buildings
             return P0 + self._cov_stg.get(id(f), stagger(package, f.role))
         assign_times(pw, dep_s, player_push)
         tgt = objective_wp(pw) or pw[-1]
@@ -1717,7 +1726,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             return
         if self._bld_letters_target != package.objective.target_id:
             return
-        bomb_plan = self._bomb_plan(package, pf)
+        bomb_plan = None
+        others = []                                  # FOURSHIP: the package's other strike flights on this site (a second element), each with its plan
+        for flight, flight_plan in self._package_bomb_plans(package):
+            if flight is pf:
+                bomb_plan = flight_plan
+            else:
+                others.append(flight_plan)
         if bomb_plan is None or len(bomb_plan["site"]) != len(self._bld_letters):
             return
         attackers = bomb_plan["attackers"]
@@ -1747,6 +1762,14 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     parts.append("%s %d each" % (wingmen, ai_each[index]))
             if index in you_bombs:
                 parts.append("you %d" % you_bombs[index])
+            for other in others:
+                for other_index, each in other["ai"]:
+                    if other_index != index:
+                        continue
+                    bombs = "%d" % each                  # in the element's own bombs: the totals line names them
+                    if other["attackers"] > 1:
+                        bombs = bombs + " each"
+                    parts.append("%s %s" % (other["callsign"], bombs))
             plan_text = " + ".join(parts)
             if not plan_text:
                 plan_text = "not planned"
@@ -1759,7 +1782,14 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             line = line + ", Two %d" % per_jet
         if attackers > 1:
             line = line + ", %s %d each" % (wingmen, per_jet)
-        self._bomb_line = line + ")."
+        line = line + ")."
+        for other in others:
+            # FOURSHIP: the second element and its bombs ("Ford 4 carries 4 (2 each).")
+            other_bombs = "%d" % (other["per_jet"] * other["attackers"])
+            if other["label"] != bomb_plan["label"]:
+                other_bombs = other_bombs + " " + other["label"]
+            line = line + " %s carries %s (%d each)." % (other["callsign"], other_bombs, other["per_jet"])
+        self._bomb_line = line
 
     def _target_xy(self, package):
         o = package.objective
