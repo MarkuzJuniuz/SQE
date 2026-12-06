@@ -118,6 +118,7 @@ class AppSettings:
     autoskip_crew_rest_hours: int = 12  # 4 to 24, step 4 (S25: a turn is four hours; `load` rounds an older value to a multiple of 4)
     dcs_server_fly: bool = False          # S161a (Experimental, default OFF): Fly builds the sortie with a client slot for the flight lead and runs it on the local DCS dedicated server (sqe/dcs_server.py)
     dcs_auto_launch: bool = False         # S255 (Experimental, default OFF): after Fly, SQE starts DCS into the sortie: single player with --mission, or joined to the local server (sqe/dcs_launch.py)
+    dcs_perf_cores_only: bool = False     # DCSAFFINITY (Experimental, default OFF, needs dcs_auto_launch): the DCS SQE starts runs on the CPU's performance cores only (sqe/cpu_affinity.py); the local server is not touched
     dcs_black_vr_scene: bool = False      # DCSMENU-LAUNCH (Experimental, default OFF, needs dcs_auto_launch): a black VR scene while the DCS SQE started runs (one install file swapped and put back, sqe/vr_scene.py)
     persist: bool = True          # False in tests: never write %APPDATA%\\SQE\\settings.json
 
