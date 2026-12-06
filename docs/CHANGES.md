@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.787, the AWACS and base guards rotate
+A pair guarding the AWACS, the tanker or a base (HVAACAP, base BARCAP) now stays on station until its relief has arrived, instead of leaving at a set time. It still goes home early when it is shot up, out of weapons or low on fuel. The guards also stay until every package of the mission is really home. Relief pairs no longer count against the mission's unit limit, so a busy mission may now hold one or two more packages.
+
 ## v0.41.786, RIO Targets menu in the F-14
 On a strike against a site of several buildings, F10 > Other > RIO Enhancements now has a Targets folder in both F-14s: pick TGT A, TGT B and so on, and that building becomes the surface target (ST). In the F-14B(U), TGT A is made the ST shortly after the start. It only moves the ST: nothing is armed and the pod is not pointed. Needs RIO Navigation installed (Settings > DCS integration).
 
