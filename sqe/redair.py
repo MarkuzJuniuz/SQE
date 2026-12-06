@@ -175,7 +175,7 @@ def plan_turn(state, d, turn: int | None = None, t0: int | None = None, rng: ran
     led, held = red_ledger(state, lvl, clock.minute(turn))
     bc = barcap.ensure(state)
     from . import bombers
-    gb = bombers.guard_base(state, lvl)                                    # S116: the quiet day before a carrier raid: no ordinary patrol from the bomber field, fighters from other fields cover it (B1: [(field, pairs)], one per bomber field that is up)
+    gb = bombers.guard_base(state, lvl)                                    # S116: the warning day before a carrier raid: no ordinary patrol from the bomber field, fighters from other fields cover it (B1: [(field, pairs)], one per bomber field that is up)
     gids = {g_[0] for g_ in gb}
     flights, cands = [], []
     for w in sorted(state.enemy_air, key=_wing_field_id):

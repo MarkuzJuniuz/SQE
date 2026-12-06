@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.788, red's Tu-22M3s go to work
+Red's Tu-22M3 wing now flies its land strikes far more often, and on garrisons and forward positions as well as supply sites, still never under a Patriot or HAWK. A strike with nothing to hit or no jets free waits for the next turn instead of being lost. A carrier raid red judges safe is staged only when blue has left the bomber fields alone for 2 days; a desperate red still comes. The day before a carrier raid is no longer quiet: red flies its raids and strikes as usual, while fighters from other fields guard the bomber fields.
+
 ## v0.41.787, the AWACS and base guards rotate
 A pair guarding the AWACS, the tanker or a base (HVAACAP, base BARCAP) now stays on station until its relief has arrived, instead of leaving at a set time. It still goes home early when it is shot up, out of weapons or low on fuel. The guards also stay until every package of the mission is really home. Relief pairs no longer count against the mission's unit limit, so a busy mission may now hold one or two more packages.
 
