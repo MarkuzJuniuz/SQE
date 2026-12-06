@@ -415,6 +415,8 @@ class RaidSpawns:
             field = st.assets.get(wing.base_asset_id)
             if field is None or field.destroyed or not getattr(field, "airport", None):
                 continue
+            if runways.is_closed(st, field.id):
+                continue                       # HANDOFF-LAND (box run HANDOFF90-c2s10): a cratered field takes no landing; the Su-27s aimed at Maykop and DCS sent them on to Krasnodar
             airport = self.t.airports.get(field.airport)
             if airport is not None:
                 fields.append((field, airport))

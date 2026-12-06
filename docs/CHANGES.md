@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.801, the handover escorts land at an open field
+After a carrier-raid handover, the bomber field's own escorts now head for the nearest red field whose runway is open. Before, they could be sent to a field with a cratered runway, and DCS then diverted them elsewhere on its own.
+
 ## v0.41.800, DCS on the performance cores (experimental)
 A new experimental setting, off by default: DCS on Performance Cores Only (Settings > DCS Integration, needs Launch DCS Into the Sortie). On a hybrid CPU (Intel 12th generation and later), the DCS that SQE starts is kept on the performance cores, as a Start-menu shortcut with start /affinity does. The settings window shows the cores it found (for example "P-cores: FFFF"). The local DCS server is left on all cores.
 
