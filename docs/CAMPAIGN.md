@@ -416,7 +416,9 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   from the ordinary fighter squadrons, as does the E-3 when the HVAACAP squadron has no jets ready. The
   guard goes up in the last wave that opens before the asset's window starts (the first wave when the asset is up already), or in a later
   wave when no pair is ready sooner.
-  Every package that carries the asset carries its guard. The pair can refuel on the orbit.
+  Every package that carries the asset carries its guard. The pair can refuel on the orbit. In the mission a guard (and a base or
+  carrier BARCAP) stays on station until its relief arrives and until every package of the mission is really home; it still goes home
+  early when shot up, out of weapons or low on fuel. Relief pairs do not count against the mission's unit limit.
 * **The AWACS sits where its radar sees the fight, under blue cover.** DCS's AWACS radar has a reach that depends on the target's size (an E-3 sees a MiG-21 at about 180 nm,
   a MiG-29 at about 205, a Su-30 at about 215), so of the safe spots it takes the one that sees most of the turn's fight: red's fighter fields near the front, the contested
   sectors and the last 100 nm of each red raid's way in. It starts from the rear base (Kutaisi on the Caucasus, Paphos on Syria) and stays under cover when it can: within 30 nm of a defended

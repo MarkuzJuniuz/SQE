@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.794, the guides catch up
+The Guide now describes the lettered TGT A, TGT B... waypoints on a strike against several buildings (Standoff Strike included) and the F-14's RIO Targets menu. The Campaign Guide says that guards and base BARCAPs stay on station until their relief arrives and every package is home, and that reliefs do not count against the unit limit. Nothing else changed.
+
 ## v0.41.793, a black VR scene when SQE starts DCS (experimental)
 A new experimental setting, off by default: Black VR Scene When SQE Starts DCS (Settings > DCS Integration, needs Launch DCS Into the Sortie). While a DCS that SQE started is running, the VR menu and loading view are plain black instead of the Su-27 in its shelter. SQE changes one DCS file for this (`Scripts\DemoScenes\sceneVR.lua`) and puts the original back when that DCS closes or when SQE closes, so the file is DCS's own at all other times.
 
