@@ -11,6 +11,8 @@ points' waypoint numbers, so the export script can switch to manual the moment t
 The player's calls are in F10 > Other > RIO Enhancements: "Your Nav" (Jester works the waypoints, as from the mission start) and "My Nav" (he stops). Home base (the RTB leg) ends his work: he goes
 direct to it, holds the F-14B(U) in manual and hands the nav back. "Your Nav" said while he already has it orders the current point again.
 The F-14B(U) has no Turnpoints menu: its points are all on Jester's own wheel.
+TGTLETTERS (XO 2026-12-05): on a strike with lettered buildings both F-14s get a "Targets" folder (TGT A, TGT B...); picking one makes that building the surface target (ST):
+plain F-14B 10018 ST + 10019 from the building's zone, F-14B(U) 10037 its TGT waypoint + 10038 surface target (also sent for TGT A 15 s after the start). It arms nothing and points no pod.
 
 F-14B(U), a point that is gone (a direct to the tanker deletes home base): when the jet refuses a direct-to, he asks the export script to load the flight plan again (command 2, the CDNU's keys,
 probe 2026-11-26) and orders the same point once more. Only while he has the nav, or just after handing it back at TGT or home base; once for each order.
@@ -38,6 +40,7 @@ local rio_menu = SQE_RIO_MENUS[GROUP]
 YOUR_NAV_TITLE = "Your Nav"
 MY_NAV_TITLE = "My Nav"
 TURNPOINTS_TITLE = "Turnpoints"
+TARGETS_TITLE = "Targets"               # TGTLETTERS (XO 2026-12-05): the lettered targets, picked as the ST
 MENU_PAGE = 9                              # DCS shows ten entries in a menu; the tenth is the door to the next page
 MAX_ZONES = 99
 
@@ -154,7 +157,14 @@ __LEGS__
 local turnpoints = {
 __TURNPOINTS__
 }
+-- TGTLETTERS: the lettered targets; plain F-14B: the zone Jester types into ST; F-14B(U): the TGT waypoint's number, made the ST
+local targets = {
+__TARGETS__
+}
 local GROUP, UNIT, BU, STRIKE, LEAVE, EXIT = __GROUP__, __UNIT__, __BU__, __STRIKE__, __LEAVE__, __EXIT__
+local SELECT_WAYPOINT, SPECIAL_DESIGNATION, SURFACE_TARGET = 10037, 10038, 0.2
+local PICK_POINT, ENTER_FROM_ZONE, ST_POINT = 10018, 10019, 0.6
+local FIRST_ST_S = 15                      -- F-14B(U): TGT A is made the ST this long after the start (no waypoint name gives it the ST any more)
 local NM = 1852
 local SEQUENCING, MANUAL, AUTO = 10043, 1.0, 0.33
 local NO_ACCESS = "Waypoint work needs DCS scripting access (SQE Settings, DCS Integration)."
@@ -505,6 +515,39 @@ local function turnpoint(item)
   flush()
 end
 
+-- TGTLETTERS (XO 2026-12-05: "selecting a named target will make that the new ST wp"): the picked building becomes the surface target (ST).
+-- It only moves the ST: Jester keeps or leaves the nav as he had it, and nothing is armed or pointed.
+local function make_st(item)
+  if BU then
+    press(0, SELECT_WAYPOINT, item.num / 100)
+    press(1, SPECIAL_DESIGNATION, SURFACE_TARGET)
+  else
+    press(0, PICK_POINT, ST_POINT)
+    press(2, ENTER_FROM_ZONE, item.zone / 100)
+  end
+end
+
+local function target(item)
+  if not can_write() then
+    say("Targets need DCS scripting access (SQE Settings, DCS Integration).")
+    return
+  end
+  make_st(item)
+  if BU then
+    say("ST is now " .. item.label .. " (" .. item.note .. ").", 15)
+  else
+    say("ST is now " .. item.label .. " (" .. item.note .. "): Jester is typing it in. He is slow: wait until the range stops changing.", 20)
+  end
+  flush()
+end
+
+-- F-14B(U): TGT A is the ST from the start, sent on its own before Jester's first nav order at 30 s (the plain F-14B's ST already is TGT A, its navigation target point)
+local function first_st()
+  if not BU or #targets == 0 or not can_write() then return end
+  make_st(targets[1])
+  flush()
+end
+
 if can_write() then
   write_file("__REQUEST__", "")
   write_file("__OVERRIDE__", "")
@@ -522,6 +565,24 @@ __MENU_LUA__if #turnpoints > 0 then
     on_page = on_page + 1
   end
 end
+-- TGTLETTERS: Targets beside Turnpoints, the same entry names in every mission ("TGT A", "TGT B"...) so a voice command can be bound to them
+if #targets > 0 then
+  local menu = missionCommands.addSubMenuForGroup(GROUP, "__TARGETS_TITLE__", rio_menu)
+  local on_page = 0
+  for _, item in ipairs(targets) do
+    if on_page == __PAGE__ then
+      menu = missionCommands.addSubMenuForGroup(GROUP, "More Targets", menu)
+      on_page = 0
+    end
+    missionCommands.addCommandForGroup(GROUP, item.label, menu, target, item)
+    on_page = on_page + 1
+  end
+  timer.scheduleFunction(function()
+    local ok, problem = pcall(first_st)
+    if not ok then env.info("SQE RIO targets: " .. tostring(problem)) end
+    return nil
+  end, nil, timer.getTime() + FIRST_ST_S)
+end
 missionCommands.addCommandForGroup(GROUP, "__YOUR_NAV__", rio_menu, your_nav)
 missionCommands.addCommandForGroup(GROUP, "__MY_NAV__", rio_menu, my_nav)
 timer.scheduleFunction(function(_, t)
@@ -532,9 +593,10 @@ end, nil, timer.getTime() + 1)
 """
 
 
-def mission_script(group_id: int, unit_name: str, bu: bool, strike: bool, legs: list, turnpoint_items: list, leave_s, exit_s) -> str:
+def mission_script(group_id: int, unit_name: str, bu: bool, strike: bool, legs: list, turnpoint_items: list, leave_s, exit_s, target_items: list | None = None) -> str:
     """The mission script for the player's F-14. `legs` from `plain_legs` / `bu_legs`; `turnpoint_items` = [{"label", "note", "zone"}], empty for the B(U); `leave_s` = when the flight leaves its marshal;
-    `exit_s` = when it leaves its station (None when it has none). `strike`: switch off once TGT is selected (home base always ends the work)."""
+    `exit_s` = when it leaves its station (None when it has none). `strike`: switch off once TGT is selected (home base always ends the work).
+    `target_items` (TGTLETTERS) = [{"label", "note", "zone", "num"}]: plain F-14B a zone number, F-14B(U) a waypoint number; TGT A first."""
     leg_lines = []
     for leg in legs:
         leg_lines.append("  { name = %s, kind = %s, x = %.1f, y = %.1f, t = %d, knob = %s, zone = %s, num = %s },"
@@ -542,7 +604,11 @@ def mission_script(group_id: int, unit_name: str, bu: bool, strike: bool, legs: 
     turnpoint_lines = []
     for item in turnpoint_items:
         turnpoint_lines.append("  { label = %s, note = %s, zone = %s }," % (_lua_value(item["label"]), _lua_value(item["note"]), _lua_value(item["zone"])))
-    values = {"__LEGS__": "\n".join(leg_lines), "__TURNPOINTS__": "\n".join(turnpoint_lines), "__GROUP__": str(group_id), "__UNIT__": _lua_value(unit_name), "__BU__": _lua_value(bu),
+    target_lines = []
+    if target_items:
+        for item in target_items:
+            target_lines.append("  { label = %s, note = %s, zone = %s, num = %s }," % (_lua_value(item["label"]), _lua_value(item["note"]), _lua_value(item.get("zone")), _lua_value(item.get("num"))))
+    values = {"__LEGS__": "\n".join(leg_lines), "__TURNPOINTS__": "\n".join(turnpoint_lines), "__TARGETS__": "\n".join(target_lines), "__TARGETS_TITLE__": TARGETS_TITLE,"__GROUP__": str(group_id), "__UNIT__": _lua_value(unit_name), "__BU__": _lua_value(bu),
               "__STRIKE__": _lua_value(strike), "__LEAVE__": _lua_value(None if leave_s is None else int(leave_s)), "__EXIT__": _lua_value(None if exit_s is None else int(exit_s)),
               "__REQUEST__": REQUEST_FILE, "__OVERRIDE__": OVERRIDE_FILE, "__MENU_TITLE__": MENU_TITLE, "__YOUR_NAV__": YOUR_NAV_TITLE, "__MY_NAV__": MY_NAV_TITLE, "__TURNPOINTS_TITLE__": TURNPOINTS_TITLE, "__PAGE__": str(MENU_PAGE)}
     script = _SCRIPT.replace("__MENU_LUA__", MENU_LUA)          # first: the menu text has a mark of its own

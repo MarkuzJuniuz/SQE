@@ -3511,14 +3511,44 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         for number, x, y in zones:
             self.m.triggers.add_triggerzone(self._pt(x, y), radius=500, hidden=False, name=rio_nav.zone_name(number))
         strike = pf.role == Role.STRIKE          # a DEAD package's bombers fly the STRIKE role too (XO: a DEAD run is a strike)
-        script = rio_nav.mission_script(group.id, group.units[0].name, bu, strike, legs, items, leave_s, self._exit_s)
+        target_items = []
+        if strike:                               # the flight that bombs the lettered buildings; its TARCAP / escort has no use for them
+            target_items = self._rio_target_items(group, bu, len(zones))
+        script = rio_nav.mission_script(group.id, group.units[0].name, bu, strike, legs, items, leave_s, self._exit_s, target_items)
         rule = triggers.TriggerStart(comment="SQE F-14 RIO navigation")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
         line = "F10 > Other > RIO Enhancements: Jester has the nav from the start. My Nav takes it, Your Nav hands it back."
         if items:
             line += " Turnpoints: pick a TP and he sets it."
+        if target_items:
+            line += " Targets: pick a TGT letter and it becomes the ST."
         return line
+
+    def _rio_target_items(self, group, bu, zones_used) -> list:
+        """TGTLETTERS: the RIO Targets folder's entries for the lettered buildings, TGT A first. Plain F-14B: each building gets a trigger zone (numbered after the
+        zones already made) that Jester types into the ST. F-14B(U): the waypoint number of that building's TGT point in the jet (TGT A, TGT B... from
+        `_add_target_letters`; the takeoff is 0). [] when the target has no letters."""
+        items = []
+        if len(self._bld_letters) < 2:
+            return items
+        if bu:
+            for letter, _x, _y in self._bld_letters:
+                number = None
+                for index, point in enumerate(group.points):
+                    if str(getattr(point, "name", "") or "") == "TGT " + letter and number is None:
+                        number = index
+                if number is not None and number <= 99:
+                    items.append({"label": "TGT " + letter, "note": building_marks.label(letter), "zone": None, "num": number})
+            return items
+        zone_number = zones_used
+        for letter, x, y in self._bld_letters:
+            if zone_number >= rio_nav.MAX_ZONES:
+                break
+            zone_number += 1
+            self.m.triggers.add_triggerzone(self._pt(x, y), radius=50, hidden=False, name=rio_nav.zone_name(zone_number))
+            items.append({"label": "TGT " + letter, "note": building_marks.label(letter), "zone": zone_number, "num": None})
+        return items
 
     def _f14ab_player(self, f) -> bool:
         """Your own flight in the plain F-14B (not the all-AI test, not the B(U), whose X-name scheme stays): the jet has three numbered waypoints."""

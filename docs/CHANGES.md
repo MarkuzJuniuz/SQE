@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.786, RIO Targets menu in the F-14
+On a strike against a site of several buildings, F10 > Other > RIO Enhancements now has a Targets folder in both F-14s: pick TGT A, TGT B and so on, and that building becomes the surface target (ST). In the F-14B(U), TGT A is made the ST shortly after the start. It only moves the ST: nothing is armed and the pod is not pointed. Needs RIO Navigation installed (Settings > DCS integration).
+
 ## v0.41.785, a target waypoint for every building
 On a strike against a site of several buildings, your own route now has one target waypoint per lettered building: TGT A (the main target, as before), then TGT B, TGT C and so on, all with the same TOT, so you can step through them and pick a building for each wingman. The card lists them. The F-14B(U) names them the same way; with a single target (an EWR, a runway) its target waypoint is TGTXSTL. The plain F-14B is unchanged for now (its targets come in a RIO menu next). AI flights are unchanged.
 
