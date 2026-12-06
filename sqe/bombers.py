@@ -29,7 +29,7 @@ MIN_RAID = 4                  # never fewer bombers than this ("no 2-ship raids,
 ESCORT_PER_BOMBER = 0.5       # escorts per bomber (XO 2026-11-03: 1 escort per 2 bombers; was 2 per bomber)
 MAX_RAID = {2: 8, 3: 16}      # v0.41.260 (XO 2026-11-03): the full raid by level, L3 16 of the 24 at Mozdok, L2 8 of 14 (judgment calls: public sources give no raid size; the IISS count of about 55 to 57 Tu-22M3 in all of Russia says 24 in one raid is too many); was 12 / 24 (v0.41.249); L1 has no bomber wing
 STAGE_DAYS = 1                # days between the day red stages a carrier raid and the day it launches (the warning day; 0 = no staging). TUSTRIKE (XO 2026-12-05: "no more quiet days"): red flies its other raids and land strikes on the warning day too (was QUIET_DAYS, which also silenced them)
-STAGE_CLEAR_DAYS = 2          # TUSTRIKE (XO 2026-12-05, game rule): red stages a new carrier raid only when no blue strike has cut a bomber field's runway in the last this many days (`field_hit_recently`). Judgment call on the number; XO picked 2
+STAGE_CLEAR_DAYS = 2          # TUSTRIKE (XO 2026-12-05, game rule): red stages a new SAFE carrier raid only when no blue strike has cut a bomber field's runway in the last this many days (`field_hit_recently`; a desperate raid is exempt, XO). Judgment call on the number; XO picked 2
 COOLDOWN_SAFE = 8
 COOLDOWN_DESPERATE = 5
 DESPERATE_AT = 1.0            # desperation score that sends everything
@@ -265,7 +265,7 @@ def first_open_turn(state, turns) -> int | None:
 def decide(state, d, turn: int | None = None) -> dict:
     """Today's call on the carrier raid: {"mode": "hold" | "safe" | "desperate", "n": bombers, "escorts", "wing", "type", "why"}. Pure: the same state gives
     the same answer, so the planner and the raid plan agree. v0.41.109: a raid is STAGED the day before (STAGE_DAYS): the day red decides to go it only
-    holds ("stage": {...}; the planner records it with `note_stage`), and the raid launches on the staged day. TUSTRIKE: a new stage only when no bomber field was cut lately (`field_hit_recently`)."""
+    holds ("stage": {...}; the planner records it with `note_stage`), and the raid launches on the staged day. TUSTRIKE: a new safe stage only when no bomber field was cut lately (`field_hit_recently`; desperate raids exempt)."""
     # The "no raid today" answer, with the reason.
     def hold(why):
         return {"mode": "hold", "n": 0, "escorts": 0, "wing": "", "type": "", "why": why}
@@ -328,8 +328,9 @@ def decide(state, d, turn: int | None = None) -> dict:
     if mode == "hold":
         return hold(f"holding the wing (desperation {desp:.2f})")
     if STAGE_DAYS > 0 and state.day not in days:                 # decided today: the raid is staged, it launches STAGE_DAYS from now
-        # TUSTRIKE: red stages only when blue has left its bomber fields alone lately (a desperate raid too: it still needs the field to launch)
-        if field_hit_recently(state):
+        # TUSTRIKE: red stages a SAFE raid only when blue has left its bomber fields alone lately. XO 2026-12-05 ("Desperate raids exempt"): a desperate red stages anyway
+        # (it still needs an open field to launch, `cancel_if_cut`); at Level 2 every raid is desperate, so the rule acts at Level 3
+        if mode == "safe" and field_hit_recently(state):
             return hold("bomber field hit recently: red will not stage")
         return {**hold(f"raid staged ({mode}, {n} bombers)"), "stage": {"launch": state.day + STAGE_DAYS, "mode": mode, "n": n}}
     return go(mode, n, desp)

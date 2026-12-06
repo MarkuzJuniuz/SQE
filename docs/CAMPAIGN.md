@@ -316,8 +316,8 @@ Only the **Su-24M** (the **Su-30** at Level 3) flies SEAD (the Su-24M carries th
 
 At Levels 2 and 3 the **Tu-22M3 bomber wing** (at Mozdok on the Caucasus, split over Damascus and Bassel Al-Assad in Syria) can raid the carrier, staged a day ahead, and then not again for 8 days (5 when it is desperate). At Level 3 red sends it when it
 estimates a window it judges safe or when it is desperate; at Level 2 only when desperate (red's air arm or command structure is badly
-hurt, or Mozdok is under pressure). Red stages it only when no bomber field has had its runway cut in the last 2 days: keep cutting
-the bomber fields and the raid never comes. This raid is
+hurt, or Mozdok is under pressure). A raid red judges safe is staged only when no bomber field has had its runway cut in the last
+2 days, so cutting the bomber fields keeps it away; a desperate red stages it anyway (it still needs an open field to launch). This raid is
 a flown set piece: the SEAD packages that clear its approach fly in the turn before.
 
 The wing's ordinary work is the **land strike**: two Tu-22M3 (four at Level 3 in Syria) with two escorts drop four racks of nine
