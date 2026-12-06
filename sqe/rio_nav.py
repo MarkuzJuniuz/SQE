@@ -346,6 +346,30 @@ local function leg_by_clock(now)
   return chosen
 end
 
+-- the jet has passed `leg` once it is nearer the leg after it than `leg` itself is
+local function passed_by(leg, following, place)
+  local jet_to_next = math.sqrt((place.x - following.x) ^ 2 + (place.z - following.y) ^ 2)
+  local leg_to_next = math.sqrt((leg.x - following.x) ^ 2 + (leg.y - following.y) ^ 2)
+  return jet_to_next < leg_to_next
+end
+
+-- BUWPNUM (IRON TIDE 2026-12-06): switched on late, the clock can point past route points the jet has not flown yet. After a long target run
+-- "Your Nav" went direct to RCV, and in the F-14B(U) a direct-to past a waypoint deletes it: EGR (WP 10) was gone. Step back over plain route
+-- points (never into a marshal, a station or the target) to the first one the jet has not passed.
+local function first_not_passed(index, place)
+  local floor = 1
+  local target = target_index()
+  if after_target and target then floor = target + 1 end
+  local chosen = index
+  while chosen - 1 >= floor do
+    local before = legs[chosen - 1]
+    if before.kind ~= "route" then break end
+    if passed_by(before, legs[chosen], place) then break end
+    chosen = chosen - 1
+  end
+  return chosen
+end
+
 local function switch_on(now)
   if not can_write() then
     on = false
@@ -353,9 +377,15 @@ local function switch_on(now)
     return
   end
   on = true
-  catching = now > 180
+  local index = leg_by_clock(now)
+  local unit = Unit.getByName(UNIT)
+  if unit and unit:isExist() then
+    index = first_not_passed(index, unit:getPoint())
+  end
+  -- keeping up with the clock would only skip the point again
+  catching = now > 180 and index == leg_by_clock(now)
   if BU then set_up_bu() end
-  select_leg(leg_by_clock(now), true)
+  select_leg(index, true)
 end
 
 local function advance(forced)
