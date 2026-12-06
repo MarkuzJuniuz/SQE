@@ -52,7 +52,7 @@ SEAD_AIMS = ("SEAD", "STANDOFF")        # packages with HARM shooters timed on t
 
 
 # S52 / S53 (XO 2026-11-12): the internal flight tags BASE_BARCAP, CARRIER_BARCAP and TKR_HVAACAP are never shown; players read BARCAP, BARCAP and HVAACAP. ONE table, every printed tag goes through tag_label.
-TAG_LABEL = {"BASE_BARCAP": "BARCAP", "CARRIER_BARCAP": "BARCAP", "TKR_HVAACAP": "HVAACAP"}
+TAG_LABEL = {"BASE_BARCAP": "BARCAP", "CARRIER_BARCAP": "BARCAP", "TKR_HVAACAP": "HVAACAP", "FLEET_ALERT": "BARCAP"}      # RAIDALERT: FLEET_ALERT reads BARCAP too
 OLD_TAG_NAMES = {"BASECAP": "BASE_BARCAP", "CVCAP": "CARRIER_BARCAP", "TNKCAP": "TKR_HVAACAP", "HAVCAP": "HVAACAP", "TKR_HAVCAP": "TKR_HVAACAP"}      # the names a save from before S52 (v0.41.410) or S192 (HAVCAP became HVAACAP, v0.41.641) holds; state.from_dict maps them once on load
 
 

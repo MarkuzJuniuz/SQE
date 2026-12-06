@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.789, the carrier raid opens with fighters up over the sea
+In the carrier-raid mission both sides now have fighters up from the start. Red flies pairs on patrol on the raid's way in, between the bombers' launch point and blue's intercept point. Blue flies extra BARCAP pairs halfway from the carrier to the intercept point. There is one pair a side at Level 2 and two at Level 3, from jets left over after the other patrols. The briefing warns of red fighters over the sea, and a raid nobody flies counts them on both sides.
+
 ## v0.41.788, red's Tu-22M3s go to work
 Red's Tu-22M3 wing now flies its land strikes far more often, and on garrisons and forward positions as well as supply sites, still never under a Patriot or HAWK. A strike with nothing to hit or no jets free waits for the next turn instead of being lost. A carrier raid red judges safe is staged only when blue has left the bomber fields alone for 2 days; a desperate red still comes. The day before a carrier raid is no longer quiet: red flies its raids and strikes as usual, while fighters from other fields guard the bomber fields.
 

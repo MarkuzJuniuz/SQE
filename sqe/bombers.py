@@ -433,6 +433,12 @@ def cancel_if_cut(state) -> str | None:
 
 GUARD_PAIRS = {1: 0, 2: 1, 3: 2}      # S116: pairs a turn that cover the bomber base on the warning day, from OTHER fields (the base's own escorts are held for the raid)
 GUARD_FROM_NM = 300                   # ...from fields within this of the bomber base
+# RAIDALERT (XO 2026-12-05 player rule, "for fun": "let both sides duke it out in the air, over the sea ... both sides have planes up"): in the carrier-raid mission both sides have extra fighters
+# up over the sea from the start. Not doctrine: fixed counts by level, no dice, jets from squadrons that have them ready, charged like patrols. First guess, tune after XO's runs. L1 has no carrier raid.
+RAID_ALERT_RED_PAIRS = {1: 0, 2: 1, 3: 2}     # red fighter pairs on patrol over the sea on the raid's way in, between its launch point and blue's intercept point (`redair._raid_alert`)
+RAID_ALERT_BLUE_PAIRS = {1: 0, 2: 1, 3: 2}    # blue fleet BARCAP pairs between the carrier and the intercept point (`packages.PackageBuilder._raid_alert_flights`, tag FLEET_ALERT)
+RAID_ALERT_BLUE_SHARE = 0.5                   # the blue stations lie this share of the way from the carrier out to the intercept point (judgment call: forward of the carrier BARCAP, short of the interceptors' dash)
+RAID_ALERT_RED_NM = 125                       # the booking's guess of the red stations' distance from the carrier, for the reach test only (the mission puts them between the launch point, 100 nm or more out, and the intercept point, 145 nm or more; judgment call)
 
 
 def guard_base(state, level: int):

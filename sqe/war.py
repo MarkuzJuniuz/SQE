@@ -795,6 +795,26 @@ def site_blind_today(state, sid: str) -> bool:
     return bool(((state.raids or {}).get("sead") or {}).get(sid) and sead_stage_in_plan(state, sid, SEAD_AIMS))
 
 
+def raid_alert_members(state, pkg) -> list:
+    """RAIDALERT: [(base asset id, type, 2)] of red's sea patrols over a carrier raid's way in (`redair.raid_alert_flights`), one pair a station: the pair up at the package's start, else the
+    station's first. [] for any other package."""
+    if not (pkg.extra or {}).get("setpiece"):
+        return []
+    from . import redair
+    start_min = None
+    if pkg.start:
+        start_min = int(pkg.start[:2]) * 60 + int(pkg.start[3:5])
+    out = []
+    for entries in redair.raid_alert_flights(state):
+        up = entries[0]
+        for entry in entries:
+            if start_min is not None and entry["start"] <= start_min <= entry["end"]:
+                up = entry
+                break
+        out.append((up["wing"], up["type"], int(up["size"])))
+    return out
+
+
 def flight_weight(f) -> float:
     w = ROLE_WEIGHT[f.role]
     if f.role == Role.CAS and f.aircraft not in HOG_KEYS and not f.is_player:
@@ -910,6 +930,8 @@ class WarSimulator:
         bw = state.enemy_air_at(pkg.extra.get("bomber_wing", "")) if pkg.extra else None
         strength = sum(f.count * flight_weight(f) for f in pkg.flights)
         esc = pkg.extra.get("escorts", 0)
+        for _wing, _type, alert_jets in raid_alert_members(state, pkg):     # RAIDALERT: red's sea patrols over the raid's way in weigh like its escorts (blue's FLEET_ALERT pairs are package flights, in `strength`)
+            esc += alert_jets
         kh59_ = raids.is_kh59(pkg.extra)                                    # S48: a Kh-59M raid is a standoff raid like the SEAD package. S211: stopped before launch, salvo shot down, or arrived (`raids.KH59_*`)
         fighter_part = strength                                             # S234b: blue's fighters' part of what meets the raid (red learns from it), the field's air defence apart
         ad_part = 0.0
@@ -1058,7 +1080,7 @@ class WarSimulator:
     def _escort_fight(self, state: CampaignState, pkg: Package, lines: list) -> dict:
         """S215b: the interceptors and the raid's escorts and sweep fight each other. Nothing happens without red fighters, or with no blue flight to meet them.
         Adds its log lines to `lines`. -> {flight id: jets blue lost} (the sortie book counts them)."""
-        fighters = raids.escort_members(pkg.extra) + raids.sweep_members(pkg.extra)
+        fighters = raids.escort_members(pkg.extra) + raids.sweep_members(pkg.extra) + raid_alert_members(state, pkg)      # RAIDALERT: the sea patrols fight too
         if not fighters or not pkg.flights:
             return {}
         red_lost = 0

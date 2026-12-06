@@ -86,7 +86,8 @@ _CA_JSOW_TASK = "Standoff Counter-Air: AGM-154A JSOW on the jets parked on the r
 _SO_SEAD_TASK = "SEAD: HARMs on the site's radars and its Tors, in the same salvo as the Standoff DEAD JSOWs"
 _ESC_TASK = "Escort: hold your station with the package, shoot what comes in range, do not chase; leave when the strikers are off target"
 _TASK[Role.ESCORT] = _ESC_TASK
-_TAG_TASK = {"HVAACAP": "HVAACAP (guards the AWACS)", "TKR_HVAACAP": "HVAACAP (guards the tanker)", "BASE_BARCAP": "BARCAP", "CARRIER_BARCAP": "BARCAP (guards the carrier group)"}
+_TAG_TASK = {"HVAACAP": "HVAACAP (guards the AWACS)", "TKR_HVAACAP": "HVAACAP (guards the tanker)", "BASE_BARCAP": "BARCAP", "CARRIER_BARCAP": "BARCAP (guards the carrier group)",
+             "FLEET_ALERT": "BARCAP (up the raid's way in)"}      # RAIDALERT: FLEET_ALERT, the carrier raid's extra fleet pairs
 
 
 @dataclass
@@ -687,9 +688,49 @@ class PackageBuilder:
                                           sq.aircraft, count, sq.base_id,
                                           (_CA_JSOW_TASK if (kit_ == "JSOW" and obj.type == ObjectiveType.COUNTER_AIR) else None) or (_ARTY_KIT_TASK.get(kit_) if arty_so_ and slot.role == Role.STRIKE else None) or (_EWR_KIT_TASK.get(kit_) if ewr_so_ and slot.role == Role.STRIKE else None) or _KIT_TASK.get(kit_) or (_SO_SEAD_TASK if (obj.aim == "STANDOFF" and slot.role == Role.SEAD) else None) or (_ESC_TASK if slot.role == Role.ESCORT else None) or (_DEAD_TASK.get(slot.role) if obj.type == ObjectiveType.DEAD else None) or (_SETPIECE_TASK.get(slot.role) if pkg.extra.get("setpiece") else None) or _TASK[slot.role],
                                           is_pl, "", kit_, ""))
+        if extra.get("setpiece"):
+            self._raid_alert_flights(pkg, ledger, used, n)                 # RAIDALERT: the extra fleet pairs, after every slot of the setpiece
         pkg.support = self._support(pkg)
         pkg.jtac = obj.type in JTAC_OBJECTIVES
         return pkg
+
+    def _raid_alert_flights(self, pkg: Package, ledger: Ledger, used: dict, n: int) -> None:
+        """RAIDALERT (XO 2026-12-05 player rule, "for fun"): the carrier-raid setpiece gets `bombers.RAID_ALERT_BLUE_PAIRS` extra pairs (tag FLEET_ALERT), airborne from the start on stations
+        between the carrier and the intercept point (`support_caps`). Crewed after every slot of the setpiece from what the ledger has left: the carrier's fighter squadrons first, then land squadrons
+        that reach the station guess (`RAID_ALERT_BLUE_SHARE` of `RAID_IP_NEAR_NM` out on the raid's bearing); long-range fighters first, then the most free jets. Charged off the ledger like the
+        package's own flights; the war sim counts them with the rest of the package (`war._resolve_raid`). Fewer jets: fewer pairs (the mission warns). Never the player's flight (tagged)."""
+        from . import bombers
+        from .routes import NM, RAID_IP_NEAR_NM, offset
+        st = self.state
+        level = max(1, min(3, int(getattr(self.d, "level", 1)))) if self.d is not None else 1
+        want = bombers.RAID_ALERT_BLUE_PAIRS.get(level, 0)
+        carrier = st.bases.get(pkg.objective.target_id)
+        brg = (pkg.extra or {}).get("brg")
+        if want <= 0 or carrier is None or brg is None:
+            return
+        sx, sy = offset(carrier.x, carrier.y, float(brg), bombers.RAID_ALERT_BLUE_SHARE * RAID_IP_NEAR_NM * NM)
+
+        def long_range_then_free_then_id(sq):
+            return (sq.aircraft not in LONG_RANGE_A2A, -ledger.free[sq.id], sq.id)
+
+        carrier_squadrons, land_squadrons = [], []
+        for sq in st.squadrons.values():
+            if Role.CAP not in AIRCRAFT[sq.aircraft].roles or ledger.free[sq.id] < 2:
+                continue
+            if st.bases[sq.base_id].kind == BaseKind.CARRIER:
+                carrier_squadrons.append(sq)
+            elif self._in_range(sq.id, sx, sy):
+                land_squadrons.append(sq)
+        carrier_squadrons.sort(key=long_range_then_free_then_id)
+        land_squadrons.sort(key=long_range_then_free_then_id)
+        made = 0
+        for sq in carrier_squadrons + land_squadrons:
+            while made < want and ledger.free[sq.id] >= 2:
+                ledger.free[sq.id] -= 2
+                n += 1
+                made += 1
+                callsign = _next_callsign(st, sq, used)
+                pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", callsign, Role.CAP, sq.id, sq.aircraft, 2, sq.base_id, _TAG_TASK["FLEET_ALERT"], False, "FLEET_ALERT", "", ""))
 
     def _land_raid_plan(self, number: int, obj):
         """Air raid on one of our airfields, a supply site, a garrison or friendly troops (raids.py): the raiders' field and type, how many, where they are going, the bearing they arrive on, and the escorts.

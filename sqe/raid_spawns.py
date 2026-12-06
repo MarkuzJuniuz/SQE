@@ -63,6 +63,7 @@ RAID_LAUNCH_OUT_NM = 20       # v0.41.248 (XO 2026-11-03: the Tu-22M3s flew thro
                               # the blue CAP station (on the raid's bearing), turns home at once and never goes nearer. Judgment call: the Kh-22's published range is up to 600 km (320 nm)
                               # for the M/MA variants (Wikipedia, Kh-22, medium firmness; no Tu-22M3-specific figure), so the launch ring is a game choice, set by where the fighters stand.
 RAID_LAUNCH_MIN_NM = 100      # ...and never closer to the carrier than this (judgment call: outside FLEET_RAID_AVOID_NM 70, the cruiser's SM-2 reach measured in XO's runs, plus margin)
+RAID_ALERT_STAY_S = 1800      # RAIDALERT: the red sea patrols orbit until this long after the raid reaches its launch point, then fly home (judgment call: the missiles' flight, the egress and the fight round it)
 RAID_LAUNCH_WINDOW_S = 120    # ...the attack task runs this long after the bombers reach the launch point, then they go home even if a missile is left (judgment call; the time a full salvo takes is NOT measured: 8 JSOWs took 106 s in XO's Hornet run)
 
 # v0.41.261 (XO 2026-11-03, the fleet-defence run: 24 Tu-22M3 fired their X-22s from 380 km, 87 s into the mission, and sank the carrier and all three escorts): a fleet raid ASSEMBLES
@@ -1150,6 +1151,117 @@ class RaidSpawns:
             self._late(g, start_s)
         manifest.add("enemy_air", field.id, names, ac=dash["type"])          # charged to its own wing and type
 
+    def _raid_alert_points(self, package, launch) -> list:
+        """RAIDALERT: the red sea patrols' stations. On the raid's bearing, halfway between the bombers' launch point and blue's intercept point (`_rsp`; RAID_IP_NEAR_NM out when
+        there is none), one per booked station, RAID_ALERT_SPREAD_NM apart across the bearing. A station inside blue's cover (`blue_commit.blue_sam_circles`: SAM rings and the carrier
+        groups, with their margin; the fleet keep-out CAP_FLEET_KEEPOUT_NM) is walked out along the bearing, 2 nm at a time, up to 60 nm; still inside: None for that station.
+        -> [(x, y) or None] for stations 1, 2..."""
+        from . import redair
+        from .red_air_picture import CAP_FLEET_KEEPOUT_NM
+        from .support_caps import RAID_ALERT_SPREAD_NM
+        ex = package.extra or {}
+        cv = self.state.bases[package.objective.target_id]
+        dx, dy = ex.get("dest") or (cv.x, cv.y)
+        brg = float(ex["brg"])
+        launch_d = dist(dx, dy, launch[0], launch[1])
+        ip_d = RAID_IP_NEAR_NM * NM
+        ip_ = ((getattr(self, "_rsp", {}) or {}).get(package.id) or {}).get("ip") or {}
+        if ip_.get("ip") is not None:
+            ip_d = dist(dx, dy, ip_["ip"][0], ip_["ip"][1])
+        mid_d = (launch_d + max(ip_d, launch_d + 10 * NM)) / 2.0
+        circles = blue_commit.blue_sam_circles(self.state)
+        for kx, ky, knm in self._fleet_keepout():
+            circles.append((kx, ky, knm * NM))
+        n = len(redair.raid_alert_flights(self.state))
+        out = []
+        for k in range(n):
+            across = (k - (n - 1) / 2.0) * RAID_ALERT_SPREAD_NM * NM
+            found = None
+            for step in range(31):
+                cx, cy = offset(dx, dy, brg, mid_d + step * 2 * NM)
+                x, y = offset(cx, cy, brg + 90, across)
+                inside = False
+                for rx, ry, rm in circles:
+                    if dist(x, y, rx, ry) < rm:
+                        inside = True
+                if not inside:
+                    found = (x, y)
+                    break
+            out.append(found)
+        return out
+
+    def _spawn_raid_alert(self, package, launch, tot_s, manifest) -> None:
+        """RAIDALERT (XO 2026-12-05 player rule, "for fun"): the red pairs booked for the carrier raid's turn (`redair._raid_alert`) patrol over the sea on the raid's way in, airborne at their
+        stations from the mission start (`_raid_alert_points`), a CAP orbit and an engage circle round the station (the patrol's `a2a_zone_nm`), until the raid is over, then home. Built after
+        the SAMs and the raid; a pair the unit limit has no room for is left out (warned). Of a station's booked pairs the one up at the raid's time flies (the others are its reliefs)."""
+        from . import redair
+        from .mission_builder import AAM_WEAPONS          # lazy: the builder's module imports this one
+        st = self.state
+        stations = redair.raid_alert_flights(st)
+        if not stations:
+            if self._raid_alert_want() > 0:
+                self.warns.append(f"RAIDALERT: no red sea patrol pairs: none booked of the {self._raid_alert_want()} asked for (no ready fighters left in reach after the patrols and the escorts)")
+            return
+        points = self._raid_alert_points(package, launch)
+        skill = getattr(Skill, ai_skill(self.o, "red", self.d), Skill.High)
+        alt, spd = 22000 * FT, 400 * KPH
+        brg = float(package.extra["brg"])
+        raid_min = self._start_min + tot_s / 60.0
+        end_s = int(tot_s + RAID_ALERT_STAY_S)
+        def pt(x, y):
+            return mapping.Point(x, y, self.t)
+        built = 0
+        for k, entries in enumerate(stations):
+            pf = entries[-1]
+            for entry in entries:
+                if entry["start"] <= raid_min % 1440 <= entry["end"]:
+                    pf = entry
+                    break
+            w = st.enemy_air_at(pf["wing"])
+            a = st.assets.get(pf["wing"])
+            xy = points[k] if k < len(points) else None
+            if w is None or a is None or a.destroyed or xy is None:
+                self.warns.append(f"RAIDALERT: red sea patrol {k + 1} not built (" + ("no station clear of blue's SAMs and ships" if xy is None else "its field is gone") + ")")
+                continue
+            if self._units_room() < 2:
+                self.warns.append(f"RAIDALERT: red sea patrol {k + 1} left out to stay under the {self.o.max_units}-unit limit")
+                continue
+            tname = pf["type"]
+            sx, sy = xy
+            gx, gy, galt = self._sep(sx, sy, alt, (brg + 180) % 360)
+            g = self.m.flight_group(self.red, f"Raid Patrol {k + 1}", getattr(planes, tname), None, pt(gx, gy), altitude=galt, speed=spd, maintask=task.CAP, group_size=2)
+            ct = task.ControlledTask(task.OrbitAction(int(alt), int(spd)))
+            ct.stop_after_time(end_s)
+            g.add_waypoint(pt(sx, sy), alt, spd, "CAP").tasks.append(ct)
+            g.add_waypoint(pt(*offset(sx, sy, brg + 90, 15 * NM)), alt, spd, "CAP2")
+            self._land_home(g, self.t.airports.get(a.airport) if a.airport else None)
+            self._limit_engage(g, 0, None, (gx, gy, min(a2a_zone_nm(tname), self.o.enemy_cap_engage_nm or 999)))
+            rtb_ = task.OptRTBOnOutOfAmmo(); rtb_.params["action"]["params"]["value"] = AAM_WEAPONS
+            g.points[0].tasks.append(rtb_)
+            load = enemy_cap_loadout(tname)
+            names = []
+            for j, u in enumerate(g.units, 1):
+                u.name = self._red_unit_name(f"RAID-P-{k + 1}-{j}"); u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
+            g.set_skill(skill)
+            if self.o.enemy_unlimited_fuel:
+                g.points[0].tasks.append(task.SetUnlimitedFuelCommand(True))
+            manifest.add("enemy_air", pf["wing"], names, ac=tname, grp=g.name)
+            self._commit_register("red", g, blue_commit.red_reach_nm(tname), 0, end_s)
+            self._bandit_stations.append((sx, sy))
+            built += 1
+            cv = st.bases[package.objective.target_id]
+            self.raid_alert_report.append({"side": "red", "group": g.name, "type": tname, "wing": pf["wing"], "x": sx, "y": sy,
+                                           "carrier_nm": round(dist(sx, sy, cv.x, cv.y) / NM, 1), "launch_nm": round(dist(sx, sy, launch[0], launch[1]) / NM, 1)})
+        if built:
+            self._red_intel.append("Red fighters are expected on patrol over the sea on the raid's way in, between the bombers' launch point and our intercept point, airborne before the raid arrives.")
+        if built < len(stations) or len(stations) < self._raid_alert_want():
+            self.warns.append(f"RAIDALERT: {built} red sea patrol pairs flown of the {self._raid_alert_want()} asked for (fewer booked or built)")
+
+    def _raid_alert_want(self) -> int:
+        from . import bombers
+        level = max(1, min(3, int(getattr(self.d, "level", 1)))) if self.d is not None else 1
+        return bombers.RAID_ALERT_RED_PAIRS.get(level, 0)
+
     def _spawn_raid(self, package, sx_, sy_, tot_s, geom, manifest):
         st, d, r = self.state, self.d, self.vrng
         ex = package.extra
@@ -1635,3 +1747,5 @@ class RaidSpawns:
                     u.name = self._red_unit_name(f"RAID-E-{rn_['eu']}"); u.pylons = copy.deepcopy(eload); en.append(u.name); self._note_jam(u)
                 manifest.add("enemy_air", eaid_, en, ac=et_)                    # S46: charged to the escort member's own wing and type
         self._raid_asm_triggers(asm, path, pt)
+        if ex.get("setpiece") and standoff and launch is not None:
+            self._spawn_raid_alert(package, launch, tot_s, manifest)          # RAIDALERT: after the SAMs and the raid itself

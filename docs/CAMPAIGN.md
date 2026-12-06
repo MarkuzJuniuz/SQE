@@ -320,6 +320,13 @@ hurt, or Mozdok is under pressure). A raid red judges safe is staged only when n
 2 days, so cutting the bomber fields keeps it away; a desperate red stages it anyway (it still needs an open field to launch). This raid is
 a flown set piece: the SEAD packages that clear its approach fly in the turn before.
 
+The raid opens with both sides already up over the sea. Red puts fighter pairs on patrol on the raid's way in, between the
+bombers' launch point and blue's intercept point and clear of blue's ships and SAMs (one pair at Level 2, two at Level 3), flown
+by fields whose fighters reach and never by the bomber fields' escorts. Blue puts the same number of extra BARCAP pairs on stations
+halfway from the carrier to the intercept point, carrier squadrons first, airborne from the start and relieved like the other patrols.
+Both come out of jets left over after the other patrols and the raid's own flights, so a stretched side flies fewer. When nobody
+flies the mission, the war result counts them too.
+
 The wing's ordinary work is the **land strike**: two Tu-22M3 (four at Level 3 in Syria) with two escorts drop four racks of nine
 OFAB-250 each on a blue supply site, garrison or forward position that no Patriot or HAWK covers, up to once a day at Level 2 and
 twice at Level 3. A strike with nothing to hit, or no jets free, waits for the next turn. The jets a staged carrier raid needs are
