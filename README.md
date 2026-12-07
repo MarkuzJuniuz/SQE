@@ -27,29 +27,19 @@
 
 ## What's changed since then
 
-I wrote the background below back in October 2026 (around v0.41.28). A LOT has changed since then, so here's the short version.
+I wrote the background below back in October 2026. A LOT has changed since then. The big ones:
 
-**The war makes sense now.** The old version had some weird stuff going on. You shoot down a bunch of MiGs, come back to the same target the next day, and the same number of MiGs scramble at you again. Where did they come from? A SAM site you hit yesterday is back to full health today. Red raids crash into each other before they even start. AI flights fly into mountains on the way to the marshal point. SAM sites sitting in the sea. Red losing jets that actually made it home. Only the leader of a red bomb raid dropping bombs while his wingmen just watched.
+**The war makes sense now.** You used to shoot down a bunch of MiGs, come back the next day, and the same number of MiGs scramble at you again. SAM sites healed overnight. Not anymore. Every jet is counted, and if you kill them they're gone until replacements arrive.
 
-That's all fixed. Every jet is counted now. If you kill them, they're gone until replacements arrive. A SAM site that lost its radar stays blind for days. Red doesn't roll dice anymore either, it picks its targets based on how the war is going. It feels like a real war now instead of a slot machine.
+**Red fights back.** Red plans its own war now: bombers at your airfields and your carrier, SEAD at your Patriots, cruise missiles at your runways. Sometimes you're the one defending.
 
-**Red fights back.** Red plans its own war now. It sends bombers at your airfields and your carrier, SEAD packages at your Patriots and HAWKs, and cruise missiles at your runways. Your tankers and AWACS are targets too, so they run when red's fighters come. Every jet in a red raid drops its bombs now, the Tu-22M3s go after your garrisons and supply, and at Level 3 red's Su-30s fly the strikes. Sometimes you're the one defending.
+**Real strike plans.** Every building has a letter, and the kneeboard says how many bombs each one needs and who drops them. Call your wingmen just before the IP and they go for theirs.
 
-**The packages you don't fly act like DCS.** The ones you skip are scored from real all-AI DCS missions: how many jets each side loses, how many bombs hit, how SAMs do. So the war in the background plays out about like it would if you flew it. Level 3 is now a really big, really hard war.
+**Syria!** A second map, Syria 2001, next to the Caucasus.
 
-**Smarter AI.** AI flights go around SAM rings instead of through them. Escorts and TARCAPs sit where the threat comes from. Strikers wait for the SEAD to clear the way. Runways get cratered and closed. The AWACS sits where it can actually see the fight, the guards on the AWACS and tanker stay until their relief shows up, and your wingmen stay out of afterburner on the way so they don't run dry. The front line moves, and the ground fight at the front starts when your CAS flight shows up. Take an airfield and it's yours in 3 days, with its own SAMs and a new squadron.
+**More jets.** The F-14B, A-10A and A-10C II join the F-14B(U), A-10C, F-16C, F-15C and F/A-18C. That's 8 jets to fly.
 
-**Syria!** A second map. Syria, June 2001. Hold the Hatay border from Incirlik, Akrotiri, Larnaca, Jordan and the USS Eisenhower. It starts right after an F-117 strike on the SA-5 sites, and at the higher levels you win by starving the enemy's supply, not by marching to a city. The Caucasus got the same at Levels 2 and 3: march to Sochi, break Russia's supply, or burn Lutorin's plants on the Black Sea coast.
-
-**More jets.** Era Equipment lets you fly the older ones too: the F-14B next to the F-14B(U), the A-10A and the A-10C II next to the A-10C. That's 8 flyable jets with the F-16C, F-15C and F/A-18C.
-
-**Tomcat help (experimental).** An optional script for the F-14: Jester follows your waypoints through the flight and loads your turnpoints from the F10 menu. On a strike with several buildings you get a target waypoint for each one (TGT A, TGT B...), and a Targets menu lets you pick which building becomes the ST.
-
-**Less clicking (experimental).** Click FLY and SQE can start DCS and put you right in the sortie. You can also fly it on your own local dedicated server. In VR, the DCS loading scene can be plain black instead of the Su-27 in its shelter.
-
-**Small stuff.** Four-hour turns, Auto-Skip and Crew Rest, a window that shows how the mission is going while you fly, a better After-Action Report, and Help > Campaign rules if you want to know how the war works.
-
-**Why I keep going.** DCS is beautiful, but once you've learned a jet there's not much left to do. Buy another module and learn that one, or go multiplayer, and multiplayer isn't really my thing. I want a reason to keep flying the jets I already have. Every change above is for that. I want SQE to feel like a real game inside DCS, one you actually want to come back to.
+**Why I keep going.** DCS is beautiful, but once you've learned a jet there's not much left to do. Buy another module, or go multiplayer, and multiplayer isn't really my thing. I want a reason to keep flying the jets I already have. I want SQE to feel like a real game inside DCS, one you actually want to come back to.
 
 Everything else is in docs/CHANGES.md.
 
@@ -71,7 +61,7 @@ So I remembered those Strike Fighters games. Simple randomly generated missions 
 
 That was my original inspiration for this mod. Yes, its code is written by AI. But I’m desperate. I just want “a game” inside DCS. After dozens of prompts I was able to make a… random mission generator BUT not too random. I got the background simulation to run a “war” that tracks enemy aircraft, bases and assets, along with my “squadron” and its coalition. Click FLY and I get waypoints on a kneeboard along with radio channels tuned the way I like it, similar to BMS.
 
-<p align="center"><img src="docs/images/kneeboard/1-comms-times.png" alt="Kneeboard page 1: comms and times" width="32%"> <img src="docs/images/kneeboard/2-fuel-codes-package.png" alt="Kneeboard page 2: fuel, codes and package" width="32%"> <img src="docs/images/kneeboard/3-other-threats-intel.png" alt="Kneeboard page 3: threats and intel" width="32%"></p>
+<p align="center"><img src="docs/images/kneeboard/1-comms-times.png" alt="Kneeboard page 1: comms and times" width="32%"> <img src="docs/images/kneeboard/2-fuel-codes-package.png" alt="Kneeboard page 2: fuel, codes, bomb plan per building and package" width="32%"> <img src="docs/images/kneeboard/3-other-threats-intel.png" alt="Kneeboard page 3: threats and intel" width="32%"></p>
 
 At first OMG IT’S WORKING! Flies well with VR too! And the enemies are always where they should be! And I’m on a package of flights with a mission.
 
@@ -147,6 +137,7 @@ Creator: MarkuzJuniuz, markuzjuniuz@protonmail.com
 * **What the MissionScripting.lua option does**: DCS blocks `io` and `lfs` in mission scripts, which SQE needs to read your sortie results. With the setting on, SQE comments out
   those sanitizing lines in your own `MissionScripting.lua` when it starts (a backup is saved beside it) and restores the file when it closes. It changes nothing else. DCS updates and repairs can
   overwrite the file, which is why SQE re-applies the change at every start. If you play multiplayer, close SQE first so the file is unmodified.
+* The experimental **Black VR Scene** setting (off by default) changes one more DCS file, `Scripts\DemoScenes\sceneVR.lua`, and puts the original back when that DCS or SQE closes.
 * Use at your own risk; there is no warranty.
 
 ## Inspiration
