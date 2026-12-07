@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.813, call your wingmen before the IP
+Page 2 of the kneeboard now says to call "Complete mission and rejoin" just before the IP, not at or after it. Tested in DCS: called before, Two hits each of his planned buildings; called after, he puts every bomb on the last one.
+
 ## v0.41.812, your wingmen make one pass
 On a strike you fly, your AI wingmen no longer have a second bombing order on your TGT point after their planned drops. They bomb their own buildings (or the runway) once, and no longer come round again for building A. If you run late they still drop up to 30 minutes after your planned target time (was 10); stand-off JSOW strikes keep their short window.
 
