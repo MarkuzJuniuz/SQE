@@ -108,6 +108,7 @@ COVER_ZONE_NM = 20            # v0.41.0: a TARCAP / escort engages inside this c
 SLAM_AIMS = 2                # v0.41.309: aim points (buildings) of a SLAM-ER launch, a missile each per jet's two (the Standoff Strike kit carries two AGM-84H a jet)
 SLAM_ATTACK_S = 240           # the SLAM-ER launch window after the launch point's ETA, then return fire. Was 90 (v0.41.309; XO's run fired its four in 20 s). v0.41.362: 240 (judgment call): XO's run 2026-11-10 22-33-46 reached the SLAM point about 95 s after the window closed, the marshal exit costing about 55 s; 240 is that plus margin. The JSOW window is 240 too
 LATE_ATTACK_S = 600           # v0.41.16: an AI strike flight drops only within this of its TOT
+PERSON_WING_LATE_S = 1800     # a person's AI wingmen drop within this of the planned TGT time: a person keeps looser time than an AI flight (judgment call)
 RAMP_CLUSTER_M = 250          # v0.41.328: the parking slots this close to the ramp middle give the pass its heading (judgment call: the parked jets stood in about 300 m)
 RUNWAY_AIM_STEP_M = 500        # UNUSED in effect since S138b (v0.41.548: one aim point, offset 0); was, S70: an AI runway strike's plain Bombing aim points lie this far apart along the runway axis, about the airfield reference point (judgment call: inside the hook's 2,600 m half-length rectangle, a few hundred metres apart so the bombs make separate craters)
 RAMP_AXIS_MIN_M = 150          # v0.41.326: a ramp line shorter than this is bombed from any heading (judgment call)
@@ -3299,7 +3300,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                         if kit_ in JSOW_FLIGHT_KITS:                         # the stand-off kits: the EWR strike's / the runway crater's JSOW / PEN tasks (a launch point is not needed for a Bombing task on a point)
                             self._jsow_tasks(wp, f, armor, package, ip_hum_.eta_s)
                         else:
-                            wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + LATE_ATTACK_S)
+                            wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + PERSON_WING_LATE_S)
                         wingmen_tasked_at_ip = len(wp.tasks) > task_count_before
                     # the IP tasks are the wingmen's whole attack: one more Bombing All here sent them round again on building A
                     if w.action == "BOMB" and not wingmen_tasked_at_ip:
