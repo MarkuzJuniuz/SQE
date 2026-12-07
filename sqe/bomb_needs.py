@@ -23,7 +23,7 @@ HIT_DAMAGE = {"MK82": 294, "MK84": 1447}
 
 # Which warhead each bomb carries. Mk-82 class: 500 lb (GBU-38 JDAM, GBU-12 laser, Mk-82 dumb), measured with the GBU-38. Mk-84 class: 2,000 lb (GBU-31 JDAM,
 # GBU-10 laser), measured with the GBU-31(V)1. GBU-27 (F-117A): a BLU-109 penetrator, NOT measured; counted as Mk-84 class (judgment call: the same 2,000 lb
-# bomb body, less explosive; queue item for a probe).
+# bomb body, less explosive). No probe needed: the F-117A only strikes SAM sites, EWRs and runways (`f117.objectives`), never a site with buildings.
 BOMB_WARHEAD = {"GBU-38": "MK82", "GBU-12": "MK82", "GBU-54": "MK82", "Mk-82": "MK82",
                 "GBU-31": "MK84", "GBU-10": "MK84", "GBU-24": "MK84", "Mk-84": "MK84", "GBU-27": "MK84"}
 

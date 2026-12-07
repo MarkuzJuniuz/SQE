@@ -13,7 +13,7 @@ from dcs import mapping, task
 from . import threatmap as tm
 from . import samtier
 from .aircraft import AIRCRAFT
-from .loadouts import JSOW_PER_JET, JDAM_JETS, PEN_PER_JET, gbu_count
+from .loadouts import JSOW_PER_JET, JDAM_JETS, LGB_JETS, PEN_PER_JET, gbu_count
 from . import profiles
 from . import bomb_needs, building_marks
 from .models import SEAD_AIMS, AssetKind, ObjectiveType, Role
@@ -665,10 +665,8 @@ class StrikeTasks:
         site spreads its bombs over the site's buildings. BOMBSPER (XO 2026-12-06, "1 each tgt? Pairs?"): each building gets the bombs it needs (`bomb_needs`, measured on the
         server box), the cheapest first while the jets' bombs last (`bomb_needs.plan`, `_bomb_plan`): one Bombing task per building and DCS Expend step, the last one `All`
         (the remainder). Group attack: every attacking jet drops the task's count on the same building. Each task stops at `stop_s`. None = today's single task: not a
-        plain-GBU strike on a supply site, fewer than two buildings known, or nothing to drop."""
-        o_ = package.objective
-        if (f.role != Role.STRIKE or f.tag or getattr(f, "kit", "") or f.aircraft not in JDAM_JETS or o_.type != ObjectiveType.STRIKE
-                or o_.aim in ("RUNWAY", "STANDOFF", "SWEEP") or w.name == "SLAM"):
+        strike whose bombs are spread (`_spreads_bombs`), fewer than two buildings known, or nothing to drop."""
+        if f.tag or w.name == "SLAM" or not self._spreads_bombs(package, f):
             return None
         bomb_plan = self._bomb_plan(package, f)
         if bomb_plan is None or not bomb_plan["ai"]:
@@ -682,6 +680,29 @@ class StrikeTasks:
             for step in bomb_needs.expend_steps(each):
                 out.append(self._stopped_bombing(x_, y_, EXPEND_OF_STEP[step], stop_s, alt_m))
         return out
+
+    def _spreads_bombs(self, package, f) -> bool:
+        """Whether the AI's bombs of this flight go on several buildings of the target: a plain GBU strike. A JDAM flight always does (BOMBSPER).
+        LGBSPREAD (box probe 2026-12-07): a laser-bomb flight (`LGB_JETS`) destroys more spread out too, but DCS flew its second aim as another pass (about 4:45 more
+        over the target), so it spreads only where no live SAM site covers the target. Dumb bombs are not spread: in the same probe spreading them destroyed no more."""
+        objective = package.objective
+        if f.role != Role.STRIKE or getattr(f, "kit", "") or objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+            return False
+        if f.aircraft in JDAM_JETS:
+            return True
+        return f.aircraft in LGB_JETS and not self._sam_covers_target(objective.target_id)
+
+    def _sam_covers_target(self, target_id) -> bool:
+        """Whether a live red SAM site of 5 nm reach or more has the target inside its ring plus a run-in margin: the test an A-10 supply strike passes
+        (`packages._a10_supply_strike`; a site SEAD only blinded still counts)."""
+        from .packages import A10_RUNIN_NM
+        asset = self.state.assets.get(target_id)
+        if asset is None:
+            return True
+        for site, ring_m in tm.rings(self.state, min_range=5):
+            if dist(site.x, site.y, asset.x, asset.y) <= ring_m + A10_RUNIN_NM * NM:
+                return True
+        return False
 
     def _bomb_attackers(self, f) -> int:
         """BOMBSPER: the jets of a flight that drop on the AI's bomb tasks: every jet of an AI flight; the person's AI wingmen in the person's own flight."""
@@ -761,7 +782,7 @@ class StrikeTasks:
                 lives = bomb_needs.site_lives(kinds)
                 start_lives = list(lives)
             attackers = self._bomb_attackers(f)
-            spread = f.aircraft in JDAM_JETS and not getattr(f, "kit", "") and package.objective.aim not in ("RUNWAY", "STANDOFF", "SWEEP")
+            spread = self._spreads_bombs(package, f)
             person = f.is_player and not self.o.player_is_ai
             # TANKPAIR: two soft tanks close together take one 2,000 lb bomb at their midpoint; the pair joins the site as an aim of its own (after the letters)
             pairs = []
