@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.815, a Qt font warning gone
+SQE no longer prints "QFont::setPointSize" warnings in the console when you use a list or a number box. The windows look the same.
+
 ## v0.41.814, your wingmen fire their SLAM-ERs
 On a Standoff Strike you fly, your AI wingmen now have a real launch order: call "Complete mission and rejoin" just before the IP and they fire their SLAM-ERs at the buildings page 2 of the kneeboard names. The kneeboard no longer lists bombs on this job; your jets carry none. EWR stand-off strikes get the same order.
 

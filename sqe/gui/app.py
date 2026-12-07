@@ -93,7 +93,7 @@ class OverviewPage(QWidget):
         c.layout().addWidget(self.phase)
         self.txt = QTextBrowser(); self.txt.setFrameShape(QFrame.NoFrame); self.txt.setStyleSheet("background:transparent;border:none;")   # v0.41.149: Background and Intent, scrollable, collapsible
         c.layout().addWidget(self.txt, 1)
-        self.now = QLabel(); self.now.setWordWrap(True); self.now.setStyleSheet("font-size:14px;"); c.layout().addWidget(self.now)              # the Now line stays pinned at the bottom, open or closed
+        self.now = QLabel(); self.now.setWordWrap(True); self.now.setStyleSheet("font-size:10.5pt;"); c.layout().addWidget(self.now)              # the Now line stays pinned at the bottom, open or closed
         self._sit_open = True; self._st = None; self.get_settings = _no_value; self.get_session = _no_value; self._left = left; self._sit_card = c
         gc = card(); left.addWidget(gc, 1)                                 # v0.41.149: the detail tabs (they replaced the one long sector list)
         self.dtabs = QTabWidget(); gc.layout().addWidget(self.dtabs)
@@ -775,7 +775,7 @@ class MainWindow(QMainWindow):
         lay = QHBoxLayout(root); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         side = QFrame(); side.setObjectName("sidebar"); side.setFixedWidth(210); lay.addWidget(side)
         sl = QVBoxLayout(side); sl.setContentsMargins(14, 18, 14, 14); sl.setSpacing(4)
-        lg = QLabel("SQE"); lg.setStyleSheet(f"font-size:30px;font-weight:800;color:{theme.BLUE};"); sl.addWidget(lg)
+        lg = QLabel("SQE"); lg.setStyleSheet(f"font-size:22.5pt;font-weight:800;color:{theme.BLUE};"); sl.addWidget(lg)
         sub = QLabel("Squadron Campaign Engine"); sub.setObjectName("small"); sl.addWidget(sub); sl.addSpacing(18)
         self.stack = QStackedWidget()
         self.p_over, self.p_miss, self.p_forces, self.p_pilot, self.p_log = OverviewPage(), MissionsPage(self), ForcesPage(), PilotPage(), LogPage()

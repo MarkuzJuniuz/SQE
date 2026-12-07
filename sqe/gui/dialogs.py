@@ -684,9 +684,9 @@ class DebriefDialog(QDialog):
         t = QLabel("Debrief"); t.setObjectName("title"); lay.addWidget(t)
         if out["status"] != "ACTIVE":
             b = QLabel("CAMPAIGN VICTORY" if out["status"] == "VICTORY" else "CAMPAIGN LOST"); b.setObjectName("h2")
-            b.setStyleSheet(f"color:{theme.GREEN if out['status'] == 'VICTORY' else theme.RED}; font-size:20px;"); lay.addWidget(b)
+            b.setStyleSheet(f"color:{theme.GREEN if out['status'] == 'VICTORY' else theme.RED}; font-size:15pt;"); lay.addWidget(b)
         c = card(); lay.addWidget(c)
-        story = QLabel(out["story"].replace("\n", "<br>")); story.setWordWrap(True); story.setStyleSheet("font-size:14px;")
+        story = QLabel(out["story"].replace("\n", "<br>")); story.setWordWrap(True); story.setStyleSheet("font-size:10.5pt;")
         c.layout().addWidget(story)
         pi = out.get("pilot") or {}
         if pi:
