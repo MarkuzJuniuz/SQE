@@ -167,6 +167,9 @@ NATIVE_ECM = {"F-15C"}         # jets with a jammer that switch DCS's ECM on ove
 AAM_WEAPONS = 264241152       # DCS weapon flags: air-to-air missiles (a Fighter Sweep's RTB when out of ammo)
 # DCS weapon flags for "RTB when out of ammo": bombs (guided, iron, cluster), air-to-ground missiles (HARM, JSOW, Maverick) and rockets.
 # Not guns and not air-to-air missiles, so a flight goes home once its air-to-ground load is gone.
+# S258 (rig 2026-12-07): the F-14B got AWACS tracks on its TID on the frequency its own kneeboard lists for that AWACS
+LINK4_AWACS_LINE = ("Link 4 (the AWACS picture on the TID): the AWACS frequency is on your jet's kneeboard page TACTICAL DATALINK SYSTEMS. "
+                    "Set it on the DATA LINK panel (ON, TAC).")
 A2G_WEAPONS = 14 | 240 | 768 | 4161536 | 30720
 # Air-to-ground jets whose loadouts carry radar missiles (AIM-120, AIM-54; checked in loadouts.py): after the attack they may shoot back.
 ECM_READ = {"F-16C", "A-10C", "A-10C2"}      # jets whose jammer `data/sqe_ecm_export.lua` can read (both A-10C keys fly DCS's A-10C II)
@@ -1050,6 +1053,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         awacs_line = self._awacs_picture_line(tx, ty)
         if awacs_line:
             x["awacs_line"] = awacs_line
+        # S258: DCS makes each AWACS a Link 4 host by itself, on a frequency it picks (the ActivateLink4 command is refused on aircraft), so the card says where the F-14B finds it
+        if pf.aircraft == "F-14B" and not o.player_is_ai and any(s.slot == "AWACS" for s in package.support):
+            x["link4_line"] = LINK4_AWACS_LINE
         text = brief.build_text(st, package, tl, plan, self.rng, (tx, ty), x)
         m.set_description_text(text["full"])
         m.set_description_bluetask_text(text["blue_task"])
@@ -1093,7 +1099,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                    "numbering": (("0 for the start point, then 1, 2, 3, HB = landing. IP / ST / DP / HA are navigation target points (DP = CAP2, ST = the package target, HA = the hostile area); every other point is on this card only" if self._f14ab else
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
-                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata, "cbu_aim": cbu_aim,
+                   "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "link4_line": x.get("link4_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata, "cbu_aim": cbu_aim,
                    "buildings": (self._building_rows(tx, ty) if tdata else []), "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb, "slam_note": self._slam_note,
                    "others": [{"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],

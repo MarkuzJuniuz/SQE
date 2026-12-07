@@ -218,6 +218,8 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
         com.append(f"AWACS: its calls reach you only while a radio is tuned to {x['tune_mhz']:.3f} MHz.")
     if x.get("awacs_line"):
         com.append(x["awacs_line"])                     # AWACSREACH step 6a
+    if x.get("link4_line"):
+        com.append(x["link4_line"])                     # S258
     if x.get("ecm_player") == "f10":
         com.append("ECM: your jet's jammer cannot be read by the mission. Press F10 > Other > SQE ECM Switch each time you flip it; SQE trusts that call (it starts off). If SQE and your jet disagree, switch the jet's ECM off and press SQE ECM OFF. Shutting the engines down clears it and the menu item returns when you start up again.")
     elif x.get("ecm_player") == "live":
