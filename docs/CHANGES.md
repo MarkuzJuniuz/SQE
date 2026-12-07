@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.818, AI laser bombs hit
+AI flights with laser bombs (F-14B, F/A-18C, F-117A) turned for home the moment their last bomb left, so the bombs lost their laser and fell tens to hundreds of metres off. They now fly on past the target until the bombs are down.
+
 ## v0.41.817, your F-14B wingmen bomb again
 On a strike you fly in the plain F-14B, your AI wingmen had no attack order: it sat on the IP, which is not one of the jet's three waypoints. It is on PUSH now. Call "Complete mission and rejoin" just before the IP, as page 2 of the kneeboard says, and they bomb their buildings.
 
