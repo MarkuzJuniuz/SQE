@@ -178,7 +178,7 @@ Blue's CAS and strike work lowers red's force in a sector and lowers its Force I
 blue holds a sector in front of a red airfield and red has nothing organised there, **the airfield falls**: it and its
 ground units go down for good, its jets withdraw to the nearest standing red field with 30% lost, and its depots and fuel
 farms change sides with their stock. The field becomes yours step by step: AAA and a HAWK battery the first night, a Patriot battery the second,
-and a new squadron of your own on the third day. The next push waits for that: the takeover is 3 days (1 day on Level 1 in Syria), and red's own attacks wait 3.
+and a new squadron of your own on the third day. The next push waits for that: the takeover is 3 days (on the Caucasus 2 at Level 2 and 6 at Level 3; 1 on Level 1 in Syria), and red's own attacks wait 3.
 
 ### The Force Index
 
@@ -348,11 +348,11 @@ the carrier is sunk, its aircraft are moved to land fields (any that cannot be p
 * **Victory** (Caucasus; Syria's is in section 10): the ground war, where you take **Sochi** (Levels 1 and 2) or **Sochi and Krymsk** (Level 3); at Levels 2 and
   3 the red counter-force that arrives must also be beaten. At Levels 2 and 3 there are two more ways to win: destroy all of **Lutorin's Works on the Black Sea
   coast** (below), or break **red's supply**: its Force Index (section 5) at or below 40% for **three nights in a row** (the Overview shows how close it is in a
-  word: distant, approaching, close, under way). Jet counts alone do not win the war. With nobody flying (v0.41.781, 120 simulated wars a level) a Caucasus war
-  is won in about 11 days at Level 1 and 15 at Level 2; at Level 3 about seven in ten are won, in about five weeks, and the rest are lost to the supply
-  collapse below, in the second week. Your flying is what tips it.
+  word: distant, approaching, close, under way). Jet counts alone do not win the war. With nobody flying (v0.41.781, Level 3 v0.41.822; 120 simulated wars a level) a Caucasus war
+  is won in about 11 days at Level 1 and 15 at Level 2; at Level 3 about three in four are won, in about six weeks, and the rest are lost to the supply
+  collapse below, mostly in the third week. Your flying is what tips it.
 * **Defeat** is any of: the coalition's air component falls below 15% of its authorised strength, **3 of your airfields
-  have fallen**, or (Caucasus) your supply collapses: your **Force Index** is at 60% or less on **three nights running** and Washington calls the war off. The
+  have fallen**, or (Caucasus) your supply collapses: your **Force Index** is at 60% or less (50% at Level 3) on **three nights running** and Washington calls the war off. The
   Overview warns while it is that low and counts the days; one better day starts the count again. It is mostly a Level 3 danger, in the first weeks, when red's
   raids hit your fuel and depots. A sunk carrier does not count as a fallen field (its aircraft land elsewhere; the carrier group sails back in after 7
   days).
@@ -364,11 +364,11 @@ On this coast it is made with water drawn from the deep Black Sea, which holds n
 an intake running down into the deep: **Adler** (beside Sochi-Adler), two at **Tuapse** (the refinery and the port), **Gelendzhik** and **Novorossiysk**. They work
 as Syria's do (section 10, "Lutorin Works"): special targets struck with SLAM-ER stand-off weapons, two rebuild teams that take about a month a plant, counted as
 red supply sites in the Force Index (42 at Levels 2 and 3: 12 fixed sites, 5 works and 25 road sites), and the war is won when every plant is destroyed and
-stays destroyed 11 days at Level 2, 12 at Level 3. What is different here:
+stays destroyed 11 days at Level 2, 18 at Level 3. What is different here:
 
 * **A plant in a city you take is yours for good.** When an airfield falls, a plant within 10 km of it is in coalition hands: it stops working and is never
   rebuilt, even if red retakes the field. Adler goes with Sochi-Adler, and at Level 3 Gelendzhik with its field.
-* **They feed Russia's push strongly at Level 2 and only a little at Level 3**, where the army group has its own supply. Red's push and raids are stronger while
+* **They feed Russia's push strongly at Level 2 and less at Level 3**, where the army group has its own supply. Red's push and raids are stronger while
   the plants stand.
 * **No idle surge, no Tactical Edge.** The war runs on its own: red does not press harder when you skip turns, and your sorties do not raise the odds of the AI's jobs. Your flying counts as part of the war through what you really destroy and defend. (The code for both is kept but switched off.)
 
