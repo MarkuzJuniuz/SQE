@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.819, the Tomcat's AWACS picture
+The F-14B can show the AWACS picture on its TID over Link 4: the briefing and kneeboard now say where to find the AWACS frequency (your jet's own kneeboard page Tactical Datalink Systems). The carrier stays on 336.0.
+
 ## v0.41.818, AI laser bombs hit
 AI flights with laser bombs (F-14B, F/A-18C, F-117A) turned for home the moment their last bomb left, so the bombs lost their laser and fell tens to hundreds of metres off. They now fly on past the target until the bombs are down.
 
