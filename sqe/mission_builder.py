@@ -1094,7 +1094,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                                   f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
                    "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
                    "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata, "cbu_aim": cbu_aim,
-                   "buildings": (self._building_rows(tx, ty) if tdata else []), "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb,
+                   "buildings": (self._building_rows(tx, ty) if tdata else []), "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb, "slam_note": self._slam_note,
                    "others": [{"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
                                "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
                    "intel": [l_.replace(" are within reach of the target area and may be sent to reinforce.", " may reinforce.").replace(" are on cockpit alert and may launch to help.", " on alert, may launch.") for l_ in self._intel],
@@ -1733,9 +1733,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._bomb_dumb = False
         self._bomb_pairs = []
         self._aim_table = None
+        self._slam_note = ""
         if pf is None or not pf.is_player or self.o.player_is_ai or pf.role != Role.STRIKE or not self._bld_letters:
             return
         if self._bld_letters_target != package.objective.target_id:
+            return
+        if getattr(pf, "kit", "") == "SLAM":                   # STANDOFFWING: no bombs to plan, only which buildings your wingmen's missiles go to
+            self._slam_note = self._slam_card_note(pf)
             return
         bomb_plan = None
         others = []                                  # FOURSHIP: the package's other strike flights on this site (a second element), each with its plan
@@ -1747,11 +1751,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if bomb_plan is None or bomb_plan["letters"] != len(self._bld_letters):
             return
         attackers = bomb_plan["attackers"]
-        wingmen = "Two"
-        if attackers == 2:
-            wingmen = "Two, Three"
-        if attackers >= 3:
-            wingmen = "Two-Four"
+        wingmen = self._wingmen_words(attackers)
         # the PLAN words per aim: a letter ("A"), or a pair aim ("A/B", TANKPAIR: one 2,000 lb bomb between two soft tanks)
         aim_parts = {}
         pair_xy = {}
@@ -1826,6 +1826,42 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             line = line + " %s carries %s (%d each)." % (other["callsign"], other_bombs, other["per_jet"])
         self._bomb_line = line
         self._aim_table = self._make_aim_table(package, pf, bomb_plan, others)
+
+    def _wingmen_words(self, attackers) -> str:
+        """The card's name for your AI wingmen: "Two", "Two, Three" or "Two-Four"."""
+        if attackers == 2:
+            return "Two, Three"
+        if attackers >= 3:
+            return "Two-Four"
+        return "Two"
+
+    def _slam_card_note(self, pf) -> str:
+        """STANDOFFWING: the line under the card's building list on your SLAM-ER strike: which lettered buildings your wingmen's missiles go to (the aims of their IP
+        tasks, `_slam_buildings`) and which are left for you. "" when you fly alone."""
+        attackers = self._bomb_attackers(pf)
+        if attackers == 0:
+            return ""
+        aims = self._slam_buildings(self._bld_letters_target)
+        theirs = []
+        yours = []
+        for letter, x_, y_ in self._bld_letters:
+            if (x_, y_) in aims:
+                theirs.append(letter)
+            else:
+                yours.append(letter)
+        verb = "fires"
+        if attackers > 1:
+            verb = "each fire"
+        shots = []
+        for letter in theirs:
+            if not shots:
+                shots.append("1 SLAM-ER at " + letter)
+            else:
+                shots.append("1 at " + letter)
+        note = "%s %s %s on Complete mission and rejoin, called just before the IP." % (self._wingmen_words(attackers), verb, " and ".join(shots))
+        if yours:
+            note = note + " Yours: " + ", ".join(yours) + "."
+        return note
 
     def _cbu_card(self, package, pf):
         """VEHCLUMP (XO 2026-12-06: "Clumped vehicles only for missions where vehicles are the point"; Q1/1: the card and a mark for the person, the AI keeps its zone
@@ -3262,10 +3298,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 ip_cas_ip_ = ws_[tg_i - 1]
         # S76 (XO 2026-11-13): a person's flight with a specific ground target (a STRIKE package: runway, depot / supply site, EWR) also gets the AI's attack task on its IP, for the AI wingmen
         # (whether DCS runs a waypoint task for the wingmen of a human lead is untested; the one-hit runway crater is the fallback). Not CAS, not DEAD / SEAD (their tasks hang on a launch point a
-        # person's route does not have), not the SLAM stand-off strike. The route itself is unchanged; the TGT point's own task below is added only when the IP got none.
+        # person's route does not have). The route itself is unchanged; the TGT point's own task below is added only when the IP got none.
+        # STANDOFFWING: the SLAM stand-off strike too: its launch point is far short of the target, so a task on TGT was no launch at all.
         ip_hum_ = None
-        if (f.is_player and not o.player_is_ai and f.role == Role.STRIKE and not f.tag and package.objective.type == ObjectiveType.STRIKE
-                and getattr(f, "kit", "") != "SLAM"):
+        if f.is_player and not o.player_is_ai and f.role == Role.STRIKE and not f.tag and package.objective.type == ObjectiveType.STRIKE:
             ws_ = list(wps[first:])
             tg_i = next((k for k, w_ in enumerate(ws_) if w_.name == "TGT" and w_.action == "BOMB"), None)
             if tg_i is not None and tg_i >= 1 and ws_[tg_i - 1].name in ("IP", "LOW") and ws_[tg_i].eta_s is not None:
@@ -3297,7 +3333,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                         kit_ = getattr(f, "kit", "")
                         wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
                         task_count_before = len(wp.tasks)
-                        if kit_ in JSOW_FLIGHT_KITS:                         # the stand-off kits: the EWR strike's / the runway crater's JSOW / PEN tasks (a launch point is not needed for a Bombing task on a point)
+                        if kit_ == "SLAM":
+                            # STANDOFFWING: no return-fire task after it: that would hold your wingmen's weapons for the rest of the flight
+                            wp.tasks += self._slam_launch_tasks(package, ip_hum_, ip_hum_.eta_s + PERSON_WING_LATE_S)
+                        elif kit_ in JSOW_FLIGHT_KITS:                       # the stand-off kits: the EWR strike's / the runway crater's JSOW / PEN tasks (a launch point is not needed for a Bombing task on a point)
                             self._jsow_tasks(wp, f, armor, package, ip_hum_.eta_s)
                         else:
                             wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + PERSON_WING_LATE_S)

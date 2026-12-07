@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.814, your wingmen fire their SLAM-ERs
+On a Standoff Strike you fly, your AI wingmen now have a real launch order: call "Complete mission and rejoin" just before the IP and they fire their SLAM-ERs at the buildings page 2 of the kneeboard names. The kneeboard no longer lists bombs on this job; your jets carry none. EWR stand-off strikes get the same order.
+
 ## v0.41.813, call your wingmen before the IP
 Page 2 of the kneeboard now says to call "Complete mission and rejoin" just before the IP, not at or after it. Tested in DCS: called before, Two hits each of his planned buildings; called after, he puts every bomb on the last one.
 

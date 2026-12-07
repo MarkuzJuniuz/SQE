@@ -296,7 +296,8 @@ def render_pages(outdir, ctx: dict) -> list:
             f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
             for building in ctx["buildings"]:
                 f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
-            f.line("Designate a building, then Wingman > Engage > My Target.", color=DIM)
+            # STANDOFFWING: on a SLAM-ER strike with wingmen the note says which buildings their missiles go to
+            f.line(ctx.get("slam_note") or "Designate a building, then Wingman > Engage > My Target.", color=DIM)
     f.band("BULLSEYE")
     f.row([(0, ctx["bullseye"])])
     l16 = not ctx.get("link16_off")                  # S103a: a campaign with Link 16 off has no STN column
