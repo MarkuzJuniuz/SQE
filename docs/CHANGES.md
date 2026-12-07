@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.816, laser bombs spread over quiet targets
+On a supply strike where no live SAM site covers the target, F-14B flights with laser bombs (your AI wingmen too) now aim at several buildings instead of putting every bomb on one, and the kneeboard's bomb plan says who takes which. They fly a second pass to do it, so under a SAM site they still drop everything in one.
+
 ## v0.41.815, a Qt font warning gone
 SQE no longer prints "QFont::setPointSize" warnings in the console when you use a list or a number box. The windows look the same.
 
