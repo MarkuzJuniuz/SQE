@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.820, easier to read code
+The function that tells each AI fighter flight how to fight was split into nine small named steps, one for each kind of flight and circle. Nothing changes in play: 148 test missions come out identical.
+
 ## v0.41.819, the Tomcat's AWACS picture
 The F-14B can show the AWACS picture on its TID over Link 4: the briefing and kneeboard now say where to find the AWACS frequency (your jet's own kneeboard page Tactical Datalink Systems). The carrier stays on 336.0.
 
