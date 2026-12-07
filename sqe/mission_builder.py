@@ -1766,6 +1766,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 words = "%s %d" % (other["callsign"], each)           # in the element's own bombs: the totals line names them
                 if other["attackers"] > 1:
                     words = words + " each"
+                if key in other.get("backup_keys", []):           # BACKUPAIM: spare bombs on your building, in case you miss
+                    words = words + " backup"
                 aim_parts.setdefault(self._aim_name(other, key), []).append(words)
         for flight_plan in [bomb_plan] + others:
             for key in range(flight_plan["letters"], len(flight_plan["site"])):
@@ -1918,7 +1920,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """AIMTABLE: one flight's row: its DCS group name (the callsign), element, jets, bombs, and its plan by letter."""
         plan_rows = []
         for key, each in flight_plan["ai"]:
-            plan_rows.append({"letter": self._aim_name(flight_plan, key), "bombs_per_jet": each})
+            row = {"letter": self._aim_name(flight_plan, key), "bombs_per_jet": each}
+            if key in flight_plan.get("backup_keys", []):          # BACKUPAIM: a backup on the person's building
+                row["backup"] = True
+            plan_rows.append(row)
         you_rows = []
         for key, bombs in flight_plan["you"]:
             you_rows.append({"letter": self._aim_name(flight_plan, key), "bombs": bombs})

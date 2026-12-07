@@ -132,13 +132,17 @@ def bombs_needed(type_id, warhead) -> int:
     return max(1, hits)
 
 
-def plan(needs, attackers, per_jet) -> list:
+def plan(needs, attackers, per_jet, backups=()) -> list:
     """Which buildings a group's bombs go on, and how many each jet drops on each. `needs` = [(key, bombs needed)] in letter order; `attackers` = the jets
     that drop (group attack: every one of them drops the task's count on the same building); `per_jet` = the bombs each carries.
     The debrief counts buildings, so the cheapest buildings come first (a tie keeps letter order); each gets enough per jet for its need while the bombs
-    last. What is left goes on the cheapest building still standing (partial damage), else on the last one planned.
-    -> [(key, bombs per jet)] in letter order; every jet's bombs are planned (the counts add up to `per_jet`). [] when there is nothing to drop."""
-    if attackers < 1 or per_jet < 1 or not needs:
+    last. What is left goes on the cheapest building still standing (partial damage), then on the `backups` ([(key, bombs needed)], BACKUPAIM: the
+    person's own buildings, in case the person misses), each its need per jet while the bombs last; anything still left on the last one planned.
+    -> [(key, bombs per jet)], the needs' rows in letter order, then the backup rows; every jet's bombs are planned (the counts add up to `per_jet`).
+    [] when there is nothing to drop."""
+    if attackers < 1 or per_jet < 1:
+        return []
+    if not needs and not backups:
         return []
     ranked = []
     for index, (_key, need) in enumerate(needs):
@@ -159,12 +163,34 @@ def plan(needs, attackers, per_jet) -> list:
                 given[index] = left
                 left = 0
                 break
+    # BACKUPAIM: the bombs no standing building needs go on the person's buildings, so a miss of the person's is covered
+    backup_rows = []
+    needed_keys = set()
+    for key, _need in needs:
+        needed_keys.add(key)
+    for key, need in backups:
+        if left <= 0:
+            break
+        if key in needed_keys:          # still standing after the person's bombs: already planned above
+            continue
+        each = need // attackers
+        if need % attackers:
+            each += 1
+        if each > left:
+            each = left
+        backup_rows.append([key, each])
+        left -= each
     if left > 0 and given:
         last_index = max(given)
         given[last_index] += left
+        left = 0
+    if left > 0 and backup_rows:
+        backup_rows[-1][1] += left
     out = []
     for index in sorted(given):
         out.append((needs[index][0], given[index]))
+    for key, each in backup_rows:
+        out.append((key, each))
     return out
 
 
@@ -227,16 +253,30 @@ def _after_drops(lives, rows, jets, warhead, pairs=()) -> list:
     return after
 
 
-def plan_element(lives, warhead, per_jet, attackers, person, spread=True, pairs=()):
+def backup_needs(start_lives, indices, warhead) -> list:
+    """BACKUPAIM: [(index, direct hits needed)] for the buildings `indices` (the person's own), from their life at mission start, in letter order."""
+    damage = HIT_DAMAGE.get(warhead) or 1
+    out = []
+    for index in sorted(indices):
+        life = start_lives[index]
+        hits = life // damage
+        if life % damage:
+            hits += 1
+        out.append((index, max(1, hits)))
+    return out
+
+
+def plan_element(lives, warhead, per_jet, attackers, person, spread=True, pairs=(), backups=()):
     """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"): one flight's share of a
     site, planned on what the flights before it leave standing. `lives` = each building's life still left (`site_lives`, less the earlier flights' hits);
     `attackers` = the jets that fly the group's bomb tasks (the person's AI wingmen in the person's own flight); `person` = the person drops his own bombs
     too, on what his wingmen leave; `spread` = False for a flight whose AI bombs all go on building A, the single task (not a JDAM jet).
     TANKPAIR: `pairs` (`pair_aims`, for this warhead) are planned as aims of their own: a row's key len(lives) + n is pair n.
+    BACKUPAIM: `backups` (`backup_needs`) take the AI's bombs no standing building needs.
     -> (the AI's rows [(key, bombs per jet)], the person's rows [(key, bombs)], the lives left after both)."""
     ai_rows = []
     if attackers > 0 and spread:
-        ai_rows = plan(plan_needs(lives, warhead, pairs), attackers, per_jet)
+        ai_rows = plan(plan_needs(lives, warhead, pairs), attackers, per_jet, backups)
     elif attackers > 0:
         ai_rows = [(0, per_jet)]
     after = _after_drops(lives, ai_rows, attackers, warhead, pairs)
