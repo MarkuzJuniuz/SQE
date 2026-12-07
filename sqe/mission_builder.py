@@ -3306,12 +3306,19 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             tg_i = next((k for k, w_ in enumerate(ws_) if w_.name == "TGT" and w_.action == "BOMB"), None)
             if tg_i is not None and tg_i >= 1 and ws_[tg_i - 1].name in ("IP", "LOW") and ws_[tg_i].eta_s is not None:
                 ip_hum_ = ws_[tg_i]
+        # F14BWING (XO 2026-12-07, "Im ok pushing the order on push"): your plain F-14B keeps only three route points as waypoints and the IP is not one of them, so a task
+        # on the IP left the group with it (`_f14ab_scheme`). Its wingmen's order goes on PUSH, which the jet keeps.
+        order_point = "IP"
+        if self._f14ab_player(f):
+            for w_ in wps[first:]:
+                if w_.name == "PUSH":
+                    order_point = "PUSH"
         has_letters = False
         for w in wps:
             if w.name.startswith("TGT "):
                 has_letters = True
         wingab_ = self._wingab_points(f, g, wps[first:])
-        wingmen_tasked_at_ip = False
+        wingmen_tasked = False
         for w in wps[first:]:
             wp = g.add_waypoint(pt(w.x, w.y), w.alt_ft * FT, w.speed_kts * KPH, w.name)
             if w.rad:
@@ -3329,7 +3336,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     if nm:
                         wp.name = nm
                 if not o.player_is_ai:                                       # all-AI test: the player's flight now gets the AI tasks below, like any AI flight
-                    if ip_hum_ is not None and w.name == "IP":               # S76: the AI wingmen's attack task on the IP, stop times from the TGT ETA
+                    if ip_hum_ is not None and w.name == order_point:        # S76: the AI wingmen's attack task on the IP (`order_point`), stop times from the TGT ETA
                         kit_ = getattr(f, "kit", "")
                         wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
                         task_count_before = len(wp.tasks)
@@ -3340,9 +3347,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                             self._jsow_tasks(wp, f, armor, package, ip_hum_.eta_s)
                         else:
                             wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + PERSON_WING_LATE_S)
-                        wingmen_tasked_at_ip = len(wp.tasks) > task_count_before
-                    # the IP tasks are the wingmen's whole attack: one more Bombing All here sent them round again on building A
-                    if w.action == "BOMB" and not wingmen_tasked_at_ip:
+                        wingmen_tasked = len(wp.tasks) > task_count_before
+                    # those tasks are the wingmen's whole attack: one more Bombing All here sent them round again on building A
+                    if w.action == "BOMB" and not wingmen_tasked:
                         wp.tasks += self._bomb_tasks(package, w)
                     # S266 (XO 2026-12-02: "the same unlimited fuel trick via WP to the player wing too when it's set"): your AI wingmen get the AI flights'
                     # fuel rule: real fuel from PUSH (or CAP1), unlimited again from EGR. Whether the command also touches your own jet is untested
@@ -4103,7 +4110,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """S103d / S103e / S103f (XO 2026-11-18, probe slot B-B; XO 2026-11-21 from the Jester menu): the group keeps the takeoff point, at most three route points as waypoints 1 to 3 (MSHL, PUSH, EGR) and the
         landing point (the Home Base); the other route points are dropped from the group. Editor Navigation Target Points: `IP` (a strike's IP, a fighter's station) and `ST` (a strike's target, a fighter's CAP2)
         and `HA` (the nearest live SAM site with 10 nm reach or more within 80 nm of the target; not a Jester destination, kept in case the HSD shows it). One of each code. Which points are which: `f14_scheme.choose`.
-        The route SHAPE is the planner's (the card still lists every point). Tasks hung on a dropped point go with it (a human lead's AI wingmen keep the tasks of the kept points: the IP's attack task
+        The route SHAPE is the planner's (the card still lists every point). Tasks hung on a dropped point go with it (a human lead's AI wingmen keep the tasks of the kept points: their attack order, which `_attach_waypoints` puts on PUSH for this jet (F14BWING: the IP is dropped),
         and a station's orbit). Indices the hook keeps into this group's points (the DEAD gate, the CAS go-home entry) are re-mapped."""
         route = list(wps[first:])
         pts = g.points
