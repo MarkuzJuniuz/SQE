@@ -2895,260 +2895,378 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return names, run_t0
 
     def _engage_tasks(self, package, f, g, wps, stw, hold_end, cap_zone, stop, tot_s, geom, base):
-        """How the flight fights: the engage circles, hold and homeward fight, ROE and range options. One branch for support CAPs, one for stations, one for other AI fighters, one for raid scrambles."""
-        st, o = self.state, self.o
+        """How the flight fights: the engage circles, hold and homeward fight, ROE and range options. One method for each kind of flight below
+        (S150, XO 2026-12-07: split so each kind reads on its own)."""
+        o = self.o
+        ai_flown = not f.is_player or o.player_is_ai
         if f.tag:
-            czone_ = self._clear_zone(cap_zone, package, hold=(wps[1].x, wps[1].y) if len(wps) > 1 and f.tag in ("BASE_BARCAP", "CARRIER_BARCAP", "FLEET_ALERT") else None)
-            self._limit_engage(g, self.o.friendly_cap_engage_nm, None, czone_)
-            # v0.41.14: support CAP snipes (maximum range: the bandits turn defensive before they reach what it guards) and goes home when its
-            # air-to-air missiles are gone (the SAMs and the boat's SM-2s cover what it guards)
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
-            # v0.41.26: the tanker CAP was timid in the XO's Nalchik run. Radar searching all the time, so it shoots first at maximum range
-            # at anything coming at the tanker; the circle round the tanker (TKR_HVAACAP_ZONE_NM) keeps it with the tanker.
-            # v0.41.35: NO explicit weapons free any more. Weapons free = "engage any enemy group in contact" (ME docs), which overrides the
-            # circle: in all three of XO's runs of 2026-10-16/17 the tanker CAP (the only support CAP with it) ran 50-78 nm out into the
-            # Sukhumi S-300, and the v0.41.34 pull-back could not stop it (the option outlives a new route). Default ROE, like the others.
-            # S177: every support CAP searches with its radar all the time (before only the tanker CAP did), so a pair sees a bandit beside it
-            # without waiting for a datalink or being fired on
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-            rtbt_ = task.OptRTBOnOutOfAmmo(); rtbt_.params["action"]["params"]["value"] = AAM_WEAPONS
-            g.points[0].tasks.append(rtbt_)
-            # S160: the support CAPs commit too; a tanker / AWACS guard only HVAACAP_REACH_NM and on a leash round its station
-            commit_end_ = stop if stop else COMMIT_ALL_MISSION_S
-            station_ = None
-            for w_ in wps:
-                if w_.name == "CAP1":
-                    station_ = (w_.x, w_.y)
-                    break
-            # S176a: the race-track's far end, so the leash is round the whole track the patrol flies
-            track_end = None
-            for w_ in wps:
-                if w_.name == "CAP2":
-                    track_end = (w_.x, w_.y)
-                    break
-            if f.tag == "TKR_HVAACAP" and getattr(self, "_late_tanker_flag", None):
-                self._late_flag(g, self._late_tanker_flag)            # S193 PR 3: the tanker's guard launches with the late tanker (same flag)
-            if f.tag in ("HVAACAP", "TKR_HVAACAP"):
-                # S235: the AWACS sends this guard at fighters closing on what it guards (the AWACS for an HVAACAP, the tanker for a TKR_HVAACAP)
-                guarded_kind = "awacs"
-                if f.tag == "TKR_HVAACAP":
-                    guarded_kind = "tanker"
-                self._commit_register("blue", g, blue_commit.HVAACAP_REACH_NM, 0, commit_end_, station_, blue_commit.HVAACAP_LEASH_NM, track_end, guarded_kind)
-            else:
-                # S160c: a base / carrier BARCAP guard is on a leash round its station too, so it does not fight out of its SAM and SM-2 cover
-                barcap_leash_nm = blue_commit.BARCAP_LEASH_BASE_NM
-                if f.tag in ("CARRIER_BARCAP", "FLEET_ALERT"):
-                    barcap_leash_nm = blue_commit.BARCAP_LEASH_FLEET_NM
-                barcap_reach_nm = min(cover_reach_nm(f.aircraft), blue_commit.BARCAP_REACH_NM)
-                self._commit_register("blue", g, barcap_reach_nm, 0, commit_end_, station_, barcap_leash_nm, track_end)
-        elif stw is not None and (not f.is_player or o.player_is_ai):
-            # no chasing. A sweep engages inside a circle round its station (25 nm for the long-range shooters, 15 for the rest). A TARCAP or
-            # escort covers the package: the circle is round the package's launch points (HARM / JSOW points, or the IP), COVER_ZONE_NM, and
-            # always takes in its own station. Until the hold ends.
-            # S259: the circles are round the REAL station: CAP2 of a hot-leg-first race-track, else the orbit point itself
-            stn_ = stw
-            for w_ in wps:
-                if w_.station:
-                    stn_ = w_
-            back_ = bearing(stn_.x, stn_.y, base.x, base.y)
-            cover_lo_ = False
-            if stw.action == "SWEEP" or not self._launch_pts.get(package.id):
-                # v0.41.10: a sweep engages within 25 nm whatever it flies (the v0.41.8 F-16 sweep, 15 nm, never fired while MiGs went past it)
-                zone_ = (stn_.x, stn_.y, max(COVER_REACH_NM[True], cover_reach_nm(f.aircraft)) if stw.action == "SWEEP" else cover_reach_nm(f.aircraft))      # S157
-                if stw.action == "SWEEP":
-                    # v0.41.14: the circle stops short of every live SA-10's reach (31 nm measured): the v0.41.13 sweep chased a MiG to 10 nm of
-                    # the Sukhumi SA-10 and lost Venom 9-2. Let red come out to it.
-                    d10_ = min([dist(stn_.x, stn_.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm") for a in st.assets.values()
-                                if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25] + [999.0 - SA10_REACH_NM])
-                    zone_ = (zone_[0], zone_[1], max(8.0, min(zone_[2], d10_)))
-                # v0.41.23: moved, not only shrunk: the circle's centre may shift (toward home or to either side) to keep its full size clear of
-                # SAMs, as long as it still takes in the station
-                # v0.41.33: a sweep's circle also takes in the red station it was sent after (sweep.station_for puts it REACH_NM away), as far
-                # as that stays clear of SAMs (its own station first)
-                vs_ = package.extra.get("sweep_vs") if stw.action == "SWEEP" else None
-                cpts_ = [(stn_.x, stn_.y)] + ([(vs_["x"], vs_["y"])] if vs_ else [])
-                c0_ = ((stn_.x + vs_["x"]) / 2, (stn_.y + vs_["y"]) / 2) if vs_ else (stn_.x, stn_.y)
-                zone_ = self._cover_circle(cpts_, c0_, package, zone_[2], back_)
-            else:
-                lp_ = self._launch_pts[package.id]
-                cx_, cy_ = sum(p_[0] for p_ in lp_) / len(lp_), sum(p_[1] for p_ in lp_) / len(lp_)
-                # v0.41.23: the TARCAP's circle covers the package's launch points and its own station, at COVER_ZONE_NM at least, placed where
-                # that circle is clear of every SAM the package is not sent against (v0.41.22 only shrank it: 44% trimmed, 9% down to 8 nm)
-                # v0.41.120 (XO 2026-10-23 run: red's pairs held 24 nm from the F-14 station, outside its 15 nm circle, and nobody fired): the circle also tries to
-                # reach TARCAP_FWD_NM past the station toward red's nearest patrol station or fighter base (last in the list: the launch points and the station
-                # come first, and the circle is never bigger than TARCAP_COVER_MAX_NM)
-                fpts_ = []
-                thr_ = self._red_approach(stn_.x, stn_.y) if stw.action == "TARCAP" else None
-                fwd_nm_ = {ObjectiveType.CAS: TARCAP_FWD_CAS_NM, ObjectiveType.STRIKE: TARCAP_FWD_STRIKE_NM}.get(package.objective.type, TARCAP_FWD_NM)
-                if thr_ is not None and dist(stn_.x, stn_.y, *thr_) > fwd_nm_ * NM:
-                    fpts_ = [offset(stn_.x, stn_.y, bearing(stn_.x, stn_.y, *thr_), fwd_nm_ * NM)]
-                # v0.41.138 (XO 2026-10-27, engagement circles): the circle meets the nearest BARCAP circle (a point just inside its edge, listed after the
-                # station and before the forward point, so the shooters and the station come first and the reach toward red is what gives way). A TARCAP
-                # is wanted at the sweep size for its type (25 nm long-range shooters, 15 nm the rest); the launch points still make it bigger.
-                bpts_, want_ = [], cover_reach_nm(f.aircraft)       # S157: an escort's circle too (was COVER_ZONE_NM 20)
-                if stw.action == "TARCAP":
-                    want_ = cover_reach_nm(f.aircraft)      # S45: the Tomcat's circle is the Phoenix's reach; S157: COVER_REACH_NM
-                    pkg_zone_ = package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE)      # v0.41.185: protects the package, does not hunt
-                    # S137: a strike / CAS TARCAP is no longer capped at TARCAP_PKG_ZONE_NM: its circle is tethered round what it protects instead
-                    bz_ = [] if pkg_zone_ else [z_ for z_ in getattr(self, "_barcap_zones", []) if dist(stn_.x, stn_.y, z_[0], z_[1]) / NM > z_[2] - TARCAP_BARCAP_OVERLAP_NM]
-                    if bz_:
-                        bx_, by_, br_ = None, None, None
-                        barcap_zone_best_nm = None
-                        for barcap_zone in bz_:
-                            barcap_zone_nm = dist(stn_.x, stn_.y, barcap_zone[0], barcap_zone[1]) / NM - barcap_zone[2]
-                            if barcap_zone_best_nm is None or barcap_zone_nm < barcap_zone_best_nm:
-                                bx_, by_, br_ = barcap_zone
-                                barcap_zone_best_nm = barcap_zone_nm
-                        bpts_ = [offset(bx_, by_, bearing(bx_, by_, stn_.x, stn_.y), max(0.0, br_ - TARCAP_BARCAP_OVERLAP_NM) * NM)]
-                # S137 (tethered aggression): round what the package protects (the strikers' IP, TGT and egress), full reach, then the station
-                pp_ = self._protect_pts.get(package.id) or []
-                if pp_ and package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE):
-                    cx_, cy_ = sum(p_[0] for p_ in pp_) / len(pp_), sum(p_[1] for p_ in pp_) / len(pp_)
-                    cpts_ = list(pp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
-                else:
-                    cpts_ = list(lp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
-                zone_ = self._cover_circle(cpts_, (cx_, cy_), package, want_, bearing(cx_, cy_, stn_.x, stn_.y),
-                                           long_only=True, max_nm=TARCAP_COVER_MAX_NM)
-                cover_lo_ = True            # v0.41.42 (XO): the circle takes in the shooters first; only an SA-10 keeps it out (an SA-11 / SA-6 no longer pushes it off the launch points)
-            zct_ = self._limit_engage(g, 0, hold_end, self._clear_zone(zone_, package, long_only=cover_lo_))
-            if stw.action in ("SWEEP", "ESCORT") and hold_end is not None and stw.eta_s - ENGAGE_LEAD_S > 0 and hasattr(zct_, "start_after_time"):
-                zct_.start_after_time(int(stw.eta_s - ENGAGE_LEAD_S))      # v0.41.314 (XO 2026-11-06 run: the sweep's engage zone was live from takeoff, it ran down the Su-27s at 880 kt, 250 km out, hit bingo, went home 14 min before the TOT)
-            hold_ = None
-            if hold_end is not None:
-                hold_ = {"cts": [zct_], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": bool(f.is_player),
-                         "gate_s": self._gate_slack_s(package),     # v0.41.315: the strikers may sit at a gate this long before TOT; the cover stays for it
-                         "first": stw.action == "SWEEP",           # v0.41.13: a sweep holds until the FIRST package it covers is over the target
-                         "after": SWEEP_AFTER_TOT_S if stw.action == "SWEEP" else TARCAP_AFTER_TOT_S if stw.action == "TARCAP" else ESCORT_AFTER_TOT_S}
-                self._holds.append(hold_)
-            if hold_end is not None:
-                # S156 (XO 2026-11-22): fight on the way in too. Circles along the route from PUSH to the station, live from PUSH until the hold ends
-                # (the hold's later extensions move their stop too). Before this the flight only engaged round the package and was shot from outside it.
-                reach_ = cover_reach_nm(f.aircraft)
-                push_eta_ = 0
-                for w_ in wps:
-                    if w_.name == "PUSH":
-                        push_eta_ = int(w_.eta_s)
-                        break
-                transit_ = self._transit_circles(package, wps, stw, base, reach_)
-                self._commit_register("blue", g, reach_, push_eta_, hold_)      # S158: the commit window ends with the (extended) hold
-                self.__dict__.setdefault("_transit_info", {})[g.name] = transit_          # probe only
-                for k_, (tx_, ty_, tr_) in enumerate(transit_):
-                    tw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(tx_, ty_), int(tr_ * NM), [task.Targets.All.Air]))
-                    if push_eta_ > 0:
-                        tw_.start_after_time(push_eta_)
-                    tw_.stop_after_time(int(hold_end))
-                    g.points[0].tasks.insert(1 + k_, tw_)
-                    hold_["cts"].append(tw_)
-            if hold_end is not None:
-                # v0.41.5: on the way home the flight still fights what comes within HOMEWARD_ENGAGE_NM of it. In the v0.41.4 run a lone MiG-29 chased
-                # Springfield (F-14s, 5 of about 40 missiles fired) home after the hold ended and fired four R-27s while they only defended.
-                # v0.41.15: a fixed circle over the way home (station to home field), not one that moves with the jet: the v0.41.14 run, flights
-                # chasing a MiG north under the moving 20 nm circle ended up over Gudauta and Sochi
-                hcx_, hcy_ = (stn_.x + base.x) / 2, (stn_.y + base.y) / 2
-                hr_ = dist(stn_.x, stn_.y, base.x, base.y) / 2 + HOMEWARD_ENGAGE_NM * NM
-                circles_ = [(hcx_, hcy_, hr_ / NM)]
-                if self._room(hcx_, hcy_, package) < hr_ / NM - 0.5:
-                    # v0.41.23: one big circle would reach a SAM (v0.41.22 cut 136 of 320 short, 60 down to 20 nm): up to three smaller circles
-                    # along the way home instead, each HOMEWARD_ENGAGE_NM where it can be, each clear of SAMs (moved toward home if need be)
-                    leg_nm_ = dist(stn_.x, stn_.y, base.x, base.y) / NM
-                    n_ = max(2, min(3, math.ceil(leg_nm_ / (2 * HOMEWARD_ENGAGE_NM)) + 1))
-                    hb_ = bearing(stn_.x, stn_.y, base.x, base.y)
-                    circles_ = []
-                    for k_ in range(n_):
-                        px_, py_ = offset(stn_.x, stn_.y, hb_, leg_nm_ * k_ / (n_ - 1) * NM)
-                        circles_.append(self._cover_circle([(px_, py_)], (px_, py_), package, HOMEWARD_ENGAGE_NM, hb_))
-                for k_, (cx2_, cy2_, cr_) in enumerate(circles_):
-                    hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(cx2_, cy2_), int(cr_ * NM), [task.Targets.All.Air]))
-                    hw_.start_after_time(int(hold_end)); g.points[0].tasks.insert(1 + k_, hw_)
-                    if hold_ is not None:
-                        hold_["starts"].append(hw_)
-            rtb_a = task.OptRTBOnOutOfAmmo(); rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
-            if stw.action != "SWEEP":    # (a sweep gets it below): out of air-to-air missiles, the homeward fight is over
-                g.points[0].tasks.append(rtb_a)
-            # snipe: fire at maximum range, radar searching all the time (red's warning receivers light up and it turns away early). AI
-            # launch behaviour still varies by type in DCS (forum reports), so the shot log is the check.
-            # v0.41.10: on the way out, closer shots (halfway between max range and the no-escape zone): fewer, surer missiles, kept for the
-            # station. Maximum range from the station on (set at that waypoint below). Out of fuel: home (v0.41.8 run: Venom 9-4 flamed out).
-            # S156 (XO 2026-11-22, test T1fix2 Syria: Su-27s opened with R-27ERs at 40 km and the F-15Cs held their shots): maximum range from the start, no longer
-            # "half way to the no-escape zone" until the station
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
-            self._snipe_at[id(g)] = stw
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-            if stw.action == "SWEEP":    # a sweep goes home once its air-to-air missiles are gone
-                rtb_ = task.OptRTBOnOutOfAmmo(); rtb_.params["action"]["params"]["value"] = AAM_WEAPONS
-                g.points[0].tasks.append(rtb_)
+            self._engage_support_cap(package, f, g, wps, cap_zone, stop)
+        elif stw is not None and ai_flown:
+            self._engage_station(package, f, g, wps, stw, hold_end, geom, base)
         elif stw is None and self._escort_lead(package, f) is not None:
-            # S138a: the escort flies with its lead striker (the Escort task is attached once the striker's group exists, _resolve_escorts): no circles, no hold.
-            # Over the way home from the strikers' egress point it fights what comes within HOMEWARD_ENGAGE_NM, like the station escort; out of air-to-air missiles it goes home.
-            ew_ = next((w for w in wps if w.name == "EGR"), None)
-            if ew_ is not None:
-                hb_ = bearing(ew_.x, ew_.y, base.x, base.y)
-                hx_, hy_, hr_ = self._cover_circle([(ew_.x, ew_.y), (base.x, base.y)], ((ew_.x + base.x) / 2, (ew_.y + base.y) / 2), package,
-                                                   dist(ew_.x, ew_.y, base.x, base.y) / 2 / NM + HOMEWARD_ENGAGE_NM, hb_)
-                hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hx_, hy_), int(hr_ * NM), [task.Targets.All.Air]))
-                hw_.start_after_time(int(ew_.eta_s)); g.points[0].tasks.insert(1, hw_)
-            rtb_a = task.OptRTBOnOutOfAmmo(); rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
-            g.points[0].tasks.append(rtb_a)
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.HalfWayRMaxNoEsc))
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-        elif (not f.is_player or o.player_is_ai) and f.role in (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.SEAD):
-            m_ = self.o.fighter_engage_minutes
-            zone = None
-            if self.o.fighter_engage_nm > 0:                        # a leash: engage only what is inside a circle around the hold / SEAD point (DCS's distance limit moves with the aircraft)
-                zw = next((w for w in wps if w.orbit), None) or next((w for w in wps if w.action == "SEAD"), None) or objective_wp(wps)
-                if zw is not None:
-                    zone = (zw.x, zw.y, min(self.o.fighter_engage_nm, SEAD_ENGAGE_NM) if (zw.orbit or f.role == Role.SEAD) else self.o.fighter_engage_nm)
-            self._limit_engage(g, self.o.fighter_engage_nm if f.role != Role.SEAD else 0, (tot_s + m_ * 60) if (m_ > 0 and tot_s is not None) else None,
-                               self._clear_zone(zone, package, fighters=f.role != Role.SEAD))
-            if f.role != Role.SEAD:                                 # S160: a cover flight without a station commits too
-                commit_end_ = COMMIT_ALL_MISSION_S
-                if m_ > 0 and tot_s is not None:
-                    commit_end_ = tot_s + m_ * 60
-                self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, commit_end_)
+            self._engage_close_escort(package, g, wps, base)
+        elif ai_flown and f.role in (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.SEAD):
+            self._engage_cover_flight(package, f, g, wps, tot_s)
         elif self._raid_cap(package, f):
-            # v0.41.28: a raid scramble follows the TARCAP rules. It engages only inside a circle that takes in its station and the place the
-            # raid is going (25 nm round the long-range shooters, 15 for the rest, larger when it must reach both), moved / trimmed clear of red
-            # SAMs. No chasing (the XO's Kobuleti run: Eagles went to dogfight range and lost to Fulcrums). Max-range shots, radar on,
-            # home once its air-to-air missiles are gone.
-            cw_ = next((w for w in wps if w.action == "CAPORBIT"), None)
-            if cw_ is not None:
-                cb_ = st.bases[package.objective.target_id]
-                dx_, dy_ = package.extra.get("dest") or (cb_.x, cb_.y)
-                lp_ = self._raid_launch(package, (cw_.x, cw_.y))             # v0.41.248: a fleet raid fires from its launch point: the leash takes it in
-                if lp_ is not None:
-                    dx_, dy_ = lp_
-                    ipz_ = ((getattr(self, "_rsp", {}).get(package.id) or {}).get("ip") or {}).get("ip")
-                    if ipz_ is not None:                                         # v0.41.265: the circle that opens at the dash is round the intercept point, where the dash ends
-                        dx_, dy_ = ipz_
-                zone_ = self._cover_circle([(cw_.x, cw_.y), (dx_, dy_)], ((cw_.x + dx_) / 2, (cw_.y + dy_) / 2), package,
-                                           A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A], bearing(cw_.x, cw_.y, dx_, dy_))
-                dash_ = (getattr(self, "_rsp", {}).get(package.id) or None) if lp_ is not None else None
-                if dash_ is not None:
-                    # v0.41.256 (XO 2026-11-03: the Tomcats were killed by the SAMs and the missiles got through; "the gating perfect"): until the SEAD's verdict the
-                    # interceptors fight only inside a SAM-clear circle round their leashed station, where the Kh-22s come to them. The DASH flag (the site's tracking
-                    # radars dead, or the wait after the HARMs, see `_raid_sead_prep`) then swaps it for the full circle out to the launch point: they cross, as fast as they can.
-                    if RAID_F14_HOLD:
-                        hw_ = next((w for w in wps if w.action == "HOLD"), cw_)              # an F-14's hold is its own point (`_raid_f14_shape`)
-                        hold_ = self._clear_zone((hw_.x, hw_.y, A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A]), package)
-                        et_ = self._limit_engage(g, 0, stop, hold_)
-                        if et_ is None:
-                            et_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hold_[0], hold_[1]), int(hold_[2] * 1852), [task.Targets.All.Air]))
-                            g.points[0].tasks.insert(0, et_)
-                        if isinstance(et_, task.ControlledTask):
-                            et_.stop_if_user_flag(dash_["flag"], True)
-                    dash_t = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(zone_[0], zone_[1]), int(zone_[2] * 1852), [task.Targets.All.Air]))
-                    if RAID_F14_HOLD:
-                        dash_t.start_if_user_flag(dash_["flag"], True)                     # (v0.41.276: with no hold the full circle, SAM-clear, is on from the start)
-                    if stop is not None:
-                        dash_t.stop_after_time(max(60, int(stop)))
-                    g.points[0].tasks.insert(1 if RAID_F14_HOLD else 0, dash_t)
-                else:
-                    self._limit_engage(g, 0, stop, self._clear_zone(zone_, package))
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-            rtbr_ = task.OptRTBOnOutOfAmmo(); rtbr_.params["action"]["params"]["value"] = AAM_WEAPONS
-            g.points[0].tasks.append(rtbr_)
-            self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, stop if stop else COMMIT_ALL_MISSION_S)      # S160: raid / fleet interceptors commit too
+            self._engage_raid_scramble(package, f, g, wps, stop)
+
+    def _engage_support_cap(self, package, f, g, wps, cap_zone, stop):
+        """A support CAP (base / carrier BARCAP, fleet alert, HVAACAP, the tanker's guard): fights inside its circle, snipes, commits on a leash."""
+        # the circle is held round the CAP's first point for the guards of a base or the fleet
+        hold_point = None
+        if len(wps) > 1 and f.tag in ("BASE_BARCAP", "CARRIER_BARCAP", "FLEET_ALERT"):
+            hold_point = (wps[1].x, wps[1].y)
+        czone_ = self._clear_zone(cap_zone, package, hold=hold_point)
+        self._limit_engage(g, self.o.friendly_cap_engage_nm, None, czone_)
+        # v0.41.14: support CAP snipes (maximum range: the bandits turn defensive before they reach what it guards) and goes home when its
+        # air-to-air missiles are gone (the SAMs and the boat's SM-2s cover what it guards)
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
+        # v0.41.26: the tanker CAP was timid in the XO's Nalchik run. Radar searching all the time, so it shoots first at maximum range
+        # at anything coming at the tanker; the circle round the tanker (TKR_HVAACAP_ZONE_NM) keeps it with the tanker.
+        # v0.41.35: NO explicit weapons free any more. Weapons free = "engage any enemy group in contact" (ME docs), which overrides the
+        # circle: in all three of XO's runs of 2026-10-16/17 the tanker CAP (the only support CAP with it) ran 50-78 nm out into the
+        # Sukhumi S-300, and the v0.41.34 pull-back could not stop it (the option outlives a new route). Default ROE, like the others.
+        # S177: every support CAP searches with its radar all the time (before only the tanker CAP did), so a pair sees a bandit beside it
+        # without waiting for a datalink or being fired on
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+        rtbt_ = task.OptRTBOnOutOfAmmo()
+        rtbt_.params["action"]["params"]["value"] = AAM_WEAPONS
+        g.points[0].tasks.append(rtbt_)
+        # S160: the support CAPs commit too; a tanker / AWACS guard only HVAACAP_REACH_NM and on a leash round its station
+        commit_end_ = COMMIT_ALL_MISSION_S
+        if stop:
+            commit_end_ = stop
+        station_ = None
+        for w_ in wps:
+            if w_.name == "CAP1":
+                station_ = (w_.x, w_.y)
+                break
+        # S176a: the race-track's far end, so the leash is round the whole track the patrol flies
+        track_end = None
+        for w_ in wps:
+            if w_.name == "CAP2":
+                track_end = (w_.x, w_.y)
+                break
+        if f.tag == "TKR_HVAACAP" and getattr(self, "_late_tanker_flag", None):
+            self._late_flag(g, self._late_tanker_flag)            # S193 PR 3: the tanker's guard launches with the late tanker (same flag)
+        if f.tag in ("HVAACAP", "TKR_HVAACAP"):
+            # S235: the AWACS sends this guard at fighters closing on what it guards (the AWACS for an HVAACAP, the tanker for a TKR_HVAACAP)
+            guarded_kind = "awacs"
+            if f.tag == "TKR_HVAACAP":
+                guarded_kind = "tanker"
+            self._commit_register("blue", g, blue_commit.HVAACAP_REACH_NM, 0, commit_end_, station_, blue_commit.HVAACAP_LEASH_NM, track_end, guarded_kind)
+        else:
+            # S160c: a base / carrier BARCAP guard is on a leash round its station too, so it does not fight out of its SAM and SM-2 cover
+            barcap_leash_nm = blue_commit.BARCAP_LEASH_BASE_NM
+            if f.tag in ("CARRIER_BARCAP", "FLEET_ALERT"):
+                barcap_leash_nm = blue_commit.BARCAP_LEASH_FLEET_NM
+            barcap_reach_nm = min(cover_reach_nm(f.aircraft), blue_commit.BARCAP_REACH_NM)
+            self._commit_register("blue", g, barcap_reach_nm, 0, commit_end_, station_, barcap_leash_nm, track_end)
+
+    def _engage_station(self, package, f, g, wps, stw, hold_end, geom, base):
+        """An AI sweep, TARCAP or station escort: no chasing. It fights inside a circle round its station or round the package, holds until the
+        package is done, fights on the way in from PUSH and on the way home, snipes at maximum range."""
+        # S259: the circles are round the REAL station: CAP2 of a hot-leg-first race-track, else the orbit point itself
+        stn_ = stw
+        for w_ in wps:
+            if w_.station:
+                stn_ = w_
+        if stw.action == "SWEEP" or not self._launch_pts.get(package.id):
+            zone_ = self._sweep_circle(package, f, stw, stn_, base)
+            cover_lo_ = False
+        else:
+            zone_ = self._package_cover_circle(package, f, stw, stn_)
+            cover_lo_ = True            # v0.41.42 (XO): the circle takes in the shooters first; only an SA-10 keeps it out (an SA-11 / SA-6 no longer pushes it off the launch points)
+        zct_ = self._limit_engage(g, 0, hold_end, self._clear_zone(zone_, package, long_only=cover_lo_))
+        if stw.action in ("SWEEP", "ESCORT") and hold_end is not None and stw.eta_s - ENGAGE_LEAD_S > 0 and hasattr(zct_, "start_after_time"):
+            zct_.start_after_time(int(stw.eta_s - ENGAGE_LEAD_S))      # v0.41.314 (XO 2026-11-06 run: the sweep's engage zone was live from takeoff, it ran down the Su-27s at 880 kt, 250 km out, hit bingo, went home 14 min before the TOT)
+        hold_ = None
+        if hold_end is not None:
+            # how long after the TOT the cover stays, by its job
+            after_tot_s = ESCORT_AFTER_TOT_S
+            if stw.action == "SWEEP":
+                after_tot_s = SWEEP_AFTER_TOT_S
+            elif stw.action == "TARCAP":
+                after_tot_s = TARCAP_AFTER_TOT_S
+            hold_ = {"cts": [zct_], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": bool(f.is_player),
+                     "gate_s": self._gate_slack_s(package),     # v0.41.315: the strikers may sit at a gate this long before TOT; the cover stays for it
+                     "first": stw.action == "SWEEP",           # v0.41.13: a sweep holds until the FIRST package it covers is over the target
+                     "after": after_tot_s}
+            self._holds.append(hold_)
+            self._transit_fight(package, f, g, wps, stw, base, hold_end, hold_)
+            self._homeward_fight(package, g, stn_, base, hold_end, hold_)
+        rtb_a = task.OptRTBOnOutOfAmmo()
+        rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
+        if stw.action != "SWEEP":    # (a sweep gets it below): out of air-to-air missiles, the homeward fight is over
+            g.points[0].tasks.append(rtb_a)
+        # snipe: fire at maximum range, radar searching all the time (red's warning receivers light up and it turns away early). AI
+        # launch behaviour still varies by type in DCS (forum reports), so the shot log is the check.
+        # v0.41.10: on the way out, closer shots (halfway between max range and the no-escape zone): fewer, surer missiles, kept for the
+        # station. Maximum range from the station on (set at that waypoint below). Out of fuel: home (v0.41.8 run: Venom 9-4 flamed out).
+        # S156 (XO 2026-11-22, test T1fix2 Syria: Su-27s opened with R-27ERs at 40 km and the F-15Cs held their shots): maximum range from the start, no longer
+        # "half way to the no-escape zone" until the station
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
+        self._snipe_at[id(g)] = stw
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+        if stw.action == "SWEEP":    # a sweep goes home once its air-to-air missiles are gone
+            rtb_ = task.OptRTBOnOutOfAmmo()
+            rtb_.params["action"]["params"]["value"] = AAM_WEAPONS
+            g.points[0].tasks.append(rtb_)
+
+    def _sweep_circle(self, package, f, stw, stn_, base):
+        """The engage circle (x, y, nm) of a sweep, or of a cover flight with no launch points to cover: round its station, clear of SAMs."""
+        st = self.state
+        back_ = bearing(stn_.x, stn_.y, base.x, base.y)
+        # v0.41.10: a sweep engages within 25 nm whatever it flies (the v0.41.8 F-16 sweep, 15 nm, never fired while MiGs went past it)
+        radius_nm = cover_reach_nm(f.aircraft)      # S157
+        if stw.action == "SWEEP":
+            radius_nm = max(COVER_REACH_NM[True], cover_reach_nm(f.aircraft))
+        if stw.action == "SWEEP":
+            # v0.41.14: the circle stops short of every live SA-10's reach (31 nm measured): the v0.41.13 sweep chased a MiG to 10 nm of
+            # the Sukhumi SA-10 and lost Venom 9-2. Let red come out to it.
+            d10_ = 999.0 - SA10_REACH_NM
+            for a in st.assets.values():
+                if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25:
+                    room_nm = dist(stn_.x, stn_.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm")
+                    if room_nm < d10_:
+                        d10_ = room_nm
+            radius_nm = max(8.0, min(radius_nm, d10_))
+        # v0.41.23: moved, not only shrunk: the circle's centre may shift (toward home or to either side) to keep its full size clear of
+        # SAMs, as long as it still takes in the station
+        # v0.41.33: a sweep's circle also takes in the red station it was sent after (sweep.station_for puts it REACH_NM away), as far
+        # as that stays clear of SAMs (its own station first)
+        vs_ = None
+        if stw.action == "SWEEP":
+            vs_ = package.extra.get("sweep_vs")
+        cpts_ = [(stn_.x, stn_.y)]
+        c0_ = (stn_.x, stn_.y)
+        if vs_:
+            cpts_.append((vs_["x"], vs_["y"]))
+            c0_ = ((stn_.x + vs_["x"]) / 2, (stn_.y + vs_["y"]) / 2)
+        return self._cover_circle(cpts_, c0_, package, radius_nm, back_)
+
+    def _package_cover_circle(self, package, f, stw, stn_):
+        """The engage circle (x, y, nm) of a TARCAP or station escort that covers the package: round its launch points (or, on a strike or CAS, what
+        it protects) and its own station, reaching toward red and toward the nearest BARCAP, clear of the SAMs it is not sent against."""
+        lp_ = self._launch_pts[package.id]
+        cx_ = sum(p_[0] for p_ in lp_) / len(lp_)
+        cy_ = sum(p_[1] for p_ in lp_) / len(lp_)
+        # v0.41.23: the TARCAP's circle covers the package's launch points and its own station, at COVER_ZONE_NM at least, placed where
+        # that circle is clear of every SAM the package is not sent against (v0.41.22 only shrank it: 44% trimmed, 9% down to 8 nm)
+        # v0.41.120 (XO 2026-10-23 run: red's pairs held 24 nm from the F-14 station, outside its 15 nm circle, and nobody fired): the circle also tries to
+        # reach TARCAP_FWD_NM past the station toward red's nearest patrol station or fighter base (last in the list: the launch points and the station
+        # come first, and the circle is never bigger than TARCAP_COVER_MAX_NM)
+        fpts_ = []
+        thr_ = None
+        if stw.action == "TARCAP":
+            thr_ = self._red_approach(stn_.x, stn_.y)
+        fwd_nm_ = TARCAP_FWD_NM
+        if package.objective.type == ObjectiveType.CAS:
+            fwd_nm_ = TARCAP_FWD_CAS_NM
+        elif package.objective.type == ObjectiveType.STRIKE:
+            fwd_nm_ = TARCAP_FWD_STRIKE_NM
+        if thr_ is not None and dist(stn_.x, stn_.y, *thr_) > fwd_nm_ * NM:
+            fpts_ = [offset(stn_.x, stn_.y, bearing(stn_.x, stn_.y, *thr_), fwd_nm_ * NM)]
+        # v0.41.138 (XO 2026-10-27, engagement circles): the circle meets the nearest BARCAP circle (a point just inside its edge, listed after the
+        # station and before the forward point, so the shooters and the station come first and the reach toward red is what gives way). A TARCAP
+        # is wanted at the sweep size for its type (25 nm long-range shooters, 15 nm the rest); the launch points still make it bigger.
+        bpts_ = []
+        want_ = cover_reach_nm(f.aircraft)       # S157: an escort's circle too (was COVER_ZONE_NM 20)
+        if stw.action == "TARCAP":
+            want_ = cover_reach_nm(f.aircraft)      # S45: the Tomcat's circle is the Phoenix's reach; S157: COVER_REACH_NM
+            pkg_zone_ = package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE)      # v0.41.185: protects the package, does not hunt
+            # S137: a strike / CAS TARCAP is no longer capped at TARCAP_PKG_ZONE_NM: its circle is tethered round what it protects instead
+            bz_ = []
+            if not pkg_zone_:
+                for z_ in getattr(self, "_barcap_zones", []):
+                    if dist(stn_.x, stn_.y, z_[0], z_[1]) / NM > z_[2] - TARCAP_BARCAP_OVERLAP_NM:
+                        bz_.append(z_)
+            if bz_:
+                bx_, by_, br_ = None, None, None
+                barcap_zone_best_nm = None
+                for barcap_zone in bz_:
+                    barcap_zone_nm = dist(stn_.x, stn_.y, barcap_zone[0], barcap_zone[1]) / NM - barcap_zone[2]
+                    if barcap_zone_best_nm is None or barcap_zone_nm < barcap_zone_best_nm:
+                        bx_, by_, br_ = barcap_zone
+                        barcap_zone_best_nm = barcap_zone_nm
+                bpts_ = [offset(bx_, by_, bearing(bx_, by_, stn_.x, stn_.y), max(0.0, br_ - TARCAP_BARCAP_OVERLAP_NM) * NM)]
+        # S137 (tethered aggression): round what the package protects (the strikers' IP, TGT and egress), full reach, then the station
+        pp_ = self._protect_pts.get(package.id) or []
+        if pp_ and package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE):
+            cx_ = sum(p_[0] for p_ in pp_) / len(pp_)
+            cy_ = sum(p_[1] for p_ in pp_) / len(pp_)
+            cpts_ = list(pp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
+        else:
+            cpts_ = list(lp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
+        return self._cover_circle(cpts_, (cx_, cy_), package, want_, bearing(cx_, cy_, stn_.x, stn_.y),
+                                  long_only=True, max_nm=TARCAP_COVER_MAX_NM)
+
+    def _transit_fight(self, package, f, g, wps, stw, base, hold_end, hold_):
+        """S156 (XO 2026-11-22): fight on the way in too. Circles along the route from PUSH to the station, live from PUSH until the hold ends
+        (the hold's later extensions move their stop too). Before this the flight only engaged round the package and was shot from outside it."""
+        reach_ = cover_reach_nm(f.aircraft)
+        push_eta_ = 0
+        for w_ in wps:
+            if w_.name == "PUSH":
+                push_eta_ = int(w_.eta_s)
+                break
+        transit_ = self._transit_circles(package, wps, stw, base, reach_)
+        self._commit_register("blue", g, reach_, push_eta_, hold_)      # S158: the commit window ends with the (extended) hold
+        self.__dict__.setdefault("_transit_info", {})[g.name] = transit_          # probe only
+        for k_, (tx_, ty_, tr_) in enumerate(transit_):
+            tw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(tx_, ty_), int(tr_ * NM), [task.Targets.All.Air]))
+            if push_eta_ > 0:
+                tw_.start_after_time(push_eta_)
+            tw_.stop_after_time(int(hold_end))
+            g.points[0].tasks.insert(1 + k_, tw_)
+            hold_["cts"].append(tw_)
+
+    def _homeward_fight(self, package, g, stn_, base, hold_end, hold_):
+        """v0.41.5: on the way home the flight still fights what comes within HOMEWARD_ENGAGE_NM of it. In the v0.41.4 run a lone MiG-29 chased
+        Springfield (F-14s, 5 of about 40 missiles fired) home after the hold ended and fired four R-27s while they only defended.
+        v0.41.15: a fixed circle over the way home (station to home field), not one that moves with the jet: the v0.41.14 run, flights
+        chasing a MiG north under the moving 20 nm circle ended up over Gudauta and Sochi."""
+        hcx_ = (stn_.x + base.x) / 2
+        hcy_ = (stn_.y + base.y) / 2
+        hr_ = dist(stn_.x, stn_.y, base.x, base.y) / 2 + HOMEWARD_ENGAGE_NM * NM
+        circles_ = [(hcx_, hcy_, hr_ / NM)]
+        if self._room(hcx_, hcy_, package) < hr_ / NM - 0.5:
+            # v0.41.23: one big circle would reach a SAM (v0.41.22 cut 136 of 320 short, 60 down to 20 nm): up to three smaller circles
+            # along the way home instead, each HOMEWARD_ENGAGE_NM where it can be, each clear of SAMs (moved toward home if need be)
+            leg_nm_ = dist(stn_.x, stn_.y, base.x, base.y) / NM
+            n_ = max(2, min(3, math.ceil(leg_nm_ / (2 * HOMEWARD_ENGAGE_NM)) + 1))
+            hb_ = bearing(stn_.x, stn_.y, base.x, base.y)
+            circles_ = []
+            for k_ in range(n_):
+                px_, py_ = offset(stn_.x, stn_.y, hb_, leg_nm_ * k_ / (n_ - 1) * NM)
+                circles_.append(self._cover_circle([(px_, py_)], (px_, py_), package, HOMEWARD_ENGAGE_NM, hb_))
+        for k_, (cx2_, cy2_, cr_) in enumerate(circles_):
+            hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(cx2_, cy2_), int(cr_ * NM), [task.Targets.All.Air]))
+            hw_.start_after_time(int(hold_end))
+            g.points[0].tasks.insert(1 + k_, hw_)
+            if hold_ is not None:
+                hold_["starts"].append(hw_)
+
+    def _engage_close_escort(self, package, g, wps, base):
+        """S138a: the escort flies with its lead striker (the Escort task is attached once the striker's group exists, _resolve_escorts): no circles, no hold.
+        Over the way home from the strikers' egress point it fights what comes within HOMEWARD_ENGAGE_NM, like the station escort; out of air-to-air missiles it goes home."""
+        ew_ = None
+        for w in wps:
+            if w.name == "EGR":
+                ew_ = w
+                break
+        if ew_ is not None:
+            hb_ = bearing(ew_.x, ew_.y, base.x, base.y)
+            hx_, hy_, hr_ = self._cover_circle([(ew_.x, ew_.y), (base.x, base.y)], ((ew_.x + base.x) / 2, (ew_.y + base.y) / 2), package,
+                                               dist(ew_.x, ew_.y, base.x, base.y) / 2 / NM + HOMEWARD_ENGAGE_NM, hb_)
+            hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hx_, hy_), int(hr_ * NM), [task.Targets.All.Air]))
+            hw_.start_after_time(int(ew_.eta_s))
+            g.points[0].tasks.insert(1, hw_)
+        rtb_a = task.OptRTBOnOutOfAmmo()
+        rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
+        g.points[0].tasks.append(rtb_a)
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.HalfWayRMaxNoEsc))
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+
+    def _engage_cover_flight(self, package, f, g, wps, tot_s):
+        """An AI TARCAP, escort, sweep or SEAD flight with no station: the settings' leash round its hold / SEAD point and time limit; it commits
+        unless it is a SEAD flight."""
+        m_ = self.o.fighter_engage_minutes
+        zone = None
+        if self.o.fighter_engage_nm > 0:                        # a leash: engage only what is inside a circle around the hold / SEAD point (DCS's distance limit moves with the aircraft)
+            zw = None
+            for w in wps:
+                if w.orbit:
+                    zw = w
+                    break
+            if zw is None:
+                for w in wps:
+                    if w.action == "SEAD":
+                        zw = w
+                        break
+            if zw is None:
+                zw = objective_wp(wps)
+            if zw is not None:
+                zone_nm = self.o.fighter_engage_nm
+                if zw.orbit or f.role == Role.SEAD:
+                    zone_nm = min(self.o.fighter_engage_nm, SEAD_ENGAGE_NM)
+                zone = (zw.x, zw.y, zone_nm)
+        # a SEAD flight has no distance limit; the time limit runs from the TOT when the settings give one
+        engage_nm = self.o.fighter_engage_nm
+        if f.role == Role.SEAD:
+            engage_nm = 0
+        engage_until = None
+        if m_ > 0 and tot_s is not None:
+            engage_until = tot_s + m_ * 60
+        self._limit_engage(g, engage_nm, engage_until, self._clear_zone(zone, package, fighters=f.role != Role.SEAD))
+        if f.role != Role.SEAD:                                 # S160: a cover flight without a station commits too
+            commit_end_ = COMMIT_ALL_MISSION_S
+            if m_ > 0 and tot_s is not None:
+                commit_end_ = tot_s + m_ * 60
+            self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, commit_end_)
+
+    def _engage_raid_scramble(self, package, f, g, wps, stop):
+        """v0.41.28: a raid scramble follows the TARCAP rules. It engages only inside a circle that takes in its station and the place the
+        raid is going (25 nm round the long-range shooters, 15 for the rest, larger when it must reach both), moved / trimmed clear of red
+        SAMs. No chasing (the XO's Kobuleti run: Eagles went to dogfight range and lost to Fulcrums). Max-range shots, radar on,
+        home once its air-to-air missiles are gone."""
+        st = self.state
+        cw_ = None
+        for w in wps:
+            if w.action == "CAPORBIT":
+                cw_ = w
+                break
+        if cw_ is not None:
+            cb_ = st.bases[package.objective.target_id]
+            dx_, dy_ = package.extra.get("dest") or (cb_.x, cb_.y)
+            lp_ = self._raid_launch(package, (cw_.x, cw_.y))             # v0.41.248: a fleet raid fires from its launch point: the leash takes it in
+            if lp_ is not None:
+                dx_, dy_ = lp_
+                ipz_ = ((getattr(self, "_rsp", {}).get(package.id) or {}).get("ip") or {}).get("ip")
+                if ipz_ is not None:                                         # v0.41.265: the circle that opens at the dash is round the intercept point, where the dash ends
+                    dx_, dy_ = ipz_
+            zone_ = self._cover_circle([(cw_.x, cw_.y), (dx_, dy_)], ((cw_.x + dx_) / 2, (cw_.y + dy_) / 2), package,
+                                       A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A], bearing(cw_.x, cw_.y, dx_, dy_))
+            dash_ = None
+            if lp_ is not None:
+                dash_ = getattr(self, "_rsp", {}).get(package.id) or None
+            if dash_ is not None:
+                # v0.41.256 (XO 2026-11-03: the Tomcats were killed by the SAMs and the missiles got through; "the gating perfect"): until the SEAD's verdict the
+                # interceptors fight only inside a SAM-clear circle round their leashed station, where the Kh-22s come to them. The DASH flag (the site's tracking
+                # radars dead, or the wait after the HARMs, see `_raid_sead_prep`) then swaps it for the full circle out to the launch point: they cross, as fast as they can.
+                if RAID_F14_HOLD:
+                    hw_ = cw_                                          # an F-14's hold is its own point (`_raid_f14_shape`)
+                    for w in wps:
+                        if w.action == "HOLD":
+                            hw_ = w
+                            break
+                    hold_ = self._clear_zone((hw_.x, hw_.y, A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A]), package)
+                    et_ = self._limit_engage(g, 0, stop, hold_)
+                    if et_ is None:
+                        et_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hold_[0], hold_[1]), int(hold_[2] * 1852), [task.Targets.All.Air]))
+                        g.points[0].tasks.insert(0, et_)
+                    if isinstance(et_, task.ControlledTask):
+                        et_.stop_if_user_flag(dash_["flag"], True)
+                dash_t = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(zone_[0], zone_[1]), int(zone_[2] * 1852), [task.Targets.All.Air]))
+                if RAID_F14_HOLD:
+                    dash_t.start_if_user_flag(dash_["flag"], True)                     # (v0.41.276: with no hold the full circle, SAM-clear, is on from the start)
+                if stop is not None:
+                    dash_t.stop_after_time(max(60, int(stop)))
+                dash_position = 0
+                if RAID_F14_HOLD:
+                    dash_position = 1
+                g.points[0].tasks.insert(dash_position, dash_t)
+            else:
+                self._limit_engage(g, 0, stop, self._clear_zone(zone_, package))
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+        rtbr_ = task.OptRTBOnOutOfAmmo()
+        rtbr_.params["action"]["params"]["value"] = AAM_WEAPONS
+        g.points[0].tasks.append(rtbr_)
+        commit_end_ = COMMIT_ALL_MISSION_S
+        if stop:
+            commit_end_ = stop
+        self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, commit_end_)      # S160: raid / fleet interceptors commit too
 
     def _crew_setup(self, f, spec, g, names, plan, manifest, despawn, past_push):
         """Your own seat and radio presets, or an AI flight's frequency, despawn on landing and fuel."""
