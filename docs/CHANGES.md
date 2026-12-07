@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.811, a joining flight backs up your buildings
+When an AI pair joins your strike as a second element and has bombs left after its own buildings, it now puts them on your buildings instead of piling them on its last one. If you miss, they cover it. Page 2 of the kneeboard shows it under your row ("+ Thud 1 1 each backup").
+
 ## v0.41.810, README screenshots refreshed
 The README's Overview, Missions and kneeboard pictures are re-rendered from this version. The kneeboard pages now show a supply strike: Bassel al-Assad's fuel farm, with its four lettered buildings and the bomb plan on page 2.
 

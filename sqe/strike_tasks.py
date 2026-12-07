@@ -729,6 +729,8 @@ class StrikeTasks:
                 flights.append(f)
         out = []
         lives = None
+        start_lives = None
+        person_buildings = set()        # BACKUPAIM: the buildings the person's own bombs go on (a pair aim counts both its tanks)
         for f in flights:
             kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, ""))
             if kit is None:
@@ -742,6 +744,7 @@ class StrikeTasks:
                 for building in site:
                     kinds.append(building["kind"])
                 lives = bomb_needs.site_lives(kinds)
+                start_lives = list(lives)
             attackers = self._bomb_attackers(f)
             spread = f.aircraft in JDAM_JETS and not getattr(f, "kit", "") and package.objective.aim not in ("RUNWAY", "STANDOFF", "SWEEP")
             person = f.is_player and not self.o.player_is_ai
@@ -756,9 +759,26 @@ class StrikeTasks:
                 pairs = bomb_needs.pair_aims(spots, kinds, warhead)
             for first, second, middle_x, middle_y in pairs:
                 site.append({"xy": (middle_x, middle_y), "kind": "pair", "need": 1, "covers": [first, second]})
-            ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread, pairs)
+            # BACKUPAIM (from FOURSHIP's F-14BU refinery card: the Hornet pair's spare GBU-38s all went on one tank that one hit kills): a later flight's bombs
+            # that no standing building needs go on the person's buildings, in case the person misses
+            backups = []
+            if not f.is_player and person_buildings:
+                backups = bomb_needs.backup_needs(start_lives, person_buildings, warhead)
+            ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread, pairs, backups)
+            letters = len(site) - len(pairs)
+            for key, _bombs in you_plan:
+                if key < letters:
+                    person_buildings.add(key)
+                else:
+                    for index in site[key]["covers"]:
+                        person_buildings.add(index)
+            backup_keys = []
+            for key, _each in backups:
+                for row_key, _row_each in ai_plan:
+                    if row_key == key:
+                        backup_keys.append(key)
             out.append((f, {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan,
-                            "callsign": f.callsign, "flight": f, "letters": len(site) - len(pairs)}))
+                            "callsign": f.callsign, "flight": f, "letters": letters, "backup_keys": backup_keys}))
         return out
 
     def _runway_bomb_tasks(self, package, f, stop_s, alt_m=None):
