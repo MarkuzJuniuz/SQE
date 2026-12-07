@@ -291,7 +291,7 @@ def render_pages(outdir, ctx: dict) -> list:
             needs_note = "NEEDS = direct hits."
             if ctx.get("bomb_dumb"):
                 needs_note = "NEEDS = direct hits; dumb bombs scatter (tested: 15 to 136 m), so plan on misses."
-            f.line(needs_note + " Wingmen bomb their plan on Complete mission and rejoin, called at or after the IP.", color=DIM)
+            f.line(needs_note + " Wingmen bomb their plan on Complete mission and rejoin, called just before the IP.", color=DIM)
         else:
             f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
             for building in ctx["buildings"]:

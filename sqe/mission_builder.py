@@ -1915,7 +1915,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return {"version": 1, "sqe": __version__,
                 "target": {"id": package.objective.target_id, "name": package.objective.description, "kind": kind},
                 "buildings": buildings, "pairs": pairs, "flights": flights,
-                "call": "Complete mission and rejoin, at or after the IP"}
+                "call": "Complete mission and rejoin, just before the IP"}
 
     def _aim_table_flight(self, f, flight_plan, element, person) -> dict:
         """AIMTABLE: one flight's row: its DCS group name (the callsign), element, jets, bombs, and its plan by letter."""
