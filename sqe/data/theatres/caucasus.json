@@ -629,7 +629,7 @@
     "lose_supply": {
         "1": {"below": 0.60, "days": 3},
         "2": {"below": 0.60, "days": 3},
-        "3": {"below": 0.60, "days": 3}
+        "3": {"below": 0.50, "days": 3}
     },
     "win_supply": {
         "2": {"below": 0.4, "days": 3},
@@ -640,7 +640,7 @@
         "damage": 1.0,
         "levels": {
             "2": {"push": 2.0, "hold_days": 11, "rebuild_days": 30, "teams": 2, "supply_total": 42},
-            "3": {"push": 0.25, "hold_days": 12, "rebuild_days": 30, "teams": 2, "supply_total": 42}
+            "3": {"push": 0.5, "hold_days": 18, "rebuild_days": 30, "teams": 2, "supply_total": 42}
         },
         "sites": [
             {"id": "wks_adler", "name": "Lutorin Works, Adler", "x": -161050, "y": 459550, "value": 10, "tier": 3},
@@ -656,6 +656,7 @@
         },
         "3": {
             "red_reinf": 24.0,
+            "takeover_days": 6,
             "sam_sites_per_cluster": 5
         }
     },

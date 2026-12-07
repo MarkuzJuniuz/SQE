@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.822, a longer, tougher Caucasus Level 3
+The coalition now pulls out only when its Force Index is at 50% or less (was 60%), the next push after a base falls waits 6 days (was 3), the Lutorin plants must stay destroyed 18 days (was 12) and while they stand they feed red's push harder.
+In simulated wars with nobody flying, a win now takes about six weeks instead of five. Running campaigns get the new values too.
+
 ## v0.41.821, the mission build in named steps
 The function that builds a mission went from about 590 lines to 270: fields, player route, waypoint card, briefing, radio calls and kneeboard are now named steps it calls in order. Nothing changes in play: 148 test missions come out identical.
 
