@@ -618,7 +618,12 @@ class StrikeTasks:
         if a_ is not None and a_.kind == AssetKind.EWR:                  # S60: an EWR strike: both missiles of a jet on the radar vehicle itself (it is a vehicle: no buildings; the waypoint's aim is the site's centre)
             us_ = self._ewr_units(package)
             return [(us_[0].position.x, us_[0].position.y)] * SLAM_AIMS if us_ else [aim] * SLAM_AIMS
-        spots = list(self._bld_xy.get(package.objective.target_id) or [])
+        return self._slam_buildings(package.objective.target_id) or [aim]
+
+    def _slam_buildings(self, target_id) -> list:
+        """The buildings of a site that a SLAM-ER launch aims at: all of them up to `SLAM_AIMS`, else the first one and the one furthest from it. [] = none known."""
+        from .mission_builder import SLAM_AIMS                # the builder's module imports this one, so it is imported here, when called
+        spots = list(self._bld_xy.get(target_id) or [])
         if len(spots) > SLAM_AIMS:
             far = None
             far_gap = None
@@ -628,22 +633,31 @@ class StrikeTasks:
                     far = other_spot
                     far_gap = other_gap
             spots = [spots[0], far][:SLAM_AIMS]
-        return spots or [aim]
+        return spots
 
     def _bomb_tasks(self, package, w) -> list:
         """The bombing tasks of a BOMB waypoint: one, except a SLAM-ER launch (`_slam_aims`: one Bombing task per aim point, one missile each, over once `SLAM_ATTACK_S` has passed)."""
         from .mission_builder import SLAM_ATTACK_S                # the builder's module imports this one, so it is imported here, when called
         if w.name != "SLAM":
             return [self._bomb_task(package, w)]
-        out = []
-        for x_, y_ in self._slam_aims(package, w):
-            ct_ = task.ControlledTask(task.Bombing(self._pt(x_, y_), weapon_type=task.WeaponType.CruiseMissile, expend=task.Expend.One, group_attack=True))
-            if w.eta_s is not None:
-                ct_.stop_after_time(int(w.eta_s + SLAM_ATTACK_S))
-            out.append(ct_)
+        stop_s = None
+        if w.eta_s is not None:
+            stop_s = w.eta_s + SLAM_ATTACK_S
+        out = self._slam_launch_tasks(package, w, stop_s)
         if w.eta_s is not None:
             rf_ = task.ControlledTask(task.OptROE(task.OptROE.Values.ReturnFire)); rf_.start_after_time(int(w.eta_s + SLAM_ATTACK_S))      # then no more hunting, as with the JSOWs
             out.append(rf_)
+        return out
+
+    def _slam_launch_tasks(self, package, w, stop_s) -> list:
+        """The SLAM-ER launch itself: one Bombing task per aim point (`_slam_aims`), one cruise missile each (the Auto weapon filter fired none, v0.41.302), each over at
+        `stop_s` (None = no stop). Used by an AI flight's SLAM point and by a person's IP, for the person's AI wingmen."""
+        out = []
+        for x_, y_ in self._slam_aims(package, w):
+            ct_ = task.ControlledTask(task.Bombing(self._pt(x_, y_), weapon_type=task.WeaponType.CruiseMissile, expend=task.Expend.One, group_attack=True))
+            if stop_s is not None:
+                ct_.stop_after_time(int(stop_s))
+            out.append(ct_)
         return out
 
     def _gbu_spread_tasks(self, package, f, w, stop_s, alt_m=None):
@@ -732,7 +746,8 @@ class StrikeTasks:
         start_lives = None
         person_buildings = set()        # BACKUPAIM: the buildings the person's own bombs go on (a pair aim counts both its tanks)
         for f in flights:
-            kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, ""))
+            # the flight's own kit, as the jets are armed: a SLAM-ER flight carries no bombs, so it gets no bomb plan
+            kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, getattr(f, "kit", "")))
             if kit is None:
                 continue
             warhead, per_jet, label = kit
