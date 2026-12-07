@@ -300,9 +300,18 @@ def render_pages(outdir, ctx: dict) -> list:
     f.band("BULLSEYE")
     f.row([(0, ctx["bullseye"])])
     l16 = not ctx.get("link16_off")                  # S103a: a campaign with Link 16 off has no STN column
-    f.band("", [(0, "PACKAGE (STN = LINK 16 / SADL)" if l16 else "PACKAGE"), (19, "TYPE"), (26, "TASK"), (34, "M3")] + ([(39, "STN")] if l16 else []))
+    # KNEEPKG: the heading is only "PACKAGE" (the old "PACKAGE (STN = LINK 16 / SADL)" ran into TYPE); what STN means goes in a note under the rows
+    headings = [(0, "PACKAGE"), (19, "TYPE"), (26, "TASK"), (34, "M3")]
+    if l16:
+        headings.append((39, "STN"))
+    f.band("", headings)
     for r in ctx["whois"]:
-        f.row([(0, r["cs"].replace("..", "-")[:18]), (19, r["ac"]), (26, r["role"][:7]), (34, r["m3"])] + ([(39, r["stn"][:5])] if l16 else []), r["you"], gap=4)
+        cells = [(0, r["cs"].replace("..", "-")[:18]), (19, r["ac"]), (26, r["role"][:7]), (34, r["m3"])]
+        if l16:
+            cells.append((39, r["stn"][:5]))
+        f.row(cells, r["you"], gap=4)
+    if l16:
+        f.line("STN = Link 16 / SADL number.", color=DIM)
     pages.append(f.save(outdir / "2_fuel_codes_package.png"))
 
     # ------------------------------------------------ page 3: other packages, threats, intelligence
