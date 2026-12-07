@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.812, your wingmen make one pass
+On a strike you fly, your AI wingmen no longer have a second bombing order on your TGT point after their planned drops. They bomb their own buildings (or the runway) once, and no longer come round again for building A. If you run late they still drop up to 30 minutes after your planned target time (was 10); stand-off JSOW strikes keep their short window.
+
 ## v0.41.811, a joining flight backs up your buildings
 When an AI pair joins your strike as a second element and has bombs left after its own buildings, it now puts them on your buildings instead of piling them on its last one. If you miss, they cover it. Page 2 of the kneeboard shows it under your row ("+ Thud 1 1 each backup").
 
