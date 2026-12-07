@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.821, the mission build in named steps
+The function that builds a mission went from about 590 lines to 270: fields, player route, waypoint card, briefing, radio calls and kneeboard are now named steps it calls in order. Nothing changes in play: 148 test missions come out identical.
+
 ## v0.41.820, easier to read code
 The function that tells each AI fighter flight how to fight was split into nine small named steps, one for each kind of flight and circle. Nothing changes in play: 148 test missions come out identical.
 
