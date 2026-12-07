@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.817, your F-14B wingmen bomb again
+On a strike you fly in the plain F-14B, your AI wingmen had no attack order: it sat on the IP, which is not one of the jet's three waypoints. It is on PUSH now. Call "Complete mission and rejoin" just before the IP, as page 2 of the kneeboard says, and they bomb their buildings.
+
 ## v0.41.816, laser bombs spread over quiet targets
 On a supply strike where no live SAM site covers the target, F-14B flights with laser bombs (your AI wingmen too) now aim at several buildings instead of putting every bomb on one, and the kneeboard's bomb plan says who takes which. They fly a second pass to do it, so under a SAM site they still drop everything in one.
 

@@ -683,7 +683,7 @@ class StrikeTasks:
 
     def _spreads_bombs(self, package, f) -> bool:
         """Whether the AI's bombs of this flight go on several buildings of the target: a plain GBU strike. A JDAM flight always does (BOMBSPER).
-        LGBSPREAD (box probe 2026-12-07): a laser-bomb flight (`LGB_JETS`) destroys more spread out too, but DCS flew its second aim as another pass (about 4:45 more
+        LGBSPREAD (box probe 2026-12-07): a laser-bomb flight (`LGB_JETS`) destroyed more spread out (real missions: no worse; its first bomb lands closer), but DCS flew its second aim as another pass (about 4:45 more
         over the target), so it spreads only where no live SAM site covers the target. Dumb bombs are not spread: in the same probe spreading them destroyed no more."""
         objective = package.objective
         if f.role != Role.STRIKE or getattr(f, "kit", "") or objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
