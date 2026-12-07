@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.810, README screenshots refreshed
+The README's Overview, Missions and kneeboard pictures are re-rendered from this version. The kneeboard pages now show a supply strike: Bassel al-Assad's fuel farm, with its four lettered buildings and the bomb plan on page 2.
+
 ## v0.41.809, kneeboard page 2: the PACKAGE heading reads clean
 The package table's heading on page 2 is now just "PACKAGE". The old "PACKAGE (STN = LINK 16 / SADL)" ran into the TYPE heading. A short line under the table says what STN means. It only shows when the campaign has Link 16 on.
 
