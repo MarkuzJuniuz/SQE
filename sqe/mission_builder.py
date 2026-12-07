@@ -3261,7 +3261,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 ip_cas_ip_ = ws_[tg_i - 1]
         # S76 (XO 2026-11-13): a person's flight with a specific ground target (a STRIKE package: runway, depot / supply site, EWR) also gets the AI's attack task on its IP, for the AI wingmen
         # (whether DCS runs a waypoint task for the wingmen of a human lead is untested; the one-hit runway crater is the fallback). Not CAS, not DEAD / SEAD (their tasks hang on a launch point a
-        # person's route does not have), not the SLAM stand-off strike. The route itself is unchanged; the player's own TGT task below stays as it was.
+        # person's route does not have), not the SLAM stand-off strike. The route itself is unchanged; the TGT point's own task below is added only when the IP got none.
         ip_hum_ = None
         if (f.is_player and not o.player_is_ai and f.role == Role.STRIKE and not f.tag and package.objective.type == ObjectiveType.STRIKE
                 and getattr(f, "kit", "") != "SLAM"):
@@ -3274,6 +3274,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if w.name.startswith("TGT "):
                 has_letters = True
         wingab_ = self._wingab_points(f, g, wps[first:])
+        wingmen_tasked_at_ip = False
         for w in wps[first:]:
             wp = g.add_waypoint(pt(w.x, w.y), w.alt_ft * FT, w.speed_kts * KPH, w.name)
             if w.rad:
@@ -3294,11 +3295,14 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     if ip_hum_ is not None and w.name == "IP":               # S76: the AI wingmen's attack task on the IP, stop times from the TGT ETA
                         kit_ = getattr(f, "kit", "")
                         wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
+                        task_count_before = len(wp.tasks)
                         if kit_ in JSOW_FLIGHT_KITS:                         # the stand-off kits: the EWR strike's / the runway crater's JSOW / PEN tasks (a launch point is not needed for a Bombing task on a point)
                             self._jsow_tasks(wp, f, armor, package, ip_hum_.eta_s)
                         else:
                             wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + LATE_ATTACK_S)
-                    if w.action == "BOMB":
+                        wingmen_tasked_at_ip = len(wp.tasks) > task_count_before
+                    # the IP tasks are the wingmen's whole attack: one more Bombing All here sent them round again on building A
+                    if w.action == "BOMB" and not wingmen_tasked_at_ip:
                         wp.tasks += self._bomb_tasks(package, w)
                     # S266 (XO 2026-12-02: "the same unlimited fuel trick via WP to the player wing too when it's set"): your AI wingmen get the AI flights'
                     # fuel rule: real fuel from PUSH (or CAP1), unlimited again from EGR. Whether the command also touches your own jet is untested
