@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.823, README screenshots
+The kneeboard picture now shows the current wingman call: just before the IP. No change in play.
+
 ## v0.41.822, a longer, tougher Caucasus Level 3
 The coalition now pulls out only when its Force Index is at 50% or less (was 60%), the next push after a base falls waits 6 days (was 3), the Lutorin plants must stay destroyed 18 days (was 12) and while they stand they feed red's push harder.
 In simulated wars with nobody flying, a win now takes about six weeks instead of five. Running campaigns get the new values too.
