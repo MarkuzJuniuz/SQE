@@ -60,7 +60,7 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     if obj.type.value == "FLEET_DEFENSE" and pkg.extra:
         e = pkg.extra
         tb = state.bases.get(obj.target_id)
-        rtype_of = {"Su_24M": "Su-24M bombers", "Su_25": "Su-25 attack aircraft", "Su_17M4": "Su-17M4 attack aircraft", "Tu_22M3": "Tu-22M3 bombers"}
+        rtype_of = {"Su_24M": "Su-24M bombers", "Su_30": "Su-30 fighter-bombers", "Su_25": "Su-25 attack aircraft", "Su_17M4": "Su-17M4 attack aircraft", "Tu_22M3": "Tu-22M3 bombers"}
         rtype = rtype_of.get(e.get("raider", "Su_24M"), "attack aircraft")
         if e.get("pool"):                                    # S46: a pooled raid names every type that flies it ("4 Su-24M bombers and 2 Su-25 attack aircraft")
             from .raids import raid_members
@@ -216,6 +216,10 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
         com.append(x["tkr_line"])
     if x.get("tune_mhz"):
         com.append(f"AWACS: its calls reach you only while a radio is tuned to {x['tune_mhz']:.3f} MHz.")
+    if x.get("awacs_line"):
+        com.append(x["awacs_line"])                     # AWACSREACH step 6a
+    if x.get("link4_line"):
+        com.append(x["link4_line"])                     # S258
     if x.get("ecm_player") == "f10":
         com.append("ECM: your jet's jammer cannot be read by the mission. Press F10 > Other > SQE ECM Switch each time you flip it; SQE trusts that call (it starts off). If SQE and your jet disagree, switch the jet's ECM off and press SQE ECM OFF. Shutting the engines down clears it and the menu item returns when you start up again.")
     elif x.get("ecm_player") == "live":

@@ -86,7 +86,8 @@ _CA_JSOW_TASK = "Standoff Counter-Air: AGM-154A JSOW on the jets parked on the r
 _SO_SEAD_TASK = "SEAD: HARMs on the site's radars and its Tors, in the same salvo as the Standoff DEAD JSOWs"
 _ESC_TASK = "Escort: hold your station with the package, shoot what comes in range, do not chase; leave when the strikers are off target"
 _TASK[Role.ESCORT] = _ESC_TASK
-_TAG_TASK = {"HVAACAP": "HVAACAP (guards the AWACS)", "TKR_HVAACAP": "HVAACAP (guards the tanker)", "BASE_BARCAP": "BARCAP", "CARRIER_BARCAP": "BARCAP (guards the carrier group)"}
+_TAG_TASK = {"HVAACAP": "HVAACAP (guards the AWACS)", "TKR_HVAACAP": "HVAACAP (guards the tanker)", "BASE_BARCAP": "BARCAP", "CARRIER_BARCAP": "BARCAP (guards the carrier group)",
+             "FLEET_ALERT": "BARCAP (up the raid's way in)"}      # RAIDALERT: FLEET_ALERT, the carrier raid's extra fleet pairs
 
 
 @dataclass
@@ -103,6 +104,7 @@ class FlightPlan:
     tag: str = ""
     kit: str = ""                      # "JSOW": a JSOW slinger in a SEAD package (its loadout, route and attack differ from a plain strike)
     guard: str = ""                    # v0.41.10: a base BARCAP's guarded field (base id), when it is not the squadron's own base
+    element: int = 0                   # FOURSHIP: 2 = the second element of a strike on a supply site (its own buildings; pushes ELEMENT_GAP_S later); 0 = any other flight
 
 
 @dataclass
@@ -370,6 +372,7 @@ class PackageBuilder:
         self._tk, self._ctx = {}, (None, None)
         self._rt, self._rings = {}, None                  # S140d1: routed reach per (base, target), and the live rings it goes round
         self.short = []                                  # v0.41.247: (role, x, y) of every slot of the day that no squadron could fill (ground.note_shortfall)
+        self._stock_loadouts = None                      # FOURSHIP: SQE's own loadout tables, read once (`_strike_kit_bombs`)
         self.missing = 0                                 # v0.41.338: the jets the REQUIRED slots of the last `build` are short of (the turn planner moves a package with some to a later wave)
 
     def target_xy(self, obj: Objective):
@@ -687,9 +690,178 @@ class PackageBuilder:
                                           sq.aircraft, count, sq.base_id,
                                           (_CA_JSOW_TASK if (kit_ == "JSOW" and obj.type == ObjectiveType.COUNTER_AIR) else None) or (_ARTY_KIT_TASK.get(kit_) if arty_so_ and slot.role == Role.STRIKE else None) or (_EWR_KIT_TASK.get(kit_) if ewr_so_ and slot.role == Role.STRIKE else None) or _KIT_TASK.get(kit_) or (_SO_SEAD_TASK if (obj.aim == "STANDOFF" and slot.role == Role.SEAD) else None) or (_ESC_TASK if slot.role == Role.ESCORT else None) or (_DEAD_TASK.get(slot.role) if obj.type == ObjectiveType.DEAD else None) or (_SETPIECE_TASK.get(slot.role) if pkg.extra.get("setpiece") else None) or _TASK[slot.role],
                                           is_pl, "", kit_, ""))
+        n = self._strike_elements(pkg, obj, ledger, used, n, tx, ty, chosen, for_player)      # FOURSHIP: a second element when one group cannot cover the site
+        if extra.get("setpiece"):
+            self._raid_alert_flights(pkg, ledger, used, n)                 # RAIDALERT: the extra fleet pairs, after every slot of the setpiece
         pkg.support = self._support(pkg)
         pkg.jtac = obj.type in JTAC_OBJECTIVES
         return pkg
+
+    def _strike_kit_bombs(self, aircraft):
+        """FOURSHIP: (warhead, bombs per jet, label) of the airframe's stock STRIKE kit, `bomb_needs.kit_bombs`; None without bombs. The planner reads SQE's own
+        tables: the mission reads XO's captured loadouts when there are some (judgment call: the planner's guess may then be off by a bomb or two)."""
+        from . import bomb_needs
+        from .loadouts import LoadoutLibrary
+        if self._stock_loadouts is None:
+            self._stock_loadouts = LoadoutLibrary()
+        return bomb_needs.kit_bombs(self._stock_loadouts.for_role(aircraft, Role.STRIKE, ""))
+
+    def _elements_destroy(self, lives, elements, spots=None, kinds=None) -> int:
+        """FOURSHIP: how many buildings these strike flights destroy by the mission's plan (`bomb_needs.plan_element`, the person's flight first, as
+        `StrikeTasks._package_bomb_plans` plans it). `elements` = [(aircraft, jets, person)]. TANKPAIR: `spots` / `kinds` (the site's layout) give the pair aims."""
+        from . import bomb_needs
+        left = list(lives)
+        for aircraft, jets, person in elements:
+            kit = self._strike_kit_bombs(aircraft)
+            if kit is None:
+                continue
+            warhead, per_jet, _label = kit
+            attackers = jets
+            if person:
+                attackers = jets - 1
+            pairs = []
+            if spots is not None:
+                pairs = bomb_needs.pair_aims(spots, kinds, warhead)
+            _ai_rows, _you_rows, left = bomb_needs.plan_element(left, warhead, per_jet, attackers, person, True, pairs)
+        return bomb_needs.destroyed(left)
+
+    def _strike_elements(self, pkg, obj, ledger, used, n, tx, ty, chosen, for_player) -> int:
+        """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"; Q1/1: "Second AI element").
+        Box probe CLUMP4: DCS cannot send the jets of ONE group at different buildings (group attack on: every jet bombs each task's building), so a site with more
+        buildings than one group's plan destroys needs a second group with buildings of its own. Only a plain supply strike (aim "" or "SEAD", not the F-117A job)
+        flown by JDAM jets (their AI bombs spread by need, `StrikeTasks._gbu_spread_tasks`):
+        * the person's strike flight: when the plan leaves buildings standing, an AI pair of a JDAM squadron in range (his own squadron first, then the nearest)
+          joins as the second element, when it destroys more. None free: nothing is added (the card shows what is not planned). Charged off the ledger.
+        * an AI strike four-ship: split into two pairs (the second under the next callsign) when two groups destroy more than one. A tie keeps the four-ship.
+        The second element is marked `element` 2 (it pushes `ELEMENT_GAP_S` after the first, mission_builder). -> the package's flight counter."""
+        from .raid_spawns import SUPPLY_BUILDINGS, supply_parts
+        from .loadouts import JDAM_JETS
+        from . import bomb_needs
+        if obj.type != ObjectiveType.STRIKE or obj.aim not in ("", "SEAD") or f117.is_job(obj):
+            return n
+        asset = self.state.assets.get(obj.target_id)
+        if asset is None or asset.kind not in SUPPLY_BUILDINGS:
+            return n
+        parts = supply_parts(asset.kind, asset.variant)
+        standing = 0
+        if parts:
+            standing = max(1, round(len(parts) * asset.health))       # as `_place_buildings` places them: the first ones of the list
+        if standing < 2:
+            return n
+        kinds = []
+        for part in parts[:standing]:
+            kinds.append(part.id)
+        lives = bomb_needs.site_lives(kinds)
+        # TANKPAIR: where the buildings stand relative to each other (the site's layout; None when the layout has too few spots and the mission falls back to a ring)
+        from .raid_spawns import SITE_LAYOUT
+        layout = SITE_LAYOUT.get(asset.variant) or SITE_LAYOUT.get(asset.kind) or []
+        spots = None
+        if len(layout) >= standing:
+            spots = layout[:standing]
+        # the package's strike flights that spread their bombs, with their slots (chosen is in the same order as the flights made from it)
+        strikers = []
+        for position, (slot, _sq, _count, _is_pl) in enumerate(chosen):
+            f = pkg.flights[position]
+            if f.role != Role.STRIKE or f.tag or f.kit or f.aircraft not in JDAM_JETS:
+                continue
+            if self._strike_kit_bombs(f.aircraft) is None:
+                continue
+            strikers.append((f, slot))
+        if not strikers:
+            return n
+        # the person's flight first, as the mission plans it
+        ordered = []
+        for f, slot in strikers:
+            if f.is_player and for_player:
+                ordered.insert(0, (f, slot))
+            else:
+                ordered.append((f, slot))
+        elements = []
+        for f, _slot in ordered:
+            elements.append((f.aircraft, f.count, f.is_player and for_player))
+        # the AI four-ships: two pairs when they destroy more than one group of four
+        for position, (f, slot) in enumerate(ordered):
+            if f.is_player or f.count != 4:
+                continue
+            split = elements[:position] + [(f.aircraft, 2, False), (f.aircraft, 2, False)] + elements[position + 1:]
+            if self._elements_destroy(lives, split, spots, kinds) <= self._elements_destroy(lives, elements, spots, kinds):
+                continue
+            f.count = 2
+            n += 1
+            sq = self.state.squadrons[f.squadron_id]
+            callsign = _next_callsign(self.state, sq, used)
+            pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", callsign, Role.STRIKE, sq.id, sq.aircraft, 2, sq.base_id, f.task, False, "", "", "", 2))
+            elements = split
+        # the person's flight: an AI pair as the second element when buildings stay standing
+        person = None
+        for f, slot in ordered:
+            if f.is_player and for_player:
+                person = (f, slot)
+        if person is None:
+            return n
+        pf, pslot = person
+        before = self._elements_destroy(lives, elements, spots, kinds)
+        if before >= standing:
+            return n
+
+        def own_squadron_then_nearest(sq):
+            return (sq.id != pf.squadron_id, self._dist_nm(sq.id, tx, ty), sq.id)
+
+        candidates = []
+        for sq in self.state.squadrons.values():
+            if sq.aircraft not in JDAM_JETS or Role.STRIKE not in AIRCRAFT[sq.aircraft].roles or not self._slot_ok(sq.aircraft, pslot):
+                continue
+            if ledger.free[sq.id] < 2 or not self._in_range(sq.id, tx, ty):
+                continue
+            candidates.append(sq)
+        candidates.sort(key=own_squadron_then_nearest)
+        for sq in candidates:
+            if self._elements_destroy(lives, elements + [(sq.aircraft, 2, False)], spots, kinds) <= before:
+                continue
+            ledger.free[sq.id] -= 2
+            n += 1
+            callsign = _next_callsign(self.state, sq, used)
+            pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", callsign, Role.STRIKE, sq.id, sq.aircraft, 2, sq.base_id, pf.task, False, "", "", "", 2))
+            break
+        return n
+
+    def _raid_alert_flights(self, pkg: Package, ledger: Ledger, used: dict, n: int) -> None:
+        """RAIDALERT (XO 2026-12-05 player rule, "for fun"): the carrier-raid setpiece gets `bombers.RAID_ALERT_BLUE_PAIRS` extra pairs (tag FLEET_ALERT), airborne from the start on stations
+        between the carrier and the intercept point (`support_caps`). Crewed after every slot of the setpiece from what the ledger has left: the carrier's fighter squadrons first, then land squadrons
+        that reach the station guess (`RAID_ALERT_BLUE_SHARE` of `RAID_IP_NEAR_NM` out on the raid's bearing); long-range fighters first, then the most free jets. Charged off the ledger like the
+        package's own flights; the war sim counts them with the rest of the package (`war._resolve_raid`). Fewer jets: fewer pairs (the mission warns). Never the player's flight (tagged)."""
+        from . import bombers
+        from .routes import NM, RAID_IP_NEAR_NM, offset
+        st = self.state
+        level = max(1, min(3, int(getattr(self.d, "level", 1)))) if self.d is not None else 1
+        want = bombers.RAID_ALERT_BLUE_PAIRS.get(level, 0)
+        carrier = st.bases.get(pkg.objective.target_id)
+        brg = (pkg.extra or {}).get("brg")
+        if want <= 0 or carrier is None or brg is None:
+            return
+        sx, sy = offset(carrier.x, carrier.y, float(brg), bombers.RAID_ALERT_BLUE_SHARE * RAID_IP_NEAR_NM * NM)
+
+        def long_range_then_free_then_id(sq):
+            return (sq.aircraft not in LONG_RANGE_A2A, -ledger.free[sq.id], sq.id)
+
+        carrier_squadrons, land_squadrons = [], []
+        for sq in st.squadrons.values():
+            if Role.CAP not in AIRCRAFT[sq.aircraft].roles or ledger.free[sq.id] < 2:
+                continue
+            if st.bases[sq.base_id].kind == BaseKind.CARRIER:
+                carrier_squadrons.append(sq)
+            elif self._in_range(sq.id, sx, sy):
+                land_squadrons.append(sq)
+        carrier_squadrons.sort(key=long_range_then_free_then_id)
+        land_squadrons.sort(key=long_range_then_free_then_id)
+        made = 0
+        for sq in carrier_squadrons + land_squadrons:
+            while made < want and ledger.free[sq.id] >= 2:
+                ledger.free[sq.id] -= 2
+                n += 1
+                made += 1
+                callsign = _next_callsign(st, sq, used)
+                pkg.flights.append(FlightPlan(f"{pkg.id}-f{n}", callsign, Role.CAP, sq.id, sq.aircraft, 2, sq.base_id, _TAG_TASK["FLEET_ALERT"], False, "FLEET_ALERT", "", ""))
 
     def _land_raid_plan(self, number: int, obj):
         """Air raid on one of our airfields, a supply site, a garrison or friendly troops (raids.py): the raiders' field and type, how many, where they are going, the bearing they arrive on, and the escorts.
@@ -718,7 +890,7 @@ class PackageBuilder:
         # The dogleg is what gives blue the room. Probed (seed 3, L3): bearing 20 gives a lane for every interceptor, bearing 60 none.
         plan = {"brg": brg_ if brg_ is not None else bombers.raid_bearing(st, rnd), "bombers": dec["n"], "bomber_wing": bw_id,
                 "escort_wing": dec["wing"], "escort_type": dec["type"], "escorts": dec["escorts"], "mode": dec["mode"]}
-        for k_ in ("pool", "esc_pool"):                                  # B1 (S46 keys): only when the raid is drawn from more than one bomber field
+        for k_ in ("pool", "esc_pool", "first_leg"):                     # B1 (S46 keys): only when the raid is drawn from more than one bomber field; HANDOVER: "first_leg" = the own escorts out to the handover
             if dec.get(k_):
                 plan[k_] = dec[k_]
         return plan

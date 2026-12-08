@@ -89,7 +89,7 @@ def covered(state, x: float, y: float, own: str = "") -> bool:
             return True
     for w in state.enemy_air:
         a = state.assets.get(w.base_asset_id)
-        if a is None or a.destroyed or w.available_of(ENEMY_FIGHTERS) < 2 or a.id == own:
+        if a is None or a.destroyed or w.fighters_available() < 2 or a.id == own:
             continue
         if math.hypot(a.x - x, a.y - y) < reach:
             return True

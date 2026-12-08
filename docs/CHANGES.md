@@ -1,5 +1,144 @@
 # CHANGES.md
 
+## v0.41.823, README screenshots
+The kneeboard picture now shows the current wingman call: just before the IP. No change in play.
+
+## v0.41.822, a longer, tougher Caucasus Level 3
+The coalition now pulls out only when its Force Index is at 50% or less (was 60%), the next push after a base falls waits 6 days (was 3), the Lutorin plants must stay destroyed 18 days (was 12) and while they stand they feed red's push harder.
+In simulated wars with nobody flying, a win now takes about six weeks instead of five. Running campaigns get the new values too.
+
+## v0.41.821, the mission build in named steps
+The function that builds a mission went from about 590 lines to 270: fields, player route, waypoint card, briefing, radio calls and kneeboard are now named steps it calls in order. Nothing changes in play: 148 test missions come out identical.
+
+## v0.41.820, easier to read code
+The function that tells each AI fighter flight how to fight was split into nine small named steps, one for each kind of flight and circle. Nothing changes in play: 148 test missions come out identical.
+
+## v0.41.819, the Tomcat's AWACS picture
+The F-14B can show the AWACS picture on its TID over Link 4: the briefing and kneeboard now say where to find the AWACS frequency (your jet's own kneeboard page Tactical Datalink Systems). The carrier stays on 336.0.
+
+## v0.41.818, AI laser bombs hit
+AI flights with laser bombs (F-14B, F/A-18C, F-117A) turned for home the moment their last bomb left, so the bombs lost their laser and fell tens to hundreds of metres off. They now fly on past the target until the bombs are down.
+
+## v0.41.817, your F-14B wingmen bomb again
+On a strike you fly in the plain F-14B, your AI wingmen had no attack order: it sat on the IP, which is not one of the jet's three waypoints. It is on PUSH now. Call "Complete mission and rejoin" just before the IP, as page 2 of the kneeboard says, and they bomb their buildings.
+
+## v0.41.816, laser bombs spread over quiet targets
+On a supply strike where no live SAM site covers the target, F-14B flights with laser bombs (your AI wingmen too) now aim at several buildings instead of putting every bomb on one, and the kneeboard's bomb plan says who takes which. They fly a second pass to do it, so under a SAM site they still drop everything in one.
+
+## v0.41.815, a Qt font warning gone
+SQE no longer prints "QFont::setPointSize" warnings in the console when you use a list or a number box. The windows look the same.
+
+## v0.41.814, your wingmen fire their SLAM-ERs
+On a Standoff Strike you fly, your AI wingmen now have a real launch order: call "Complete mission and rejoin" just before the IP and they fire their SLAM-ERs at the buildings page 2 of the kneeboard names. The kneeboard no longer lists bombs on this job; your jets carry none. EWR stand-off strikes get the same order.
+
+## v0.41.813, call your wingmen before the IP
+Page 2 of the kneeboard now says to call "Complete mission and rejoin" just before the IP, not at or after it. Tested in DCS: called before, Two hits each of his planned buildings; called after, he puts every bomb on the last one.
+
+## v0.41.812, your wingmen make one pass
+On a strike you fly, your AI wingmen no longer have a second bombing order on your TGT point after their planned drops. They bomb their own buildings (or the runway) once, and no longer come round again for building A. If you run late they still drop up to 30 minutes after your planned target time (was 10); stand-off JSOW strikes keep their short window.
+
+## v0.41.811, a joining flight backs up your buildings
+When an AI pair joins your strike as a second element and has bombs left after its own buildings, it now puts them on your buildings instead of piling them on its last one. If you miss, they cover it. Page 2 of the kneeboard shows it under your row ("+ Thud 1 1 each backup").
+
+## v0.41.810, README screenshots refreshed
+The README's Overview, Missions and kneeboard pictures are re-rendered from this version. The kneeboard pages now show a supply strike: Bassel al-Assad's fuel farm, with its four lettered buildings and the bomb plan on page 2.
+
+## v0.41.809, kneeboard page 2: the PACKAGE heading reads clean
+The package table's heading on page 2 is now just "PACKAGE". The old "PACKAGE (STN = LINK 16 / SADL)" ran into the TYPE heading. A short line under the table says what STN means. It only shows when the campaign has Link 16 on.
+
+## v0.41.808, where to drop cluster bombs on a vehicle group
+On a CAS or armour strike, when you carry cluster bombs (A-10C CBU-87s, for example), page 2 of the kneeboard gets a "CBU AIM" row. It gives the point that catches the most trucks and light armoured vehicles within 30 m ("Covers 3 of 3 soft vehicles"), and the F10 map has a mark there. Tanks are left out, since bomb tests showed cluster bombs don't kill them. The card says so and points you to Mavericks. If the group moves, the point is where it stands at mission start. AI flights attack as before.
+
+## v0.41.807, one bomb for two refinery tanks
+At a refinery, two of the light storage tanks stand 70 m apart. One 2,000 lb bomb dropped between them destroys both, so the bomb plan now aims one there. Page 2 of the kneeboard gets a row "Aim A/D" with that point's coordinates, the two buildings point to it, and the F10 map has a mark there. AI flights with 2,000 lb JDAMs aim at the same point, so a pair now covers the whole refinery. 500 lb bombs still go on each tank, since bomb tests showed they don't reach that far.
+
+## v0.41.806, the strike plan inside the mission file
+On a strike against several buildings, the mission file now carries SQE's bomb plan as a small table: each lettered building, where it is and how many hits it needs, and which flight bombs which building. Companion apps such as DCS-FlightOps can read it to brief your flight at the start and report results per building. The mission itself plays the same.
+
+## v0.41.805, a second element for big strikes
+DCS sends every jet of one flight at the same building, so a four-ship covers no more buildings than a pair. On a strike against a supply site, an AI four-ship of JDAM jets now splits into two pairs with buildings of their own when that destroys more. When your own flight can't cover every building, an AI pair joins your package as a second element, 60 seconds behind you, with the buildings you can't reach. Page 2 of the kneeboard names it in the PLAN column ("Viper 6 2 each") and counts its bombs in the totals line.
+
+## v0.41.804, bombs per building on the kneeboard
+On a strike against several buildings, page 2 of the kneeboard now says how many direct hits each lettered building needs with your flight's bombs ("2 GBU-38", "1 GBU-31"), and who drops them: your wingmen's plan, then yours. A line below adds it all up against what the flight carries. The numbers come from bomb tests on SQE's own buildings: a warehouse takes 2 GBU-38 or 1 GBU-31, an ammo bunker or workshop 6 GBU-38 or 2 GBU-31. AI JDAM flights now drop to the same plan, cheapest buildings first, instead of spreading evenly. The TGT rows on page 1 carry the count too. The old "Engage > My Target" hint is replaced by the call that works: Complete mission and rejoin, at or after the IP.
+
+## v0.41.803, F-14B(U): DCS-FlightOps can take the nav
+When DCS-FlightOps is running and works the F-14B(U)'s waypoints itself, SQE's Jester steps aside: Your Nav and My Nav leave the RIO Enhancements menu, and the message "RIO: FlightOps has the nav." shows. The Targets folder and TGT A as the ST stay. If FlightOps lets go later, the two calls come back. Without FlightOps nothing changes.
+
+## v0.41.802, F-14 Your Nav after a long target run
+Saying Your Nav late now sends Jester to the next route point you have not flown yet, instead of the one the clock says you should be at. After a long run on a target, he goes to EGR instead of skipping ahead to RCV. In the F-14B(U) that skip deleted EGR from the CDNU, since a direct-to past a waypoint deletes it.
+
+## v0.41.801, the handover escorts land at an open field
+After a carrier-raid handover, the bomber field's own escorts now head for the nearest red field whose runway is open. Before, they could be sent to a field with a cratered runway, and DCS then diverted them elsewhere on its own.
+
+## v0.41.800, DCS on the performance cores (experimental)
+A new experimental setting, off by default: DCS on Performance Cores Only (Settings > DCS Integration, needs Launch DCS Into the Sortie). On a hybrid CPU (Intel 12th generation and later), the DCS that SQE starts is kept on the performance cores, as a Start-menu shortcut with start /affinity does. The settings window shows the cores it found (for example "P-cores: FFFF"). The local DCS server is left on all cores.
+
+## v0.41.799, the kneeboard names each lettered target
+On a strike against several buildings, each TGT A, TGT B... row on page 1 of the kneeboard now says what that building is (Building B: Fuel tank, Building C: Ammo bunker) instead of "same TOT as TGT A"; the times on the rows already show that the TOT is the same. DCS's storage tanks ("Tank 1" to "Tank 3") read as Storage tank.
+
+## v0.41.798, shorter kneeboard notes
+In every jet, the NOTES on page 1 of the kneeboard now hold only what you use in the cockpit: the PUSH and TOT tolerance, local time against Zulu, the tanker's TACAN, frequency, height and speed, and the MSA. The waypoint-numbering line, the SAM-detour line and the F-14's RIO Enhancements menu lines are gone. The F-14 menus themselves are unchanged and are described in the Guide.
+
+## v0.41.797, you see the carrier raid's escort handover
+When a carrier raid needs handover escorts, you can now watch the handover in the mission. The bomber field's own fighters come in from the map edge with the Tu-22M3s and hand over before the fleet's fighters can reach them, even with Phoenix missiles (about 90 nm short of where the interceptors are timed to meet the raid), then land at the nearest red field they can reach on their fuel. The relief fighters fly in from their own field's side, not out of nowhere, and join the bombers at that point for the rest of the way.
+
+## v0.41.796, handover escorts for the carrier raid
+When the fleet sails out of reach of the bomber field's own escort fighters on the warning day (on the Caucasus, Mozdok's Su-27s), red now holds back fighters from a field that can reach the fleet, such as MiG-29s at Sochi or MiG-31s at Anapa. The own escorts take the Tu-22M3s out, and those fighters guard them the rest of the way. A war-log line names them. Fewer carrier raids are called off for want of escorts (most at Level 2).
+
+## v0.41.795, a warned carrier raid comes or is called off
+A carrier raid announced the day before used to vanish quite often, mostly at Level 2: the runway was cut again on launch day, or the escorts were short, and no raid came and nothing was said. Now a raid whose runway is closed at its turn waits for the next turn of the same day in which the runway is open. If the raid cannot go at all that day, it is called off out loud, with a banner and a war-log line that say why (runway cut, too few bombers, too few escorts, or escorts that cannot reach the fleet), and the fleet returns to its station.
+
+## v0.41.794, the guides catch up
+The Guide now describes the lettered TGT A, TGT B... waypoints on a strike against several buildings (Standoff Strike included) and the F-14's RIO Targets menu. The Campaign Guide says that guards and base BARCAPs stay on station until their relief arrives and every package is home, and that reliefs do not count against the unit limit. Nothing else changed.
+
+## v0.41.793, a black VR scene when SQE starts DCS (experimental)
+A new experimental setting, off by default: Black VR Scene When SQE Starts DCS (Settings > DCS Integration, needs Launch DCS Into the Sortie). While a DCS that SQE started is running, the VR menu and loading view are plain black instead of the Su-27 in its shelter. SQE changes one DCS file for this (`Scripts\DemoScenes\sceneVR.lua`) and puts the original back when that DCS closes or when SQE closes, so the file is DCS's own at all other times.
+
+## v0.41.792, your Standoff Strike aims at a building
+When you fly the Hornet's SLAM-ER Standoff Strike on a depot or fuel farm, your TGT waypoint now sits on a building, not on the empty ground at the site's centre (it was 35 to 108 m off). You also get lettered TGT A, TGT B... waypoints and the Building A, B... map marks, as on any other supply strike. The AI's SLAM-ERs keep their aim points, one per building.
+
+## v0.41.791, the smoke test checks every strike target waypoint
+The smoke test now builds every kind of stationary strike (runway, depot, fuel farm, EWR, command post, artillery) for every jet you can fly strikes in. It checks that each TGT waypoint, lettered TGT and F-14B ST sits on the building, radar or truck it names, or inside the runway. Run it alone with `--only targets`.
+
+## v0.41.790, your AI wingmen stay out of the afterburner in transit
+Your AI wingmen now fly with afterburner restricted on the way to the fight and on the way home, so they should save fuel instead of burning it to hold formation. It is free on the takeoff roll and the catapult stroke and comes on once they are all airborne. It is free again from the IP (CAP1 on a TARCAP, escort or CAP) to EGR. AI flights and the all-AI test are unchanged.
+
+## v0.41.789, the carrier raid opens with fighters up over the sea
+In the carrier-raid mission both sides now have fighters up from the start. Red flies pairs on patrol on the raid's way in, between the bombers' launch point and blue's intercept point. Blue flies extra BARCAP pairs halfway from the carrier to the intercept point. There is one pair a side at Level 2 and two at Level 3, from jets left over after the other patrols. The briefing warns of red fighters over the sea, and a raid nobody flies counts them on both sides.
+
+## v0.41.788, red's Tu-22M3s go to work
+Red's Tu-22M3 wing now flies its land strikes far more often, and on garrisons and forward positions as well as supply sites, still never under a Patriot or HAWK. A strike with nothing to hit or no jets free waits for the next turn instead of being lost. A carrier raid red judges safe is staged only when blue has left the bomber fields alone for 2 days; a desperate red still comes. The day before a carrier raid is no longer quiet: red flies its raids and strikes as usual, while fighters from other fields guard the bomber fields.
+
+## v0.41.787, the AWACS and base guards rotate
+A pair guarding the AWACS, the tanker or a base (HVAACAP, base BARCAP) now stays on station until its relief has arrived, instead of leaving at a set time. It still goes home early when it is shot up, out of weapons or low on fuel. The guards also stay until every package of the mission is really home. Relief pairs no longer count against the mission's unit limit, so a busy mission may now hold one or two more packages.
+
+## v0.41.786, RIO Targets menu in the F-14
+On a strike against a site of several buildings, F10 > Other > RIO Enhancements now has a Targets folder in both F-14s: pick TGT A, TGT B and so on, and that building becomes the surface target (ST). In the F-14B(U), TGT A is made the ST shortly after the start. It only moves the ST: nothing is armed and the pod is not pointed. Needs RIO Navigation installed (Settings > DCS integration).
+
+## v0.41.785, a target waypoint for every building
+On a strike against a site of several buildings, your own route now has one target waypoint per lettered building: TGT A (the main target, as before), then TGT B, TGT C and so on, all with the same TOT, so you can step through them and pick a building for each wingman. The card lists them. The F-14B(U) names them the same way; with a single target (an EWR, a runway) its target waypoint is TGTXSTL. The plain F-14B is unchanged for now (its targets come in a RIO menu next). AI flights are unchanged.
+
+## v0.41.784, kneeboard page 3 tidied
+OTHER PACKAGES now names each package as the Missions list does ("Base Defense: Intercept a raid on Incirlik AB", not "FLEET_DEFENSE: ..."), and its DONE time is when that package's flights are really home (an intercept could read done before its TOT). An intelligence line no longer repeats when two alert pairs of one squadron, or two relief pairs, are in the mission (kneeboard and briefing).
+
+## v0.41.783, the Hawkeye off the carrier's deck, and where the AWACS picture ends
+In the war, the carrier's E-2C now orbits 30 nm from the carrier toward red's nearest fighter field when that spot is safe, so it sees more of red's raids when no E-3 is up. When your target lies beyond the AWACS's radar reach, the briefing and the kneeboard say about how far short of it the AWACS picture ends.
+
+## v0.41.782, the AWACS sits where it can see the fight
+DCS's AWACS radar has a reach (an E-3 sees a MiG-29 at about 205 nm), and the E-3's station used to be chosen for safety alone, often too far back to see red's fields and raids (on Syria it saw a fifth of your targets). Of the safe spots it now takes the one that sees most of the fight, and may give up a little of its safety margin for a spot that sees much more. Red can now reach it more often with its AWACS raids. Your own routes are unchanged.
+
+## v0.41.781, Su-30s fly red's strikes at Level 3
+At Level 3, in both theatres, red's Su-24Ms are gone: the same number of Su-30s fly its field raids, supply and runway strikes, SEAD (Kh-31P) and Kh-59M raids, from the same fields. These strike squadrons fly ground jobs first and escort or sweep when red is short of fighters; red's Su-30 fighter squadrons fly fighter jobs first and join a strike when red is short of strikers. Su-30 kits: KAB-500S on supply sites, BetAB-500 on runways, two Kh-31P or two Kh-59M a jet, no pods. Levels 1 and 2 keep the Su-24M. Syria's Level 3 wars run longer than before (tuning follows).
+
+## v0.41.780, every jet in a red bomb raid drops its bombs
+In the missions you fly, only the leader of a red bomb raid used to attack: one bomb on a depot or on troops, his own load on a runway, and his wingmen dropped nothing. Now every jet in the raid drops its whole load, as the war's own results already assumed, so a red raid that gets through to your depots, troops or runway does real damage. Red's Kh-59M, anti-radiation and bomber raids were not affected.
+
+## v0.41.779, Lutorin's works on the Black Sea coast
+At Levels 2 and 3 the Caucasus war can now also be won by destroying Lutorin's five shore plants (Adler, Tuapse, Gelendzhik, Novorossiysk) or by breaking Russia's supply, as in Syria; the march to Sochi (and Krymsk) still wins too. A plant in a city you take is yours and never works again. The Level 2 and 3 stories tell who Lutorin is here. With nobody flying the wars now run about 11 days at Level 1, 15 at Level 2 and five weeks at Level 3, where about three in four are won.
+
+## v0.41.778, a taken airfield is ready in 3 days
+An airfield you take now gets its AAA and HAWK the first night, its Patriot the second, and a new squadron of yours on the third day (it was days 3, 6, 9 and 16). The next push follows on day 3, in every theatre (it waited 9 days; Level 1 in Syria still waits 1). With nobody flying, a Caucasus war now runs about 11 days at Level 1 and 16 at Level 2 (it was 22 and 27); Level 3 is shorter too (see the next version).
+
 ## v0.41.777, README screenshots refreshed
 The README's Overview, Missions, Settings (Mission Build, DCS Integration) and kneeboard pictures are re-rendered from this version, so they match what the app and the cards show now. Nothing else changed.
 

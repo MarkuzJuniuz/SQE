@@ -23,7 +23,7 @@ import math
 import random
 
 from . import a2a_power
-from .loadouts import ENEMY_FIGHTERS
+from .loadouts import ENEMY_FIGHTERS, red_fighter
 from .models import Role
 
 C = -0.21                # S249 BVR fit (how deadly a fight is overall)
@@ -79,8 +79,15 @@ def meet_share(objective) -> float:
     return MEET_SHARE_DEFAULT
 
 
+def ready_jets(state, squadron) -> int:
+    """A red squadron's ready jets that may fight: `available` less the jets held for a staged carrier raid's escort (HANDOVER, `bombers.relief_hold`)."""
+    from .bombers import relief_hold
+    held = relief_hold(state, state.turn).get(squadron.id, 0)
+    return max(0, squadron.available - held)
+
+
 def red_squadrons_near(state, tx, ty) -> list:
-    """Red's fighter squadrons with jets ready, at fields within REACH_NM of the target, nearest first. None in reach: all of red's, nearest first."""
+    """Red's fighter squadrons with jets ready, at fields within REACH_NM of the target, nearest first. None in reach: all of red's, nearest first. HANDOVER: a relief escort squadron's held jets do not count (`ready_jets`)."""
     found = []
     for wing in state.enemy_air:
         base = state.assets.get(wing.base_asset_id)
@@ -88,7 +95,7 @@ def red_squadrons_near(state, tx, ty) -> list:
             continue
         distance = math.hypot(base.x - tx, base.y - ty)
         for squadron in wing.sqns:
-            if squadron.aircraft in ENEMY_FIGHTERS and squadron.available > 0:
+            if red_fighter(squadron) and ready_jets(state, squadron) > 0:          # S250: not a strikers-first Su-30 squadron
                 found.append((distance, squadron))
     def distance_of(entry):
         return entry[0]
@@ -141,7 +148,7 @@ def fight(state, package, tx, ty, cut: float = 1.0, skills: dict | None = None) 
     squadrons = red_squadrons_near(state, tx, ty)
     ready = 0
     for squadron in squadrons:
-        ready += squadron.available
+        ready += ready_jets(state, squadron)
     n_red = min(ready, poisson(rng, expected))
     if n_red <= 0:
         return result
@@ -151,7 +158,7 @@ def fight(state, package, tx, ty, cut: float = 1.0, skills: dict | None = None) 
     for squadron in squadrons:
         if left <= 0:
             break
-        k = min(squadron.available, left)
+        k = min(ready_jets(state, squadron), left)
         taken.append((squadron, k))
         left -= k
     red_pairs = []

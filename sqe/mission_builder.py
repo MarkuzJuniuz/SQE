@@ -32,13 +32,14 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import building_marks, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
 TUNE_PARAMS = {"F-16C": ("COMM1_FREQ",), "A-10C": ("UHF_FREQ",), "A-10C2": ("UHF_FREQ",), "FA-18C": ("COMM1_FREQ", "COMM2_FREQ"), "F-14BU": ("COMM1_FREQ", "COMM2_FREQ"), "F-14B": ("COMM1_FREQ", "COMM2_FREQ")}   # v0.41.215: the player's radios SQE can read (XO's probes 2026-10-28 / 30); the F-15C (FC3) has none
 # S261: jets whose radio that holds the flight frequency (COMM2, the VHF band) SQE can read. The F-16C and A-10C carry it on the VHF radio, which reads nothing: no check, always tuned
 FLIGHT_TUNE_READABLE = ("FA-18C", "F-14B", "F-14BU")
+AWACS_PICTURE_MIN_NM = 10      # AWACSREACH step 6a: the briefing says where the AWACS picture ends only when it ends at least this far short of the target (judgment call)
 TUNE_BAND_MHZ = 0.05           # v0.41.215: tuned = within this much of the AWACS frequency (judgment call; the probe used 0.1)
 from .debrief import Manifest, install_hook, site_targets
 from .difficulty import Difficulty, ai_skill
@@ -54,7 +55,7 @@ from .site_spawns import SiteSpawns   # it reads SUPPLY_BUILDINGS, ENEMY_FIGHTER
 from .strike_tasks import StrikeTasks, DEAD_GATE_KM, SEAD_WAVE_KM, TRACK_RADARS, SEARCH_RADARS, KPH
 from . import kneeboard
 from .kneeboard import latlon, render_pages
-from .loadouts import LoadoutLibrary, ENEMY_FIGHTERS, JSOW_FLIGHT_KITS, PEN_REACH
+from .loadouts import LoadoutLibrary, ENEMY_FIGHTERS, JSOW_FLIGHT_KITS, LASER_BOMB_JETS, PEN_REACH
 from .models import SEAD_AIMS, AssetKind, BaseKind, ObjectiveType, Role, tag_label, task_label
 pydcs_patch.install()           # v0.41.66: pydcs's scattered formation could loop forever and freeze a build (sqe/pydcs_patch.py)
 
@@ -77,7 +78,7 @@ BLUE_BASE_DEF_SKILL = "Excellent"   # v0.41.222 (XO 2026-10-31): blue's base Pat
 # S155 (XO 2026-11-22, test T1fix Caucasus): TARCAP 15 -> 5. With 15 nm the loop (DCS overshoots CAP2 by 8 to 13 km) took the TARCAP 36 km from its station for about
 # 9 minutes a lap, away through most of the strike window. 5 nm keeps it within about 15 to 20 km and about 4 minutes a lap. Judgment call; 5 is also cap2_point's floor.
 CAP_SPREAD_NM = {"TARCAP": 5, "ESCORT": 10, "SWEEP": 20,
-                 "BASE_BARCAP": 25, "CARRIER_BARCAP": 30, "HVAACAP": 20, "TKR_HVAACAP": 20}   # S9 (v0.41.350): the support CAPs, used by support_caps (judgment calls, no public figure); Phase 8 (v0.41.349): the race-track leg from CAP1 (the station) to CAP2, across the threat axis. Judgment calls: no public leg length found (FAA anchor tracks of about 50 nm are civil)
+                 "BASE_BARCAP": 25, "CARRIER_BARCAP": 30, "HVAACAP": 20, "TKR_HVAACAP": 20, "FLEET_ALERT": 10}   # S9 (v0.41.350): the support CAPs, used by support_caps (judgment calls, no public figure); Phase 8 (v0.41.349): the race-track leg from CAP1 (the station) to CAP2, across the threat axis. Judgment calls: no public leg length found (FAA anchor tracks of about 50 nm are civil)
 STATION_EGR_NM = 10.0         # S267 (XO 2026-12-02: "Put EGR on every flight that is player flyable ... just for the unlimited fuel trick"): a station flight's EGR lies this far along its leg home from the station, so unlimited fuel comes back as it leaves (judgment call: just clear of the race-track)
 CAP2_ROOM_NM = 8            # Phase 8: CAP2 must have at least this much SAM room (nm to the nearest SAM ring), or as much as the station itself has when that is less (8 is the cover circle's own floor)
 TARCAP_BEHIND_NM = 8          # v0.41.43 (16; v0.41.115: 8, XO 2026-10-22: it sat 56 nm from red's patrols, too far to snipe): with a JSOW flight the TARCAP holds this far behind the JSOW launch point, further back (stepped) until it is outside live medium-range SAM rings (judgment call)
@@ -107,6 +108,7 @@ COVER_ZONE_NM = 20            # v0.41.0: a TARCAP / escort engages inside this c
 SLAM_AIMS = 2                # v0.41.309: aim points (buildings) of a SLAM-ER launch, a missile each per jet's two (the Standoff Strike kit carries two AGM-84H a jet)
 SLAM_ATTACK_S = 240           # the SLAM-ER launch window after the launch point's ETA, then return fire. Was 90 (v0.41.309; XO's run fired its four in 20 s). v0.41.362: 240 (judgment call): XO's run 2026-11-10 22-33-46 reached the SLAM point about 95 s after the window closed, the marshal exit costing about 55 s; 240 is that plus margin. The JSOW window is 240 too
 LATE_ATTACK_S = 600           # v0.41.16: an AI strike flight drops only within this of its TOT
+PERSON_WING_LATE_S = 1800     # a person's AI wingmen drop within this of the planned TGT time: a person keeps looser time than an AI flight (judgment call)
 RAMP_CLUSTER_M = 250          # v0.41.328: the parking slots this close to the ramp middle give the pass its heading (judgment call: the parked jets stood in about 300 m)
 RUNWAY_AIM_STEP_M = 500        # UNUSED in effect since S138b (v0.41.548: one aim point, offset 0); was, S70: an AI runway strike's plain Bombing aim points lie this far apart along the runway axis, about the airfield reference point (judgment call: inside the hook's 2,600 m half-length rectangle, a few hundred metres apart so the bombs make separate craters)
 RAMP_AXIS_MIN_M = 150          # v0.41.326: a ramp line shorter than this is bombed from any heading (judgment call)
@@ -165,12 +167,91 @@ NATIVE_ECM = {"F-15C"}         # jets with a jammer that switch DCS's ECM on ove
 AAM_WEAPONS = 264241152       # DCS weapon flags: air-to-air missiles (a Fighter Sweep's RTB when out of ammo)
 # DCS weapon flags for "RTB when out of ammo": bombs (guided, iron, cluster), air-to-ground missiles (HARM, JSOW, Maverick) and rockets.
 # Not guns and not air-to-air missiles, so a flight goes home once its air-to-ground load is gone.
+# S258 (rig 2026-12-07): the F-14B got AWACS tracks on its TID on the frequency its own kneeboard lists for that AWACS
+LINK4_AWACS_LINE = ("Link 4 (the AWACS picture on the TID): the AWACS frequency is on your jet's kneeboard page TACTICAL DATALINK SYSTEMS. "
+                    "Set it on the DATA LINK panel (ON, TAC).")
 A2G_WEAPONS = 14 | 240 | 768 | 4161536 | 30720
 # Air-to-ground jets whose loadouts carry radar missiles (AIM-120, AIM-54; checked in loadouts.py): after the attack they may shoot back.
 ECM_READ = {"F-16C", "A-10C", "A-10C2"}      # jets whose jammer `data/sqe_ecm_export.lua` can read (both A-10C keys fly DCS's A-10C II)
 SHOOTS_BACK = {"F-16C", "FA-18C", "F-14BU", "F-14B", "F-15E"}
 RELIEF_BACK_NM = 12            # v0.41.78: a relief sortie appears this far behind its station (toward its base) and flies up to it (judgment call)
-SPAWN_SEP_M = 2000            # airborne flights never appear closer than this to each other (same height band, same minute)
+RELIEF_ON_STATION_NM = 5       # GUARDROT: a relief counts as on station within this distance of its orbit point; then the pair it relieves goes home (judgment call: well inside RELIEF_BACK_NM)
+# GUARDROT: the mission-start function the support CAPs' orbit tasks stop on (`_chain_rotation`). A late-activated relief not yet active, or one shot down, never counts.
+RELIEF_ON_LUA = """-- SQE GUARDROT: is a relief sortie on its station yet? (the pair it relieves stays until it is)
+function SQE_RELIEF_ON(name, x, z, radius)
+  local group = Group.getByName(name)
+  if group == nil or not group:isExist() then return false end
+  for _, unit in ipairs(group:getUnits()) do
+    if unit:isExist() and unit:isActive() then
+      local point = unit:getPoint()
+      local dx = point.x - x
+      local dz = point.z - z
+      if dx * dx + dz * dz <= radius * radius then return true end
+    end
+  end
+  return false
+end
+"""
+# WINGAB (XO 2026-12-05 decisions): your AI wingmen fly with DCS's Restrict Afterburner option (option 16) in transit. Free on the takeoff roll and the
+# catapult stroke, ON once every wingman is airborne (a mission script, not a waypoint), OFF at the IP (CAP1 on a route with no IP), ON again at EGR.
+# Set whether or not AI unlimited fuel is ticked. Why: in S263's all-AI runs Two had burned about 10% more fuel than the lead by the IP (AB bursts holding formation).
+WINGAB_ON = True
+WINGAB_CHECK_S = 3             # how often the script looks whether the wingmen are airborne (judgment call: the join takes minutes, 3 s is soon enough and cheap)
+
+
+def wingab_lua(group_name, wing_names, give_up_s, off_s=None, on_s=None, check_s=WINGAB_CHECK_S) -> str:
+    """WINGAB: the mission script for one player group. It waits until every wingman (units 2..n, never the human lead) is in the air, then sets
+    PROHIBIT_AB on the group's controller and on each wingman's own controller (each call in a pcall), once. It gives up at `give_up_s` (mission
+    seconds: the planned IP / CAP1 time), so it can never undo the IP's OFF. `off_s` / `on_s`: a switch whose waypoint the jet's waypoint scheme
+    dropped (the plain F-14B keeps 3 points), done at that point's planned time instead."""
+    names = []
+    for name in wing_names:
+        names.append('"' + str(name).replace("\\", "\\\\").replace('"', '\\"') + '"')
+    lines = [
+        "-- SQE WINGAB: your AI wingmen keep out of the afterburner in transit (free on the takeoff roll and from the IP to EGR)",
+        "do",
+        '  local group_name = "' + str(group_name).replace("\\", "\\\\").replace('"', '\\"') + '"',
+        "  local wing_names = { " + ", ".join(names) + " }",
+        "  local give_up = %d" % int(give_up_s),
+        "  local check = %d" % int(check_s),
+        "  local function set_burner(prohibit)",
+        "    local group = Group.getByName(group_name)",
+        "    if group ~= nil then",
+        "      pcall(function() group:getController():setOption(AI.Option.Air.id.PROHIBIT_AB, prohibit) end)",
+        "    end",
+        "    for _, name in ipairs(wing_names) do",
+        "      local unit = Unit.getByName(name)",
+        "      if unit ~= nil then",
+        "        pcall(function() unit:getController():setOption(AI.Option.Air.id.PROHIBIT_AB, prohibit) end)",
+        "      end",
+        "    end",
+        "  end",
+        "  local function airborne_check(_, now)",
+        "    if now > give_up then return nil end",
+        "    local seen = 0",
+        "    local on_ground = 0",
+        "    for _, name in ipairs(wing_names) do",
+        "      local unit = Unit.getByName(name)",
+        "      if unit ~= nil and unit:isExist() then",
+        "        seen = seen + 1",
+        "        if not unit:inAir() then on_ground = on_ground + 1 end",
+        "      end",
+        "    end",
+        "    if seen == 0 or on_ground > 0 then return now + check end",
+        "    set_burner(true)",
+        "    return nil",
+        "  end",
+        "  timer.scheduleFunction(airborne_check, nil, timer.getTime() + check)",
+    ]
+    if off_s is not None:
+        lines.append("  timer.scheduleFunction(function() set_burner(false) return nil end, nil, %d)" % int(off_s))
+    if on_s is not None:
+        lines.append("  timer.scheduleFunction(function() set_burner(true) return nil end, nil, %d)" % int(on_s))
+    lines.append("end")
+    return "\n".join(lines) + "\n"
+
+
+SPAWN_SEP_M = 2000           # airborne flights never appear closer than this to each other (same height band, same minute)
 
 
 def cover_reach_nm(aircraft) -> float:
@@ -216,12 +297,32 @@ def carrier_station(state, b, tx, ty, min_enemy_nm) -> tuple | None:
     return None
 
 
+def other_package_name(title, description) -> str:
+    """Kneeboard page 3, OTHER PACKAGES: the package's name as the Missions list shows it, then what it does, without saying a word twice.
+    "Standoff DEAD" + "Standoff DEAD: destroy ..." -> the description alone; "Base Defense: Intercept" + "Intercept a raid ..." -> "Base Defense: Intercept a raid ..."."""
+    if description.lower().startswith(title.lower()):
+        return description
+    title_words = title.split(" ")
+    last_word = title_words[-1]
+    first_word = description.split(" ")[0]
+    if len(title_words) > 1 and last_word.lower() == first_word.lower():
+        return " ".join(title_words[:-1]) + " " + description
+    return f"{title}: {description}"
+
+
 def _has_untagged_flight(package) -> bool:
     """True when the package has at least one flight that is not a standing-patrol (tagged) flight."""
     for flight in package.flights:
         if not flight.tag:
             return True
     return False
+
+
+# FOURSHIP (XO 2026-12-06, Q1/1: "Second AI element"): the second element of a strike on a supply site pushes this long after the first. JUDGMENT CALL, no public figure
+# found for the gap: it keeps the elements apart over buildings 55 to 120 m apart (the first element's bombs land and their fragments fall before the second
+# element arrives; from memory, not checked: a 2,000 lb bomb's fragments stay dangerous out to about 1 km and take some seconds to fall), and it is short enough that the site's guns
+# cannot reset between them.
+ELEMENT_GAP_S = 60
 
 
 def stagger(package, role) -> int:
@@ -392,6 +493,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self.rng = rng or random.Random()
         self._runway_busy = set()                                      # bases whose runway / catapult already holds a group at mission start
         self._dormant_sites = []                                       # S89 B1: (asset, group, ring nm) of every route SAM site built dormant (`_spawn_opfor_ground`); `_wire_dormant` wakes them
+        self.raid_alert_report = []                                    # RAIDALERT: one entry per red sea patrol built (`_spawn_raid_alert`), for the checks; nothing in the mission reads it
         self._bandit_stations = []                                     # S89 B1: (x, y) of every known red CAP station ("Bandit N", live from second 0): the BARCAP detectors
         self._dormant_red_added = []                                   # S89 F: ids of the red EWR / SAM sites `_dormant_red_extras` added (probes)
         self._dormant_fields = []                                      # S89 C: ids of the blue fields built dormant (probes)
@@ -405,6 +507,19 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._raid_xy = []                              # v0.41.220: where each raid scramble's raiders are going (the supply circle runs round these too)
         self._bld_xy = {}                   # v0.41.309: supply site id -> where its buildings stand (`_place_buildings`), the Standoff Strike aims at them
         self._bld_letters = []              # the player's strike target's buildings as [(letter, x, y)], A = the TGT building (`building_marks`)
+        self._bld_kind = {}                 # TGTKIND: supply site id -> each building's static type id, in `_bld_xy` order (`_place_buildings`)
+        self._bld_words = {}                # TGTKIND: letter -> what that lettered building is, in plain words ("Fuel tank"), for the kneeboard
+        self._bld_letters_target = None     # BOMBSPER: the site id the letters belong to (`_add_building_marks`)
+        self._bld_bombs = {}                # BOMBSPER: letter -> the bombs that building needs, "2 GBU-38" (`_bomb_card`), for the card's TGT notes
+        self._bomb_rows = {}                # BOMBSPER: letter -> {"bombs", "plan"} for the card's BUILDINGS band
+        self._bomb_line = ""                # BOMBSPER: the card's line under the band: all the buildings' bombs against what the flight carries
+        self._bomb_pairs = []               # TANKPAIR: the card's pair-aim rows [{"name", "x", "y", "bombs", "plan"}]
+        self._aim_table = None              # AIMTABLE: the strike plan as a table for companion apps (`SQE/aims.json` in the .miz), or None
+        self._bomb_dumb = False             # BOMBSPER: the flight's bombs are unguided (Mk-82): the card warns that they scatter
+        self._relief_gids = set()           # GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): support-CAP relief groups, left out of the unit limit (`_counts`)
+        self._relief_ct = {}                # GUARDROT: id(relief flight) -> (its orbit task, station x, station y), to chain the rotation
+        self._rotation_on = False           # GUARDROT: some orbit task waits for a relief: the mission needs `RELIEF_ON_LUA`
+        self._wingab = {}                   # WINGAB: player group name -> its afterburner switch points and tasks (`_wingab_points`)
         self._ramp_tasks = []               # v0.41.329: the counter-air Bombing tasks made before the jets spawn; `_retarget_ramp_tasks` re-aims them
         self._ramp_pts = []                 # v0.41.313: the parked static jets' positions of this mission (counter-air strike)
         self._supply_built = set()                      # v0.41.209: blue supply sites already put on the map this mission (a raid target is one)
@@ -433,36 +548,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         # S237: off while `rio_radar.RADAR_CALLS_ON` is False
         self._radar_names = bool(rio_radar.RADAR_CALLS_ON and o.f14_radar and pf.is_player and not o.player_is_ai and pf.aircraft in ("F-14B", "F-14BU"))
         self._radar_named = 0
-        self._anchor_id = package.id
-        self._fcalls, self._ulabels, self._pkg_who = [], {}, {}
-        self._bomb_tgt = {}                                             # S149: striker unit name -> (x, y) of its target point (the hook's jettison test)
-        self._support_lbl = {}                                          # v0.41.215: tanker / AWACS unit name -> its label, for the damage calls
-        self._gates = []                                                # DEAD flights that turn back when the site's radars are still up
-        self._you_rcv = None                                            # S264b: your own flight's RCV point on the way home to the boat (a Wpt), for the card
-        self._f14ab = None                                              # S103d: the plain F-14B player's waypoint scheme once built: {"keep": [(name, x, y)], "ntp": [(code, name, x, y)], "extra": [(code, x, y)]} (kneeboard labels)
-        self._route_end = {}                                            # v0.41.223: group name -> where its route ended before the SCRUB point was added (the home leg is built from there)
-        self._home_via = {}                                             # S140b1: group name -> (index of its route end in g.points, [(x, y)] the AVD points between it and its SCRUB point), for _home_floor
-        self._armor_comps = {}                                          # S92b: asset id -> its rolled armor composition (see _armor_site_comp)
-        self._cas_stock = {}                                            # S92: package id -> True when the AI CAS flight keeps the stock Maverick + cluster kit and attacks the column's air defence unit by unit
-        self._cas_floors = {}                                           # S31a: package id -> the AI CAS attack floor in ft (0 = none)
-        self._casdone = []                                              # S93: AI CAS flights the hook sends home when their target group is done (group, target units, EGR index, target point)
-        self._scrub = []                                                # v0.41.223: every package flight for the hook's package scrub (group, unit names, kind, SCRUB point)
-        self._sead_grps = {}                                            # site id -> the SEAD flights' group names (all merged packages); the gate aborts when they are all down
-        self._blind_site = set()
-        kept_extras = []
-        for extra_package in extras:
-            if _has_untagged_flight(extra_package):
-                kept_extras.append(extra_package)
-        extras = kept_extras
+        self._reset_build_lists(package)
+        extras = self._with_own_flights(extras)
         self._extras = list(extras)
         self._layer_present = {extra_package.objective.id for extra_package in extras}      # S183 rule 2: the objectives in this mission (the anchor and the folded ones): a second SEAD wave is built only when wave 1 is one of them
         self._layer_present.add(package.objective.id)
         self._anchor_objective_id = package.objective.id      # S209: your own raid is built even when the raid it goes in behind is not in the mission
-        kept_ruins = []
-        for ruin_package in ruins:
-            if _has_untagged_flight(ruin_package):
-                kept_ruins.append(ruin_package)
-        ruins = kept_ruins
+        ruins = self._with_own_flights(ruins)
         self._preroll, self._ruin_sites = dict(preroll or {}), []
         self._detect_full = detection.any_full(package, extras)           # v0.41.346 (Phase 7a): red scrambles for this mission only if it saw ANY package in it (the stored verdict, `detection.cast`)
         package = self._gather_support(package, extras)
@@ -514,15 +606,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         keep0 = []
         self._cap_plan = self._plan_cap_stations(air_pkg, tx, ty, geom, keep0)
         if tgt_asset is not None:                      # steer the egress away from SAM rings and CAP
-            skip = {tgt_asset.id} if package.objective.type == ObjectiveType.DEAD else set()      # a DEAD target is the one thing we are killing
-            avoid = []                                    # circles to keep the egress out of: our patrol stations (35 nm) and the enemy fighter fields (40 nm)
-            for cap_station in self._cap_plan:
-                avoid.append((cap_station["x"], cap_station["y"], 35))
-            for field_x, field_y in tm.fighter_bases(st):
-                avoid.append((field_x, field_y, 40))
-            geom.egr = (tm.first_safe_egress(st, tx, ty, geom.hdg, skip, avoid=avoid) or
-                        tm.first_safe_egress(st, tx, ty, geom.hdg, skip) or
-                        tm.safe_egress(st, tx, ty, geom.hdg, pspec.profile.egress_nm, tm.cluster_ids(tgt_asset)) or geom.egr)
+            self._steer_egress(package, tgt_asset, geom, pspec, tx, ty)
         manifest = Manifest(st.campaign_id, st.sortie_counter + 1, package.id, st.day)
         manifest.cur_pkg = package.id
         self.groups_by_asset, self.flight_groups = {}, []; self._armor_comps = {}
@@ -535,62 +619,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         # ---- bases, base defenses, carrier + escorts --------------------------------------------------------
         self.ship, self.apt = {}, {}
         self._main_base = pbase.id                    # your home field (AI landing setting); since v0.41.30 every field gets the same air defence
-        for bs in st.bases.values():
-            if bs.kind == BaseKind.AIRFIELD:
-                self.t.airports[bs.airport].set_blue()
-        for a in st.assets.values():
-            if a.kind == AssetKind.AIRFIELD and a.airport:
-                self.t.airports[a.airport].set_red()
-        # v0.41.282 (XO 2026-11-04): every red-held field in the theatre data is red in every mission, also the ones this level's roster left out (they stayed neutral, and
-        # long-legged jets that RTB to the nearest field landed on them)
-        blue_aps_ = set()                                                      # (a field we took is a blue base: it stays blue)
-        for blue_base in st.bases.values():
-            if blue_base.kind == BaseKind.AIRFIELD:
-                blue_aps_.add(blue_base.airport)
-        for f_ in theatres.active().get("red_fields", []):
-            if f_.get("airport") in self.t.airports and f_["airport"] not in blue_aps_:
-                self.t.airports[f_["airport"]].set_red()
-        # v0.41.286 (XO 2026-11-04): and the fields beyond the mountains that are not part of the war (Mineralnye Vody and the Krasnodar / Anapa / Novorossiysk fields): a jet
-        # that runs dry or is chased north landed on a neutral one. Mission-only list, no campaign asset
-        for ap_ in theatres.active().get("red_extra_airports", []):
-            if ap_ in self.t.airports:
-                self.t.airports[ap_].set_red()
-        # v0.41.539 (XO 2026-11-20): the other fields on the map get the side their 2001 politics give them (theatre `painted_airports`), so no neutral field is left that a red
-        # jet and an F-16 can both land on (a red attacker landed on a Cyprus field). Mission-only, no campaign asset, never over an SQE base or a field the campaign already painted
-        th_ = theatres.active()
-        sqe_aps_ = set(blue_aps_)                                              # blue's fields, the campaign's asset fields and every field the pack names
-        for asset in st.assets.values():
-            if asset.airport:
-                sqe_aps_.add(asset.airport)
-        for field_list_name in ("blue_fields", "red_fields"):
-            for pack_field in th_.get(field_list_name, []):
-                sqe_aps_.add(pack_field.get("airport"))
-        for side_, aps_ in (th_.get("painted_airports") or {}).items():
-            for ap_ in aps_:
-                if ap_ in self.t.airports and ap_ not in sqe_aps_:
-                    (self.t.airports[ap_].set_blue if side_ == "blue" else self.t.airports[ap_].set_red)()
-        # v0.41.28: a raid scramble also builds the field the raid is coming for (the XO's Kobuleti run: the raided field had no defences
-        # because nothing launched from it)
-        raided_ = [package.objective.target_id] if (package.objective.type == ObjectiveType.FLEET_DEFENSE and package.objective.target_id in st.bases) else []
-        base_ids = []
-        for flight in package.flights:
-            base_ids.append(flight.base_id)
-        base_ids += raided_
-        for folded_package in list(extras) + list(ruins):
-            for flight in folded_package.flights:
-                if not flight.tag:
-                    base_ids.append(flight.base_id)
-        for bid in dict.fromkeys(base_ids):                   # (each field once, in this order)
-            self._place_base(st.bases[bid], tx, ty)
-        # v0.41.220 (XO 2026-10-31): a raid scramble also builds the neighbouring fields whose Patriot / HAWK cover the raid's target (the war sim and the raid gate already
-        # count them; before, only the raided field and the fields with flights were built, so the target stood alone)
-        self._raid_xy = self._raid_dests([package] + list(extras))
-        for bid, near_ in self._raid_cover_bases([package] + list(extras)).items():
-            if bid not in self.apt and bid in st.bases:
-                self._place_base(st.bases[bid], tx, ty, near=near_)
-        for cvb_ in st.bases.values():                  # v0.41.209 (XO 2026-10-30): the carrier group is always in the mission (4 ships, about 100 nm out); it was built only when a flight used the boat
-            if cvb_.kind == BaseKind.CARRIER and cvb_.id not in self.ship:
-                self._place_base(cvb_, tx, ty)
+        self._paint_fields()
+        self._place_bases(package, extras, ruins, tx, ty)
         self._crater_blasts = self._crater_points()     # v0.41.336: closed fields get a few scripted blasts on the runway (the hook fires them)
         atc = (o.carrier_atc_mhz if pbase.kind == BaseKind.CARRIER else self.t.airports[pbase.airport].atc_radio.uhf_hz / 1e6)
 
@@ -606,10 +636,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         # ---- radios + support -----------------------------------------------------------------------------------------
         div = self._divert(pbase, (geom.ip, (tx, ty), geom.egr))          # S264: the lines to the divert from the far end of the route stay out of the SAM rings
         div_mhz = self.t.airports[div.airport].atc_radio.uhf_hz / 1e6 if div.airport else None
-        atc_vhf = (self.t.airports[pbase.airport].atc_radio.vhf_high_hz / 1e6) if (pbase.kind != BaseKind.CARRIER and getattr(self.t.airports[pbase.airport], "atc_radio", None)
-                                                                              and self.t.airports[pbase.airport].atc_radio.vhf_high_hz) else None
-        div_vhf = (self.t.airports[div.airport].atc_radio.vhf_high_hz / 1e6) if (div.airport and getattr(self.t.airports[div.airport], "atc_radio", None)
-                                                                          and self.t.airports[div.airport].atc_radio.vhf_high_hz) else None
+        atc_vhf = self._field_vhf_mhz(pbase)
+        div_vhf = self._field_vhf_mhz(div)
         plan = build_radio_plan(package, st, atc, self.rng, o.layout, RadioCfg(o.carrier_tacan, o.carrier_link4_mhz), div_mhz, div.name, atc_vhf, div_vhf)
         tanker_xy, awacs_unit, hav_xy = self._place_support(package, plan, geom, extras)
         for key_, nm_ in self._support_units.items():                          # v0.41.87: a support aircraft shot down comes off its asset (debrief)
@@ -627,12 +655,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             psite = self._raid_player_site(package, geom, pf)
             if psite is not None:
                 pkg_p, geom_p = self._raid_sead_geom(package, pf, psite)
-        pw = plan_route(pf.role, (pbase.x, pbase.y), geom_p, pspec.profile, is_player=True, tanker_xy=None, jsow=getattr(pf, "kit", "") in JSOW_FLIGHT_KITS,
-                        jsow_side=self._jsow_side(pkg_p, geom_p), keep_out=self._umbrella_keep(pkg_p), agm88_deg=self._agm88_deg(pkg_p, geom_p))
-        if package.objective.type == ObjectiveType.FLEET_DEFENSE and pf.role == Role.CAP and (package.extra or {}).get("setpiece") and not pf.tag:
-            self._raid_cap_station(package, geom, pw)               # v0.41.256: your racetrack is walked back clear of the SAMs like your wingmen's, and the card shows it
-        self._add_cap2(pkg_p, pw, pspec, geom_p)               # Phase 8: the card shows CAP1 and CAP2, the same points the flight is built with
-        pw = self._leg_rules(pkg_p, pf, pw, pspec, False, geom_p)          # S140c: and the turn points round the rings (the same legs the group is built with)
+        pw = self._player_route(package, pkg_p, geom, geom_p, pf, pspec, pbase)
         dep_s = launch_s + 60 + dist(pbase.x, pbase.y, pw[0].x, pw[0].y) / (pspec.profile.depart_kts * 0.514444) * 1.12     # roll + climb-out to the first point (DEP off a carrier, else the marshal)
         self._dep_s = dep_s
         assign_times(pw, dep_s)
@@ -656,6 +679,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 return P0
             if self._escort_lead(package, f) is not None:
                 return P0
+            if getattr(f, "element", 0) == 2:
+                return P0 + stagger(package, f.role) + ELEMENT_GAP_S          # FOURSHIP: the second element of a supply strike, on its own buildings
             return P0 + self._cov_stg.get(id(f), stagger(package, f.role))
         assign_times(pw, dep_s, player_push)
         tgt = objective_wp(pw) or pw[-1]
@@ -672,29 +697,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
 
         # ---- friendly flights --------------------------------------------------------------------------------------------
         despawn, pkg_table = [], []
-        self._sup_cts = []                                                   # HVAACAP / base BARCAP orbit tasks: their stop time is extended once the merged packages are known
-        self._cover = []                                                     # v0.41.79: [{g, n, bf, rf, u}] the CAP pairs the hook watches (debrief.py COVER)
-        self._relief_src = {}                                                # v0.41.78: callsign -> what _spawn_flight needs to build that support CAP's relief sorties
-        self._relief_names = []                                              # relief flights built so far (their callsigns are taken)
-        self._ct_flight = {}                                                 # id(orbit task) -> callsign of the support CAP it belongs to
-        self._striker_egr = []                                               # v0.41.40: [((x, y), egress time)] of this mission's strikers
-        self._striker_wps = {}                                               # S86: package id -> its STRIKE / CAS flights' (natural pace) waypoints, for the time the strikers first cross the covering SAMs' reach
-        self._striker_tgt = {}                                               # S38: package id -> its STRIKE / CAS flights' time over target, for the SEAD's window
-        self._sead_info = {}                                                 # S86: id(SEAD flight) -> the reach-crossing numbers its push was timed with (probe)
-        self._layer_impact = {}                                              # S183 rule 2: raid objective id -> when its SEAD missiles land (mission seconds), for the second wave behind it
-        self._layer_gone = set()                                             # ...and the raids not flown in this mission (a second wave behind one is not built)
-        self._deferred_raid = None                                           # S183 / S186: the anchor raid that waits for the raid it goes in behind (built after `_add_merged`)
-        self._push_adj = {}                                                  # S38: id(flight) -> the push time an AI SEAD actually uses (timed to the strikers, not the push)
-        self._commit_flights = []                                            # S158: AI cover flights the blue commit script watches (blue_commit.py)
-        self._holds = []                                                     # v0.41.10: TARCAP / escort holds, extended to the last package over their target area
-        self._you_hold = None                                                # S141d: the hold of a person's own station flight, only so the card can say when to leave (no task is attached to it)
-        self._exit_s = None                                                  # S141d: when your flight leaves its station (the hold's end after _extend_holds)
-        self._snipe_at = {}                                                  # v0.41.10: id(group) -> the station waypoint where max-range shots begin
-        self._callins = []
-        self._callin_lua = False                                           # v0.41.112: SQE_CALLIN is defined in the mission (red's wiring or blue's)
-        self._hold_drawn = {}                                                # v0.41.343 (Phase 6a): red squadron id -> hold jets this build's scrambles drew (reserve.pick_red_hold)
-        self._hot_calls, self._hot_flag = [], 0                              # v0.41.111: the base-BARCAP call-in (red_air_picture.py)
-        self._recov = []                                                     # v0.41.25: the recovery net (see _recov_net)                                                   # v0.41.10: red patrols called in to the SAM site they guard
+        self._reset_flight_lists()
         self._protect_pts[package.id] = self._protect_points(package, geom)    # S137
         self._launch_pts[package.id] = self._launch_points(package, geom)    # v0.41.42: known before any flight is built (an escort / TARCAP may be built first)
         self._barcap_zones = self._barcap_circles(package, geom)             # v0.41.138: the BARCAP circles a TARCAP's circle must meet (whatever order the flights are built in)
@@ -742,9 +745,230 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             manifest.cur_pkg = deferred_raid[0].id
             self._spawn_raid(*deferred_raid)                                  # S183 / S186: now that the first raid's missile time is known
         self._stage_front_battles(package, manifest, tx, ty, [(w_.x, w_.y) for w_ in pw], tgt.eta_s)             # S81: the ground war on the map, under any flight
-        # HVAACAP and base BARCAP guard the tanker, AWACS and home field: they stay until the last flight of ANY package in this mission is home
-        # (they used to leave 40 min after your TOT, so later merged packages flew with the tanker and AWACS unguarded)
-        last_home = max([m_["rtb_s"] for m_ in merged if not m_.get("struck")] + [rtb_s]) + 300
+        self._extend_support_caps(merged, rtb_s, manifest, despawn)
+        self._extend_station_holds(striker_tots, merged, tx, ty, ptot)
+        self._finish_late_tankers(manifest, clock)               # S193 PR 3: when a late tanker may launch (after the raids are spawned)
+        self._add_commit_scripts()                               # S158 / S160: after the holds are extended, so each commit window ends with its hold
+        manifest.cur_pkg = ""
+        self._intel = ([geom.tier.reason] if geom.tier.reason else []) + ([geom.cas_floor[1]] if geom.cas_floor else []) + list(self._red_intel)
+        self._place_the_rest(package, extras, tx, ty, ptot, geom, manifest, despawn)
+        manifest.merged =[{k: v for k, v in m_.items() if k in ("id", "number", "objective", "type", "tot_s", "rtb_s", "unseen")} for m_ in merged if not m_.get("struck")]
+        bx, by = geom.push
+        m.coalition["blue"].bullseye = {"x": bx, "y": by}
+
+        # ---- waypoint table as the jet numbers it ------------------------------------------------------------------------------
+        card_letters = self._finish_card_route(pw, pkg_p, pf, pspec, pbase, geom_p)
+        rows = self._card_rows(pw, pbase, pspec, geom_p, launch_s, rtb_s)
+        n_route = len(rows)
+        # the points round SAM rings are TP1, TP2, ... on the card (the route itself keeps the planner's name, "AVD")
+        tp_points = turnpoints.numbered([row[0] for row in rows])
+        labels = self._card_labels(tp_points, rows, card_letters)
+        # S263d (XO 2026-12-03: "the tanker doesn't need a wp now even on my kneeboards since i'll be navving to it using tacan"): no TKR row on the card;
+        # the tanker's TACAN, channel, height and speed are in the notes line (`tkr_line`, S262's content)
+        # S263e (XO 2026-12-03): no DIVERT row (the recovery block, the briefing and COMM2 CH3 already give the field); the BULLS row shows its position, not a waypoint
+        rows.append(("BULLS", bx, by, 0, "", "", latlon(bx, by, self.t)))
+        player_wps = self._card_waypoints(rows)
+        kn_rows, hand_rows = self._card_table(rows, n_route, labels, card_letters, pspec, pw, leave_s, clock)
+
+        turnpoint_line, radar_line = self._add_rio_helpers(package, pf, rows, tp_points, leave_s)
+
+        # ---- codes, fuel, text, hook, kneeboard -----------------------------------------------------------------------------
+        x = self._briefing_facts(package, pf, pspec, pbase, div, plan, whois, pkg_table, merged, air_pkg.n_def, date_str, latlon(bx, by, self.t), tx, ty, manifest)
+        tune = self._radio_tune_flags(package, pf, plan)
+        if tune[0]:
+            x["tune_mhz"] = tune[1]
+        text = brief.build_text(st, package, tl, plan, self.rng, (tx, ty), x)
+        m.set_description_text(text["full"])
+        m.set_description_bluetask_text(text["blue_task"])
+        m.set_sortie_text(f"{date_str}  day {st.day}: {package.objective.description}")
+        awacs_label = "AWACS"
+        awacs = self._support_of(package, "AWACS")
+        if awacs is not None:
+            awacs_label = awacs.label
+        calls = self._timed_calls(package, plan, pf, pspec, awacs_label, P0, tgt.eta_s)
+        with tempfile.TemporaryDirectory(prefix="sqe_kb_") as td:
+            sounds = self._squelch(td)
+            self._install_mission_hook(package, pf, pbase, manifest, despawn, calls, sounds, awacs_label, merged, ptot, tune)
+            route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line}
+            ctx = self._kneeboard_context(package, pf, pspec, pbase, div, plan, x, whois, text["threats"], merged, route, tx, ty)
+            for pg in render_pages(td, ctx):
+                m.add_aircraft_kneeboard(pspec.dcs_type, pg)
+            warns += list(dict.fromkeys(self.lo.warnings))
+            self._place_front_show(manifest)                  # S233: the front's guns last, from the room left over (scenery never pushes out a flight)
+            self._wire_dormant()
+            counts = self._counts()
+            self._free_locked_speeds(m)
+            self._add_ship_warehouses(m)
+            self._save_without_carrier_slots(m, out_path)
+            self._write_aim_table(out_path)
+        return BuildResult(out_path, manifest, plan, player_wps, package, tl, text, counts, whois, warns, self.seed_code, merged,
+                           dict(self._pkg_units), any("left out to stay under" in w_ and "wrecks" not in w_ for w_ in warns), self._units_pre_wrecks)
+
+    def _reset_build_lists(self, package):
+        """Empty the lists and tables this build fills (a builder may be used again)."""
+        self._anchor_id = package.id
+        self._fcalls, self._ulabels, self._pkg_who = [], {}, {}
+        self._bomb_tgt = {}                                             # S149: striker unit name -> (x, y) of its target point (the hook's jettison test)
+        self._support_lbl = {}                                          # v0.41.215: tanker / AWACS unit name -> its label, for the damage calls
+        self._gates = []                                                # DEAD flights that turn back when the site's radars are still up
+        self._you_rcv = None                                            # S264b: your own flight's RCV point on the way home to the boat (a Wpt), for the card
+        self._f14ab = None                                              # S103d: the plain F-14B player's waypoint scheme once built: {"keep": [(name, x, y)], "ntp": [(code, name, x, y)], "extra": [(code, x, y)]} (kneeboard labels)
+        self._route_end = {}                                            # v0.41.223: group name -> where its route ended before the SCRUB point was added (the home leg is built from there)
+        self._home_via = {}                                             # S140b1: group name -> (index of its route end in g.points, [(x, y)] the AVD points between it and its SCRUB point), for _home_floor
+        self._armor_comps = {}                                          # S92b: asset id -> its rolled armor composition (see _armor_site_comp)
+        self._cas_stock = {}                                            # S92: package id -> True when the AI CAS flight keeps the stock Maverick + cluster kit and attacks the column's air defence unit by unit
+        self._cas_floors = {}                                           # S31a: package id -> the AI CAS attack floor in ft (0 = none)
+        self._casdone = []                                              # S93: AI CAS flights the hook sends home when their target group is done (group, target units, EGR index, target point)
+        self._scrub = []                                                # v0.41.223: every package flight for the hook's package scrub (group, unit names, kind, SCRUB point)
+        self._sead_grps = {}                                            # site id -> the SEAD flights' group names (all merged packages); the gate aborts when they are all down
+        self._blind_site = set()
+
+    def _with_own_flights(self, packages) -> list:
+        """The packages that have a flight of their own (not only standing patrols)."""
+        kept = []
+        for one_package in packages:
+            if _has_untagged_flight(one_package):
+                kept.append(one_package)
+        return kept
+
+    def _steer_egress(self, package, tgt_asset, geom, pspec, tx, ty):
+        """Turn the way out (geom.egr) away from SAM rings, red's patrol stations and its fighter fields."""
+        st = self.state
+        skip = set()
+        if package.objective.type == ObjectiveType.DEAD:
+            skip = {tgt_asset.id}                     # a DEAD target is the one thing we are killing
+        avoid = []                                    # circles to keep the egress out of: our patrol stations (35 nm) and the enemy fighter fields (40 nm)
+        for cap_station in self._cap_plan:
+            avoid.append((cap_station["x"], cap_station["y"], 35))
+        for field_x, field_y in tm.fighter_bases(st):
+            avoid.append((field_x, field_y, 40))
+        geom.egr = (tm.first_safe_egress(st, tx, ty, geom.hdg, skip, avoid=avoid) or
+                    tm.first_safe_egress(st, tx, ty, geom.hdg, skip) or
+                    tm.safe_egress(st, tx, ty, geom.hdg, pspec.profile.egress_nm, tm.cluster_ids(tgt_asset)) or geom.egr)
+
+    def _paint_fields(self):
+        """Give every airfield on the map its side: the campaign's fields, then the fields the war leaves out."""
+        st = self.state
+        for bs in st.bases.values():
+            if bs.kind == BaseKind.AIRFIELD:
+                self.t.airports[bs.airport].set_blue()
+        for a in st.assets.values():
+            if a.kind == AssetKind.AIRFIELD and a.airport:
+                self.t.airports[a.airport].set_red()
+        # v0.41.282 (XO 2026-11-04): every red-held field in the theatre data is red in every mission, also the ones this level's roster left out (they stayed neutral, and
+        # long-legged jets that RTB to the nearest field landed on them)
+        blue_aps_ = set()                                                      # (a field we took is a blue base: it stays blue)
+        for blue_base in st.bases.values():
+            if blue_base.kind == BaseKind.AIRFIELD:
+                blue_aps_.add(blue_base.airport)
+        for f_ in theatres.active().get("red_fields", []):
+            if f_.get("airport") in self.t.airports and f_["airport"] not in blue_aps_:
+                self.t.airports[f_["airport"]].set_red()
+        # v0.41.286 (XO 2026-11-04): and the fields beyond the mountains that are not part of the war (Mineralnye Vody and the Krasnodar / Anapa / Novorossiysk fields): a jet
+        # that runs dry or is chased north landed on a neutral one. Mission-only list, no campaign asset
+        for ap_ in theatres.active().get("red_extra_airports", []):
+            if ap_ in self.t.airports:
+                self.t.airports[ap_].set_red()
+        # v0.41.539 (XO 2026-11-20): the other fields on the map get the side their 2001 politics give them (theatre `painted_airports`), so no neutral field is left that a red
+        # jet and an F-16 can both land on (a red attacker landed on a Cyprus field). Mission-only, no campaign asset, never over an SQE base or a field the campaign already painted
+        th_ = theatres.active()
+        sqe_aps_ = set(blue_aps_)                                              # blue's fields, the campaign's asset fields and every field the pack names
+        for asset in st.assets.values():
+            if asset.airport:
+                sqe_aps_.add(asset.airport)
+        for field_list_name in ("blue_fields", "red_fields"):
+            for pack_field in th_.get(field_list_name, []):
+                sqe_aps_.add(pack_field.get("airport"))
+        for side_, aps_ in (th_.get("painted_airports") or {}).items():
+            for ap_ in aps_:
+                if ap_ not in self.t.airports or ap_ in sqe_aps_:
+                    continue
+                if side_ == "blue":
+                    self.t.airports[ap_].set_blue()
+                else:
+                    self.t.airports[ap_].set_red()
+
+    def _place_bases(self, package, extras, ruins, tx, ty):
+        """Build the fields and the carrier group this mission uses, with their air defences."""
+        st = self.state
+        # v0.41.28: a raid scramble also builds the field the raid is coming for (the XO's Kobuleti run: the raided field had no defences
+        # because nothing launched from it)
+        raided_ = []
+        if package.objective.type == ObjectiveType.FLEET_DEFENSE and package.objective.target_id in st.bases:
+            raided_ = [package.objective.target_id]
+        base_ids = []
+        for flight in package.flights:
+            base_ids.append(flight.base_id)
+        base_ids += raided_
+        for folded_package in list(extras) + list(ruins):
+            for flight in folded_package.flights:
+                if not flight.tag:
+                    base_ids.append(flight.base_id)
+        for bid in dict.fromkeys(base_ids):                   # (each field once, in this order)
+            self._place_base(st.bases[bid], tx, ty)
+        # v0.41.220 (XO 2026-10-31): a raid scramble also builds the neighbouring fields whose Patriot / HAWK cover the raid's target (the war sim and the raid gate already
+        # count them; before, only the raided field and the fields with flights were built, so the target stood alone)
+        self._raid_xy = self._raid_dests([package] + list(extras))
+        for bid, near_ in self._raid_cover_bases([package] + list(extras)).items():
+            if bid not in self.apt and bid in st.bases:
+                self._place_base(st.bases[bid], tx, ty, near=near_)
+        for cvb_ in st.bases.values():                  # v0.41.209 (XO 2026-10-30): the carrier group is always in the mission (4 ships, about 100 nm out); it was built only when a flight used the boat
+            if cvb_.kind == BaseKind.CARRIER and cvb_.id not in self.ship:
+                self._place_base(cvb_, tx, ty)
+
+    def _field_vhf_mhz(self, base):
+        """The VHF tower frequency of an airfield in MHz, or None (a carrier, or a field without one)."""
+        if base.kind == BaseKind.CARRIER or not base.airport:
+            return None
+        radio = getattr(self.t.airports[base.airport], "atc_radio", None)
+        if not radio or not radio.vhf_high_hz:
+            return None
+        return radio.vhf_high_hz / 1e6
+
+    def _player_route(self, package, pkg_p, geom, geom_p, pf, pspec, pbase) -> list:
+        """The player's route as waypoints without times: the same points the group is built with."""
+        pw = plan_route(pf.role, (pbase.x, pbase.y), geom_p, pspec.profile, is_player=True, tanker_xy=None, jsow=getattr(pf, "kit", "") in JSOW_FLIGHT_KITS,
+                        jsow_side=self._jsow_side(pkg_p, geom_p), keep_out=self._umbrella_keep(pkg_p), agm88_deg=self._agm88_deg(pkg_p, geom_p))
+        if package.objective.type == ObjectiveType.FLEET_DEFENSE and pf.role == Role.CAP and (package.extra or {}).get("setpiece") and not pf.tag:
+            self._raid_cap_station(package, geom, pw)               # v0.41.256: your racetrack is walked back clear of the SAMs like your wingmen's, and the card shows it
+        self._add_cap2(pkg_p, pw, pspec, geom_p)               # Phase 8: the card shows CAP1 and CAP2, the same points the flight is built with
+        return self._leg_rules(pkg_p, pf, pw, pspec, False, geom_p)          # S140c: and the turn points round the rings (the same legs the group is built with)
+
+    def _reset_flight_lists(self):
+        """Empty the lists and tables the flights of this mission fill."""
+        self._sup_cts = []                                                   # HVAACAP / base BARCAP orbit tasks: their stop time is extended once the merged packages are known
+        self._cover = []                                                     # v0.41.79: [{g, n, bf, rf, u}] the CAP pairs the hook watches (debrief.py COVER)
+        self._relief_src = {}                                                # v0.41.78: callsign -> what _spawn_flight needs to build that support CAP's relief sorties
+        self._relief_names = []                                              # relief flights built so far (their callsigns are taken)
+        self._ct_flight = {}                                                 # id(orbit task) -> callsign of the support CAP it belongs to
+        self._striker_egr = []                                               # v0.41.40: [((x, y), egress time)] of this mission's strikers
+        self._home_s = {}                                                    # id(flight) -> when that flight is home (its spawned route), for the kneeboard's DONE column of the other packages
+        self._striker_wps = {}                                               # S86: package id -> its STRIKE / CAS flights' (natural pace) waypoints, for the time the strikers first cross the covering SAMs' reach
+        self._striker_tgt = {}                                               # S38: package id -> its STRIKE / CAS flights' time over target, for the SEAD's window
+        self._sead_info = {}                                                 # S86: id(SEAD flight) -> the reach-crossing numbers its push was timed with (probe)
+        self._layer_impact = {}                                              # S183 rule 2: raid objective id -> when its SEAD missiles land (mission seconds), for the second wave behind it
+        self._layer_gone = set()                                             # ...and the raids not flown in this mission (a second wave behind one is not built)
+        self._deferred_raid = None                                           # S183 / S186: the anchor raid that waits for the raid it goes in behind (built after `_add_merged`)
+        self._push_adj = {}                                                  # S38: id(flight) -> the push time an AI SEAD actually uses (timed to the strikers, not the push)
+        self._commit_flights = []                                            # S158: AI cover flights the blue commit script watches (blue_commit.py)
+        self._holds = []                                                     # v0.41.10: TARCAP / escort holds, extended to the last package over their target area
+        self._you_hold = None                                                # S141d: the hold of a person's own station flight, only so the card can say when to leave (no task is attached to it)
+        self._exit_s = None                                                  # S141d: when your flight leaves its station (the hold's end after _extend_holds)
+        self._snipe_at = {}                                                  # v0.41.10: id(group) -> the station waypoint where max-range shots begin
+        self._callins = []
+        self._callin_lua = False                                           # v0.41.112: SQE_CALLIN is defined in the mission (red's wiring or blue's)
+        self._hold_drawn = {}                                                # v0.41.343 (Phase 6a): red squadron id -> hold jets this build's scrambles drew (reserve.pick_red_hold)
+        self._hot_calls, self._hot_flag = [], 0                              # v0.41.111: the base-BARCAP call-in (red_air_picture.py)
+        self._recov = []                                                     # v0.41.25: the recovery net (see _recov_net)
+
+    def _extend_support_caps(self, merged, rtb_s, manifest, despawn):
+        """HVAACAP and base BARCAP guard the tanker, AWACS and home field: they stay until the last flight of ANY package in this mission is home
+        (they used to leave 40 min after your TOT, so later merged packages flew with the tanker and AWACS unguarded)."""
+        last_home = rtb_s
+        for m_ in merged:
+            if not m_.get("struck") and m_["rtb_s"] > last_home:
+                last_home = m_["rtb_s"]
+        last_home = last_home + 300
         for ct_ in self._sup_cts:
             src_ = self._relief_src.get(self._ct_flight.get(id(ct_)))
             if src_ is None:
@@ -754,22 +978,42 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             full_ = int(max(src_["full"], last_home))
             if full_ <= src_["end"]:                                         # its first sortie covers the whole mission
                 ct_.stop_after_time(full_)
+                chain_ = []
             else:
-                self._spawn_reliefs(src_, full_, manifest, despawn)          # v0.41.78: the rest of the time is flown by relief sorties
-            self._spawn_replacement(src_, min(full_, src_["end"]), full_, manifest, despawn)         # v0.41.79: one standby pair per support CAP
-        # v0.41.38 (XO 2026-10-20): a TARCAP / escort stays until the LAST ground-attack flight of its own package is off target (+ the usual after-time),
-        # not just until its own station time (when the player flew the TARCAP, tgt was the TARCAP's own station: it left 7.5 min after arriving)
-        own_ = [((tx, ty), max(striker_tots))] if striker_tots else []
-        self._last_striker_s = max(striker_tots) if striker_tots else None
+                chain_ = self._spawn_reliefs(src_, full_, manifest, despawn)          # v0.41.78: the rest of the time is flown by relief sorties
+            standby_ = self._spawn_replacement(src_, min(full_, src_["end"]), full_, manifest, despawn)         # v0.41.79: one standby pair per support CAP
+            standby_ct_ = None
+            if standby_ is not None and id(standby_) in self._relief_ct:
+                standby_ct_ = self._relief_ct[id(standby_)][0]
+            self._chain_rotation(ct_, chain_, full_, standby_ct_)            # GUARDROT: each pair waits on station for its relief
+        if self._rotation_on:
+            rule_ = triggers.TriggerStart(comment="SQE support CAP rotation")
+            rule_.add_action(action.DoScript(String(RELIEF_ON_LUA)))
+            self.m.triggerrules.triggers.append(rule_)
+
+    def _extend_station_holds(self, striker_tots, merged, tx, ty, ptot):
+        """v0.41.38 (XO 2026-10-20): a TARCAP / escort stays until the LAST ground-attack flight of its own package is off target (+ the usual after-time),
+        not just until its own station time (when the player flew the TARCAP, tgt was the TARCAP's own station: it left 7.5 min after arriving)."""
+        events = [((tx, ty), ptot)]
+        self._last_striker_s = None
+        if striker_tots:
+            self._last_striker_s = max(striker_tots)
+            events.append(((tx, ty), self._last_striker_s))
+        for m_ in merged:
+            if not m_.get("struck") and m_.get("txy"):
+                events.append((m_["txy"], m_["tot_s"]))
         if self._you_hold is not None:
             self._holds.append(self._you_hold)
-        self._extend_holds([((tx, ty), ptot)] + own_ + [(m_["txy"], m_["tot_s"]) for m_ in merged if not m_.get("struck") and m_.get("txy")],
-                           egr_events=self._striker_egr)
-        self._exit_s = next((h_["end"] for h_ in self._holds if h_.get("you")), None)
-        self._finish_late_tankers(manifest, clock)               # S193 PR 3: when a late tanker may launch (after the raids are spawned)
-        self._add_commit_scripts()                               # S158 / S160: after the holds are extended, so each commit window ends with its hold            # S141d: when your flight leaves its station: the same time an AI flight in your seat gets
-        manifest.cur_pkg = ""
-        self._intel = ([geom.tier.reason] if geom.tier.reason else []) + ([geom.cas_floor[1]] if geom.cas_floor else []) + list(self._red_intel)
+        self._extend_holds(events, egr_events=self._striker_egr)
+        # S141d: when your flight leaves its station: the same time an AI flight in your seat gets
+        self._exit_s = None
+        for hold in self._holds:
+            if hold.get("you"):
+                self._exit_s = hold["end"]
+                break
+
+    def _place_the_rest(self, package, extras, tx, ty, ptot, geom, manifest, despawn):
+        """What goes in after every flight, in order of importance: the unit limit cuts from the end."""
         self._spawn_supply_in_radius(package, tx, ty, manifest, only_raid=True, max_units=RAID_SUPPLY_UNITS)       # v0.41.220: what a raid scramble is about is built before the raiders and the alert pairs use the unit limit
         self._spawn_reactive(package, extras, tx, ty, ptot, geom, manifest, despawn)
         self._spawn_parked_jets(package, manifest)
@@ -781,17 +1025,23 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._units_pre_wrecks = self._counts()["units"]
         self._place_carcasses()
         self._record_blue_sites(manifest)               # S215a: after the last blue field is placed: the debrief reads the sites' losses
-        manifest.merged =[{k: v for k, v in m_.items() if k in ("id", "number", "objective", "type", "tot_s", "rtb_s", "unseen")} for m_ in merged if not m_.get("struck")]
-        bx, by = geom.push
-        m.coalition["blue"].bullseye = {"x": bx, "y": by}
 
-        # ---- waypoint table as the jet numbers it ------------------------------------------------------------------------------
+    def _finish_card_route(self, pw, pkg_p, pf, pspec, pbase, geom_p) -> bool:
+        """The last points of the card's route (EGR of a station route, TGT B, C...), added after every time was worked out. -> True when the targets have letters."""
         # S267b: a station route's EGR, as `_flight_route` gives your group (since S267 the card missed it, so its numbers after CAP2 were one short and the plain
         # F-14B card had no waypoint 3). Added only now, after every time above was worked out from the route without it, so the timing of the mission does not change.
         if self._add_station_egr(pw, pspec, pbase, geom_p):
             for index in range(1, len(pw)):
                 if pw[index].name == "EGR":
                     pw[index].eta_s = pw[index - 1].eta_s + leg_seconds(pw[index - 1], pw[index])
+        # TGTLETTERS: the card's route gets the same TGT B, TGT C... rows as your group (`_spawn_flight`), so the card and the jet number them alike
+        self._bomb_card(pkg_p, pf)                             # BOMBSPER: the bombs each lettered building needs and who drops them
+        if pf is not None and pf.is_player and not self.o.player_is_ai and not self._f14ab_player(pf):
+            return self._add_target_letters(pw)
+        return False
+
+    def _card_rows(self, pw, pbase, pspec, geom_p, launch_s, rtb_s) -> list:
+        """The route rows of the card, takeoff to landing: (name, x, y, time, altitude text, knots, note)."""
         to_note = self._short(pbase.name)
         if pbase.kind == BaseKind.CARRIER:                       # Case III wording: the leg to DEP is the departure radial
             to_note += f", depart radial {int(bearing(pbase.x, pbase.y, *geom_p.dep)):03d}"
@@ -799,7 +1049,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         for w in pw:
             if self._f14ab and w.name == "DEP":                 # S103e: the plain F-14B player skips the climb-out and goes straight to MSHL: no DEP row on the card
                 continue
-            rows.append((w.name, w.x, w.y, w.eta_s, "AGL 0" if w.agl else (f"{w.alt_ft}AGL" if w.rad else f"{w.alt_ft // 1000}K"), w.speed_kts, w.note))
+            altitude_text = f"{w.alt_ft // 1000}K"
+            if w.agl:
+                altitude_text = "AGL 0"
+            elif w.rad:
+                altitude_text = f"{w.alt_ft}AGL"
+            rows.append((w.name, w.x, w.y, w.eta_s, altitude_text, w.speed_kts, w.note))
         if self._you_rcv is not None:
             # S264b: your RCV point on the way home to the boat, where your group has it (the same point, so the jet and the card agree)
             rcv = self._you_rcv
@@ -808,20 +1063,52 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 rcv_s = pw[-1].eta_s + leg_seconds(pw[-1], rcv)
             rows.append((rcv.name, rcv.x, rcv.y, rcv_s, f"{rcv.alt_ft // 1000}K", rcv.speed_kts, rcv.note))
         rows.append(("RTB", pbase.x, pbase.y, rtb_s, "-", 300, self._rtb_note(pspec, pbase)))
-        n_route = len(rows)
-        # the points round SAM rings are TP1, TP2, ... on the card (the route itself keeps the planner's name, "AVD")
-        tp_points = turnpoints.numbered([row[0] for row in rows])
-        tp_labels = {point["index"]: point["label"] for point in tp_points}
-        # S263d (XO 2026-12-03: "the tanker doesn't need a wp now even on my kneeboards since i'll be navving to it using tacan"): no TKR row on the card;
-        # the tanker's TACAN, channel, height and speed are in the notes line (`tkr_line`, S262's content)
-        # S263e (XO 2026-12-03): no DIVERT row (the recovery block, the briefing and COMM2 CH3 already give the field); the BULLS row shows its position, not a waypoint
-        rows.append(("BULLS", bx, by, 0, "", "", latlon(bx, by, self.t)))
-        player_wps = [Wpt(r[0], r[1], r[2], 0 if (r[4] in ("", "-", "AGL 0") or str(r[4]).endswith("AGL")) else int(str(r[4]).rstrip("K")) * 1000,
-                          int(r[5]) if str(r[5]).isdigit() else 0, r[6]) for r in rows]
+        return rows
+
+    def _card_labels(self, tp_points, rows, card_letters) -> dict:
+        """Row index -> the name the card prints instead of the planner's: TP1, TP2... round SAM rings, TGT A with lettered targets."""
+        labels = {}
+        for point in tp_points:
+            labels[point["index"]] = point["label"]
+        if card_letters:
+            for index, row in enumerate(rows):
+                if row[0] == "TGT":
+                    labels[index] = "TGT A"                 # TGTLETTERS: the card and the RIO messages say "TGT A", as the jet does
+        return labels
+
+    def _card_waypoints(self, rows) -> list:
+        """The card's rows as waypoints, for the window's map."""
+        waypoints = []
+        for row in rows:
+            altitude_ft = 0
+            if row[4] not in ("", "-", "AGL 0") and not str(row[4]).endswith("AGL"):
+                altitude_ft = int(str(row[4]).rstrip("K")) * 1000
+            speed_kts = 0
+            if str(row[5]).isdigit():
+                speed_kts = int(row[5])
+            waypoints.append(Wpt(row[0], row[1], row[2], altitude_ft, speed_kts, row[6]))
+        return waypoints
+
+    def _card_note(self, row, has_orbit) -> str:
+        """The note a card row prints: only the rows where it says something new."""
+        if row[0] in ("TGT", "TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS") or row[0].startswith("TGT "):
+            return row[6]
+        if row[0] == "CAP1" and has_orbit:
+            return row[6]
+        return ""
+
+    def _card_table(self, rows, n_route, labels, card_letters, pspec, pw, leave_s, clock):
+        """The kneeboard's waypoint table as the jet numbers it, and the plain F-14B's by-hand rows. `n_route`: the rows that are the route; the rest are on the card only.
+        `clock`: seconds after the start -> hh:mm:ss."""
         # S263c (XO 2026-12-03: "I asked for all to fix the bingo issue. I know I could navigate to them using tacan anyway"): DIVERT, TKR and BULLS are no longer
         # waypoints after the landing point in any jet (the plain F-14B never had them): on the card only, WP "-". S263 server runs: with them in the group
         # the AI wingmen called bingo early (at EGR on low fuel). The tanker's TACAN is in the briefing and on the card (`tkr_line`).
-        kn_rows, hook_wps = [], []
+        has_orbit = False
+        for w_ in pw:
+            if w_.orbit:
+                has_orbit = True
+        windows = {"PUSH": "+/-30s", "TGT": "+/-1m", "SEAD": "+/-1m"}
+        kn_rows = []
         hand_rows = []
         for i, r in enumerate(rows, 1):
             leg = ""
@@ -831,7 +1118,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             tstr = ""
             if r[3]:
                 tstr = clock(r[3])                                  # every time on the card is hh:mm:ss
-            win = {"PUSH": "+/-30s", "TGT": "+/-1m", "SEAD": "+/-1m"}.get(r[0], "")
+            win = windows.get(r[0], "")
             if r[0] == "MSHL":
                 win = f"hold to {clock(leave_s)}"
             elif r[0] == "CAP1" and self._exit_s is not None:
@@ -841,20 +1128,32 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 wp_text = self._f14ab_label(i, r, n_route)
             elif i > n_route:
                 wp_text = "-"                                       # S263c: DIVERT / TKR / BULLS are on the card only
-            kn_rows.append({"wp": wp_text, "name": tp_labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
-                            "note": r[6] if (r[0] in ("TGT", "TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS") or (r[0] == "CAP1" and any(w_.orbit for w_ in pw))) else ""})
-            if r[0] not in ("TAKEOFF", "DIVERT", "TKR", "BULLS"):
-                hook_wps.append((pspec.wp_label(i), r[0], r[1], r[2]))
+            kn_rows.append({"wp": wp_text, "name": labels.get(i - 1, r[0]), "time": tstr, "alt": r[4], "kts": str(r[5]), "leg": leg, "win": win,
+                            "note": self._card_note(r, has_orbit)})
             # S175: a route point the plain F-14B cannot hold (its WP column is "-") goes on the by-hand page with its position, in route order
             if self._f14ab and i < n_route and kn_rows[-1]["wp"] == "-":
                 hand_row = self._hand_row(rows, i, n_route)
-                hand_row["name"] = tp_labels.get(i - 1, hand_row["name"])
+                hand_row["name"] = labels.get(i - 1, hand_row["name"])
                 hand_rows.append(hand_row)
                 kn_rows[-1]["pos"] = hand_row["pos"]
-        for code, x_, y_ in (self._f14ab or {}).get("extra", []):             # S103e: the nav target points the planner has no row for (the hostile area), right after HB so the card reads in flight order
-            kn_rows.insert(n_route, {"wp": code, "name": "TARGET" if code == "ST" else "HOSTILE", "time": "", "alt": "", "kts": "", "leg": "", "win": "",
-                                     "note": "Package ground target (navigation target point)" if code == "ST" else "Hostile area: nearest SAM site (navigation target point)"})
+        if card_letters and self._bld_words.get("A"):
+            # TGTKIND: the TGT A row says first what building A is (the B, C... rows carry it in their own note)
+            for kn_row in kn_rows:
+                if kn_row["name"] in ("TGT", "TGT A"):
+                    kn_row["bld"] = building_marks.label("A") + ": " + self._bld_words["A"] + "."
+                    if self._bld_bombs.get("A"):
+                        kn_row["bld"] = building_marks.label("A") + ": " + self._bld_words["A"] + ", " + self._bld_bombs["A"] + "."      # BOMBSPER
+        for code, _x, _y in (self._f14ab or {}).get("extra", []):             # S103e: the nav target points the planner has no row for (the hostile area), right after HB so the card reads in flight order
+            name = "HOSTILE"
+            note = "Hostile area: nearest SAM site (navigation target point)"
+            if code == "ST":
+                name = "TARGET"
+                note = "Package ground target (navigation target point)"
+            kn_rows.insert(n_route, {"wp": code, "name": name, "time": "", "alt": "", "kts": "", "leg": "", "win": "", "note": note})
+        return kn_rows, hand_rows
 
+    def _add_rio_helpers(self, package, pf, rows, tp_points, leave_s):
+        """Jester's helpers for a person's F-14 (RIO Enhancements). -> (the turnpoint line, the radar line) of the card."""
         turnpoint_line = ""
         if self.o.f14_turnpoints and pf is not None and pf.is_player and not self.o.player_is_ai and pf.aircraft in ("F-14B", "F-14BU"):
             turnpoint_line = self._add_rio_navigation(pf, rows, tp_points, leave_s)
@@ -874,102 +1173,210 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 radar_line = (radar_line + " " + bombs_line).strip()
                 if self.o.f14_radar_old:
                     self.warns.append("RIO Enhancements: the installed RIO script is an older copy and will not set up your bombs. Update it in Settings > DCS integration.")
+        return turnpoint_line, radar_line
 
-        # ---- codes, fuel, text, hook, kneeboard -----------------------------------------------------------------------------
+    def _support_of(self, package, slot):
+        """The package's support aircraft in this slot ("AWACS", "TANKER1"), or None."""
+        for support in package.support:
+            if support.slot == slot:
+                return support
+        return None
+
+    def _target_line(self, package, pbase, tx, ty, manifest) -> str:
+        """v0.41.175: a target line for the briefing: where it is, from your home field, what is there."""
+        line = (f"Target position {latlon(tx, ty, self.t)}, bearing {int(bearing(pbase.x, pbase.y, tx, ty)):03d} degrees, "
+                f"{dist(pbase.x, pbase.y, tx, ty) / NM:.0f} nm from {pbase.name}.")
+        target = self.state.assets.get(package.objective.target_id)
+        if target is not None:
+            line += f" {target.name} is {strength_word(target.health)}."
+        return line + self._ramp_line(package, manifest)
+
+    def _tanker_line(self, tanker, plan) -> str:
+        """S103d / S263c: no jet has a tanker waypoint: the briefing and the card say where it is by TACAN."""
+        # S263d: S262's tanker facts (Boss 2026-12-02: its own height and speed, not the player's refuelling height) moved here from the old TKR card row
+        tanker_channel = plan.where("TANKER1")
+        channel_text = ""
+        if tanker_channel:
+            channel_text = f" ({tanker_channel})"
+        return (f"Tanker {tanker.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz{channel_text}, "
+                f"{tanker.altitude_ft:,} ft, {tanker.speed_kts} kt. It is not a waypoint: find it on the A/A TACAN.")
+
+    def _briefing_facts(self, package, pf, pspec, pbase, div, plan, whois, pkg_table, merged, n_def, date_str, bullseye, tx, ty, manifest) -> dict:
+        """What the briefing and the kneeboard print beside the route: codes, fuel, weather, intel, target, tanker and AWACS lines."""
         mode3 = self._mode3(package, pf)
         laser = self._laser(package, pf)
+        link16 = False
+        for row in whois:
+            if row["stn"] != "-":
+                link16 = True
+        alert_lines = []
+        for number, alert in enumerate(self._alerts, 1):
+            alert_lines.append(f"Scramble {number} ({alert['ty']}, {alert['b']})")
+        merged_numbers = []                                    # v0.41.351: a raid blue did not detect is never named
+        for m_ in merged:
+            if not m_.get("struck") and not m_.get("unseen"):
+                merged_numbers.append(m_["number"])
         x = {"date": date_str, "mode3": mode3, "laser": laser, "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}",
-             "bullseye": latlon(bx, by, self.t), "divert": div.name, "weather": weather.describe(self.wx), "weather_short": weather.metar(self.wx), "wx_notes": self.wx_notes,
-             "link16": any(r["stn"] != "-" for r in whois), "pkg_table": pkg_table,
-             "n_def": air_pkg.n_def, "intel": self._intel, "ecm_player": self._ecm_player, "qra": [f"Scramble {n_} ({a_['ty']}, {a_['b']})" for n_, a_ in enumerate(self._alerts, 1)], "merged_nums": [m_["number"] for m_ in merged if not m_.get("struck") and not m_.get("unseen")]}      # v0.41.351: a raid blue did not detect is never named
-        _ta = st.assets.get(package.objective.target_id)       # v0.41.175: a target line for the briefing: where it is, from your home field, what is there
+             "bullseye": bullseye, "divert": div.name, "weather": weather.describe(self.wx), "weather_short": weather.metar(self.wx), "wx_notes": self.wx_notes,
+             "link16": link16, "pkg_table": pkg_table,
+             "n_def": n_def, "intel": self._intel, "ecm_player": self._ecm_player, "qra": alert_lines, "merged_nums": merged_numbers}
         if package.objective.type in (ObjectiveType.STRIKE, ObjectiveType.CAS, ObjectiveType.DEAD, ObjectiveType.COUNTER_AIR):
-            x["target_line"] = (f"Target position {latlon(tx, ty, self.t)}, bearing {int(bearing(pbase.x, pbase.y, tx, ty)):03d} degrees, "
-                                f"{dist(pbase.x, pbase.y, tx, ty) / NM:.0f} nm from {pbase.name}."
-                                + (f" {_ta.name} is {strength_word(_ta.health)}." if _ta is not None else "")
-                                + self._ramp_line(package, manifest))
-        tune_flags, tune_mhz = [], 0.0
-        if o.awacs_tuned and not o.player_is_ai and any(s.slot == "AWACS" for s in package.support):
+            x["target_line"] = self._target_line(package, pbase, tx, ty, manifest)
+        tanker = self._support_of(package, "TANKER1")
+        if tanker is not None:
+            x["tkr_line"] = self._tanker_line(tanker, plan)
+        awacs_line = self._awacs_picture_line(tx, ty)
+        if awacs_line:
+            x["awacs_line"] = awacs_line
+        # S258: DCS makes each AWACS a Link 4 host by itself, on a frequency it picks (the ActivateLink4 command is refused on aircraft), so the card says where the F-14B finds it
+        if pf.aircraft == "F-14B" and not self.o.player_is_ai and self._support_of(package, "AWACS") is not None:
+            x["link4_line"] = LINK4_AWACS_LINE
+        return x
+
+    def _radio_tune_flags(self, package, pf, plan):
+        """The flags that say one of your radios is on a frequency: (AWACS flags, AWACS MHz, flight flags). Empty for a jet whose radio cannot be read: always counts as tuned."""
+        o = self.o
+        tune_flags = []
+        tune_mhz = 0.0
+        if o.awacs_tuned and not o.player_is_ai and self._support_of(package, "AWACS") is not None:
             tune_mhz = float(plan.freq("AWACS"))
-            tune_flags = self._tune_triggers(pf.aircraft, tune_mhz)           # v0.41.215: [] for a jet whose radio cannot be read: always counts as tuned
-        if tune_flags:
-            x["tune_mhz"] = tune_mhz
+            tune_flags = self._tune_triggers(pf.aircraft, tune_mhz)           # v0.41.215
         # S261 (XO 2026-12-01: "just wingmen, awacs, tower, jtac, etc, and only when tuned"): your wingmen's calls need a radio on your flight's frequency, as the AWACS calls need the AWACS one
         flight_tune_flags = []
         if o.awacs_tuned and not o.player_is_ai and pf.aircraft in FLIGHT_TUNE_READABLE:
             flight_tune_flags = self._tune_triggers(pf.aircraft, float(plan.freq("FLIGHT")))
-        t1_ = next((s_ for s_ in package.support if s_.slot == "TANKER1"), None)
-        if t1_ is not None:               # S103d / S263c: no jet has a tanker waypoint: the briefing and the card say where it is by TACAN
-            # S263d: S262's tanker facts (Boss 2026-12-02: its own height and speed, not the player's refuelling height) moved here from the old TKR card row
-            tanker_channel = plan.where("TANKER1")
-            channel_text = ""
-            if tanker_channel:
-                channel_text = f" ({tanker_channel})"
-            x["tkr_line"] = (f"Tanker {t1_.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz{channel_text}, "
-                             f"{t1_.altitude_ft:,} ft, {t1_.speed_kts} kt. It is not a waypoint: find it on the A/A TACAN.")
-        text = brief.build_text(st, package, tl, plan, self.rng, (tx, ty), x)
-        m.set_description_text(text["full"])
-        m.set_description_bluetask_text(text["blue_task"])
-        m.set_sortie_text(f"{date_str}  day {st.day}: {package.objective.description}")
-        awl = next((s.label for s in package.support if s.slot == "AWACS"), "AWACS")
+        return tune_flags, tune_mhz, flight_tune_flags
+
+    def _timed_calls(self, package, plan, pf, pspec, awacs_label, push_s, tot_s) -> list:
+        """The radio calls that come by the clock: [(seconds, text)]: tanker on station, push, five minutes to TOT, and the other flights' reports."""
         calls = []
-        t1 = next((s for s in package.support if s.slot == "TANKER1"), None)
-        if t1 is not None:
-            calls.append((25, f"{t1.label.upper()} to {pf.callsign.upper()}: on station, TACAN {plan.tacan.get('TANKER1', '')}, " + (f"{plan.freq('TANKER1'):.3f}." if pspec.fc3 else f"{plan.where('TANKER1')}.")))
-        calls.append((P0, f"{awl.upper()} to {pf.callsign.upper()}: package, push, push, push."))
-        if tgt.eta_s - 300 > 60:
-            calls.append((tgt.eta_s - 300, f"{awl.upper()} to {pf.callsign.upper()}: five minutes to TOT."))
+        you = pf.callsign.upper()
+        tanker = self._support_of(package, "TANKER1")
+        if tanker is not None:
+            where = f"{plan.where('TANKER1')}."
+            if pspec.fc3:
+                where = f"{plan.freq('TANKER1'):.3f}."
+            calls.append((25, f"{tanker.label.upper()} to {you}: on station, TACAN {plan.tacan.get('TANKER1', '')}, " + where))
+        calls.append((push_s, f"{awacs_label.upper()} to {you}: package, push, push, push."))
+        if tot_s - 300 > 60:
+            calls.append((tot_s - 300, f"{awacs_label.upper()} to {you}: five minutes to TOT."))
         calls += self._fcalls
-        with tempfile.TemporaryDirectory(prefix="sqe_kb_") as td:
-            sound, sound_you = self._squelch(td)
-            for gt_ in self._gates:                                    # every SEAD flight of this mission on the site, merged packages included (they spawned above)
-                gt_["seads"] = list(self._sead_grps.get(gt_["site"], []))
-            install_hook(m, st.campaign_id, manifest.sortie, package.id, despawn if o.ai_despawn_on_land else [], manifest.player_unit,
-                         group=pf.callsign, calls=[(t_, x_, f"TO {pf.callsign.upper()}:" in x_.upper()) for t_, x_ in calls], wps=[], sound=sound, sound_you=sound_you, flights=self._ulabels, bomb_tgt=self._bomb_tgt,
-                         enemy_air=[u for g_ in manifest.groups if g_["kind"] == "enemy_air" for u in g_["units"]],      # v0.41.324: the parked jets are real aircraft now: kills on them are attributed like any red jet
-                         sites=self._hook_sites(manifest), ruins=self._ruin_sites, gates=self._gates, ai_test=bool(o.player_is_ai), gate_km=DEAD_GATE_KM, jams=(self._jams if o.ecm_script else {}), jamw=(self._jamw if o.ecm_script else {}),
-                         watch=[g_.name for f_, g_ in self.flight_groups if not f_.tag and (not f_.is_player or o.player_is_ai)],      # v0.41.317: the all-AI test flight is watched too (AWACS said "no further tasking" while it was still inbound)
-                        
-                         done_after=max([float(ptot)] + [float(m_["tot_s"]) for m_ in (merged or [])]), awacs=awl.upper(), splash=bool(o.splash_damage),
-                         rwyq=self._rwyq, prwy=self._prwy, alerts=self._alerts, cover=self._cover, ecm_player=self._ecm_player, ecm_msg=bool(o.ecm_status),
-                         scrub=self._scrub, casdone=self._casdone, tune_flags=tune_flags, tune_mhz=tune_mhz, flight_tune_flags=flight_tune_flags, awacs_unit=f"{awl} 1-1" if any(s.slot == "AWACS" for s in package.support) else "",
-                         dmg=({**self._ulabels, **{k: "*" + v for k, v in self._support_lbl.items()}} if o.damage_calls else {}), dmg_on=bool(o.damage_calls),
-                         cfg={"splash_damage": bool(o.splash_damage), "ecm_script": bool(o.ecm_script), "version": __import__("sqe").__version__,
-                              # v0.41.17: your wingmen leave at the boat (10 nm) once you are back, after your TOT
-                              "cvrec": self._wing_recovery(pbase, ptot), "recov": list(self._recov),
-                              "phome": ([self._pt(pbase.x, pbase.y).x, self._pt(pbase.x, pbase.y).y] if pbase.kind == BaseKind.AIRFIELD else None),
-                              "rwys": runways.fields_for_hook(st, self.t), "craters": self._crater_blasts,
-                              "blue_places": self._blue_places(),
-                              "magvar": runways.mag_var_deg()})          # S184: bullseye bearings in the shot calls are magnetic (the pack's `mag_var_deg`, east positive)
-            tdata = ""
-            if pf.role in (Role.STRIKE, Role.SEAD, Role.CAS):
-                tdata = f"TARGET  {latlon(tx, ty, self.t)}   ({package.objective.description})"
-            ctx = {"date": date_str, "callsign": f"{pf.callsign}-1", "role": task_label(pf, package.objective), "objective": package.objective.description,
-                   "comm1": plan.comm1, "comm2": plan.comm2, "fc3": pspec.fc3, "waypoints": kn_rows, "jet": pspec.display,
-                   "numbering": (("0 for the start point, then 1, 2, 3, HB = landing. IP / ST / DP / HA are navigation target points (DP = CAP2, ST = the package target, HA = the hostile area); every other point is on this card only" if self._f14ab else
-                                  f"{pspec.first_wp_label} for the start point, then 1, 2, 3...") if pspec.first_wp_label else "waypoint 1 = start point"),
-                   "bingo": f"{pspec.bingo_lbs:,}", "joker": f"{pspec.joker_lbs:,}", "weather": weather.metar(self.wx), "mode3": mode3, "laser": laser,
-                   "tkr_line": x.get("tkr_line", ""), "bullseye": latlon(bx, by, self.t), "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": text["threats"], "n_def": air_pkg.n_def, "target_data": tdata,
-                   "buildings": (self._building_rows(tx, ty) if tdata else []),
-                   "others": [{"line": f"#{m_['number']} {m_['type']}: {m_['objective']}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"], "flights": m_["flights"],
-                               "status": ("already struck, heading home; its target is in ruins" if m_.get("struck") else "airborne when you start" if m_.get("underway") else "")} for m_ in merged if not m_.get("unseen")],
-                   "intel": [l_.replace(" are within reach of the target area and may be sent to reinforce.", " may reinforce.").replace(" are on cockpit alert and may launch to help.", " on alert, may launch.") for l_ in self._intel],
-                   "zulu_note": self._zulu_note(), "msa": relief.msa_ft(polyline), "detour_line": self._detour_line(pw),
-                   "turnpoint_line": turnpoint_line,
-                   "radar_line": radar_line,
-                   "hand_table": hand_rows,
-                   "nav": [ln_ for ln_ in (self._nav_row("HOME", pbase), self._nav_row("DIVERT", div)) if ln_]}
-            for pg in render_pages(td, ctx):
-                m.add_aircraft_kneeboard(pspec.dcs_type, pg)
-            warns += list(dict.fromkeys(self.lo.warnings))
-            self._place_front_show(manifest)                  # S233: the front's guns last, from the room left over (scenery never pushes out a flight)
-            self._wire_dormant()
-            counts = self._counts()
-            self._free_locked_speeds(m)
-            self._add_ship_warehouses(m)
-            self._save_without_carrier_slots(m, out_path)
-        return BuildResult(out_path, manifest, plan, player_wps, package, tl, text, counts, whois, warns, self.seed_code, merged,
-                           dict(self._pkg_units), any("left out to stay under" in w_ and "wrecks" not in w_ for w_ in warns), self._units_pre_wrecks)
+        return calls
+
+    def _install_mission_hook(self, package, pf, pbase, manifest, despawn, calls, sounds, awacs_label, merged, ptot, tune):
+        """Put SQE's mission script in: calls, gates, alerts, kills and the state file. `sounds`: (any call, a call to you); `tune`: what `_radio_tune_flags` gave."""
+        st = self.state
+        o = self.o
+        sound, sound_you = sounds
+        tune_flags, tune_mhz, flight_tune_flags = tune
+        for gt_ in self._gates:                                    # every SEAD flight of this mission on the site, merged packages included (they spawned above)
+            gt_["seads"] = list(self._sead_grps.get(gt_["site"], []))
+        landed_despawn = []
+        if o.ai_despawn_on_land:
+            landed_despawn = despawn
+        hook_calls = []                                            # (time, text, is it to you)
+        for call_s, call_text in calls:
+            hook_calls.append((call_s, call_text, f"TO {pf.callsign.upper()}:" in call_text.upper()))
+        enemy_air = []                                             # v0.41.324: the parked jets are real aircraft now: kills on them are attributed like any red jet
+        for group_row in manifest.groups:
+            if group_row["kind"] == "enemy_air":
+                enemy_air += group_row["units"]
+        jams = {}
+        jamw = {}
+        if o.ecm_script:
+            jams = self._jams
+            jamw = self._jamw
+        watch = []                                                 # v0.41.317: the all-AI test flight is watched too (AWACS said "no further tasking" while it was still inbound)
+        for flight, group in self.flight_groups:
+            if not flight.tag and (not flight.is_player or o.player_is_ai):
+                watch.append(group.name)
+        done_after = float(ptot)
+        for m_ in merged or []:
+            done_after = max(done_after, float(m_["tot_s"]))
+        awacs_unit = ""
+        if self._support_of(package, "AWACS") is not None:
+            awacs_unit = f"{awacs_label} 1-1"
+        damage_labels = {}                                         # unit name -> label for the damage calls; "*" marks a tanker / AWACS
+        if o.damage_calls:
+            damage_labels.update(self._ulabels)
+            for unit_name, label in self._support_lbl.items():
+                damage_labels[unit_name] = "*" + label
+        home_point = None
+        if pbase.kind == BaseKind.AIRFIELD:
+            home = self._pt(pbase.x, pbase.y)
+            home_point = [home.x, home.y]
+        install_hook(self.m, st.campaign_id, manifest.sortie, package.id, landed_despawn, manifest.player_unit,
+                     group=pf.callsign, calls=hook_calls, wps=[], sound=sound, sound_you=sound_you, flights=self._ulabels, bomb_tgt=self._bomb_tgt,
+                     enemy_air=enemy_air,
+                     sites=self._hook_sites(manifest), ruins=self._ruin_sites, gates=self._gates, ai_test=bool(o.player_is_ai), gate_km=DEAD_GATE_KM, jams=jams, jamw=jamw,
+                     watch=watch,
+                     done_after=done_after, awacs=awacs_label.upper(), splash=bool(o.splash_damage),
+                     rwyq=self._rwyq, prwy=self._prwy, alerts=self._alerts, cover=self._cover, ecm_player=self._ecm_player, ecm_msg=bool(o.ecm_status),
+                     scrub=self._scrub, casdone=self._casdone, tune_flags=tune_flags, tune_mhz=tune_mhz, flight_tune_flags=flight_tune_flags, awacs_unit=awacs_unit,
+                     dmg=damage_labels, dmg_on=bool(o.damage_calls),
+                     cfg={"splash_damage": bool(o.splash_damage), "ecm_script": bool(o.ecm_script), "version": __import__("sqe").__version__,
+                          # v0.41.17: your wingmen leave at the boat (10 nm) once you are back, after your TOT
+                          "cvrec": self._wing_recovery(pbase, ptot), "recov": list(self._recov),
+                          "phome": home_point,
+                          "rwys": runways.fields_for_hook(st, self.t), "craters": self._crater_blasts,
+                          "blue_places": self._blue_places(),
+                          "magvar": runways.mag_var_deg()})          # S184: bullseye bearings in the shot calls are magnetic (the pack's `mag_var_deg`, east positive)
+
+    def _numbering_note(self, pspec) -> str:
+        """How this jet numbers its waypoints, for the card."""
+        if not pspec.first_wp_label:
+            return "waypoint 1 = start point"
+        if self._f14ab:
+            return ("0 for the start point, then 1, 2, 3, HB = landing. IP / ST / DP / HA are navigation target points (DP = CAP2, ST = the package target, "
+                    "HA = the hostile area); every other point is on this card only")
+        return f"{pspec.first_wp_label} for the start point, then 1, 2, 3..."
+
+    def _other_packages(self, merged) -> list:
+        """The card's rows for the other packages in this mission (never one blue did not detect)."""
+        others = []
+        for m_ in merged:
+            if m_.get("unseen"):
+                continue
+            status = ""
+            if m_.get("struck"):
+                status = "already struck, heading home; its target is in ruins"
+            elif m_.get("underway"):
+                status = "airborne when you start"
+            others.append({"line": f"#{m_['number']} {other_package_name(m_['title'], m_['objective'])}", "push": m_["push"], "tot": m_["tot"], "rtb": m_["rtb"],
+                           "flights": m_["flights"], "status": status})
+        return others
+
+    def _kneeboard_context(self, package, pf, pspec, pbase, div, plan, x, whois, threats, merged, route, tx, ty) -> dict:
+        """Everything the kneeboard pages print. `x`: what `_briefing_facts` gave; `route`: the waypoint table, by-hand rows, RIO lines and route line of the build."""
+        cbu_aim = self._cbu_card(package, pf)              # VEHCLUMP: where your cluster bombs cover the most soft vehicles
+        tdata = ""
+        buildings = []
+        if pf.role in (Role.STRIKE, Role.SEAD, Role.CAS):
+            tdata = f"TARGET  {latlon(tx, ty, self.t)}   ({package.objective.description})"
+            buildings = self._building_rows(tx, ty)
+        intel = []                                         # shorter words than the briefing: the card's lines are narrow
+        for line in self._intel:
+            line = line.replace(" are within reach of the target area and may be sent to reinforce.", " may reinforce.")
+            line = line.replace(" are on cockpit alert and may launch to help.", " on alert, may launch.")
+            intel.append(line)
+        nav = []
+        for nav_row in (self._nav_row("HOME", pbase), self._nav_row("DIVERT", div)):
+            if nav_row:
+                nav.append(nav_row)
+        return {"date": x["date"], "callsign": f"{pf.callsign}-1", "role": task_label(pf, package.objective), "objective": package.objective.description,
+                "comm1": plan.comm1, "comm2": plan.comm2, "fc3": pspec.fc3, "waypoints": route["table"], "jet": pspec.display,
+                "numbering": self._numbering_note(pspec),
+                "bingo": x["bingo"], "joker": x["joker"], "weather": x["weather_short"], "mode3": x["mode3"], "laser": x["laser"],
+                "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "link4_line": x.get("link4_line", ""), "bullseye": x["bullseye"],
+                "whois": whois, "link16_off": not getattr(self.state, "link16", True), "threats": threats, "n_def": x["n_def"], "target_data": tdata, "cbu_aim": cbu_aim,
+                "buildings": buildings, "bomb_line": self._bomb_line, "bomb_dumb": self._bomb_dumb, "slam_note": self._slam_note,
+                "others": self._other_packages(merged),
+                "intel": intel,
+                "zulu_note": self._zulu_note(), "msa": relief.msa_ft(self._poly), "detour_line": self._detour_line(route["points"]),
+                "turnpoint_line": route["turnpoint_line"],
+                "radar_line": route["radar_line"],
+                "hand_table": route["hand_table"],
+                "nav": nav}
 
     def _skip_landing(self, base) -> bool:
         """v0.41.18: does an AI flight going home to this base get recovered short of it instead of landing (Settings: AI landings)?"""
@@ -1137,8 +1544,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 self.cas_tot = cas_tot
                 self._spawn_cas_support(xp, plan2, geom2, manifest)
             tot = max(tots) if tots else tg2.eta_s
-            out.append({"id": xp.id, "number": xp.number, "objective": xp.objective.description, "type": xp.objective.type.value, "txy": (tx2, ty2),
-                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(rtb2), "tot_s": tot, "rtb_s": rtb2, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
+            # DONE on the kneeboard: when the package's flights are really home, from their spawned routes. The planner route's time (rtb2) can
+            # fall before the TOT: a raid intercept's route is re-timed to its scramble station. rtb_s too: the support CAPs stay until then (`last_home`, GUARDROT).
+            done_s = rtb2
+            for f in xp.flights:
+                home_s = self._home_s.get(id(f))
+                if home_s is not None and home_s > done_s:
+                    done_s = home_s
+            out.append({"id": xp.id, "number": xp.number, "objective": xp.objective.description, "type": xp.objective.type.value, "title": xp.title, "txy": (tx2, ty2),
+                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(done_s), "tot_s": tot, "rtb_s": done_s, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
                         "flights": ", ".join(f"{f.callsign} {f.count}x{f.aircraft}" for f in xp.flights)})
         self._merged_units += self._counts()["units"] - prev_
         if prev_id is not None:
@@ -1342,7 +1756,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if not stations:
             return ""
         # S242c: the F-14B(U)'s special-point names rename the target point "TGTXST" (_f14_special_namer; "TGTXSTL" from S242e to S273); the plain F-14B keeps "TGT"
-        target_names = ("TGT", "TGTXST", "TGTXSTL")
+        target_names = ("TGT", "TGT A", "TGTXST", "TGTXSTL")
         tgt_index = None
         for index, point in enumerate(group.points):
             name = str(getattr(point, "name", "") or "")
@@ -1465,8 +1879,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                             else:
                                 n_s += len(grp.units); g += 1
                             continue
-                        dz_ = getattr(grp, "id", None) in self._dormant
                         g += 1; u += len(grp.units)
+                        if getattr(grp, "id", None) in self._relief_gids:
+                            continue                                 # GUARDROT: a support CAP's relief sortie is outside the unit limit (counted in units_total only)
+                        dz_ = getattr(grp, "id", None) in self._dormant
                         u_w += len(grp.units) * (DORMANT_WEIGHT if dz_ else 1)
         st_ = int(math.ceil((w + n_s) * self.o.wreck_static_weight))
         return {"groups": g, "units": int(math.ceil(round(u_w, 6))) + st_, "units_total": u + st_, "wrecks": w, "statics": n_s}
@@ -1475,10 +1891,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """S218 / S222: a strike on a supply site aims at one of its buildings, the one nearest the site's centre. The centre itself is empty ground (the building block stands
         beside the road, and its first building is off the block's own centre): 40 to 145 m from a lone building (server runs 2026-11-26: six such sites, no bomb within
         20 m of it), and 40 to 108 m from the nearest of several on 12 of 13 sites measured. Returns the target point and moves `geom` to it: the AI's bomb task, your target
-        steerpoint and the kneeboard's coordinates alike. An AI JDAM flight still spreads its bombs over all the buildings (`_gbu_spread_tasks`). Runway, stand-off and
-        sweep jobs aim their own way."""
+        steerpoint and the kneeboard's coordinates alike. An AI JDAM flight still spreads its bombs over all the buildings (`_gbu_spread_tasks`). Runway and sweep jobs aim
+        their own way. STANDOFFTGT (SMOKETGT's check, XO 2026-12-05): a Standoff Strike on a supply site aims at a building too (it aimed at the centre: your SLAM-ER's
+        TGT was 35 to 108 m from the nearest building); the AI's SLAM-ERs keep their own aims, one per building spot (`strike_tasks._slam_aims`). An EWR or artillery
+        stand-off strike has no buildings and keeps its aim on the radar / gun."""
         objective = package.objective
-        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "SWEEP"):
             return tx, ty
         spots = self._bld_xy.get(objective.target_id) or []
         if not spots:
@@ -1496,19 +1914,58 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
     def _add_building_marks(self, package, tx, ty):
         """XO 2026-12-03: the strike target's buildings lettered A, B, C... (A = the TGT building at tx, ty), each a read-only blue F10 mark placed at
         mission start, and kept in `_bld_letters` for the kneeboard. Only a STRIKE on a site of two or more buildings, the same jobs `_aim_at_a_building`
-        aims at a building. Marks only: no task or route changes, so AI and player flights fly exactly as before."""
+        aims at a building (a Standoff Strike on a supply site too since STANDOFFTGT). Marks only here; the person's own route gets TGT B, TGT C... from
+        `_add_target_letters` (TGTLETTERS)."""
         self._bld_letters = []
+        self._bld_words = {}
+        self._bld_letters_target = None
         objective = package.objective
-        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+        if objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "SWEEP"):
             return
         spots = self._bld_xy.get(objective.target_id) or []
         buildings = building_marks.lettered(spots, tx, ty)
         if not buildings:
             return
         self._bld_letters = buildings
+        self._bld_letters_target = objective.target_id
+        # TGTKIND: what each lettered building is, found by its spot (lettered() returns the spots themselves, in another order)
+        kinds = self._bld_kind.get(objective.target_id) or []
+        for letter, x, y in buildings:
+            for index, spot in enumerate(spots):
+                if index < len(kinds) and spot[0] == x and spot[1] == y:
+                    self._bld_words[letter] = building_marks.kind_word(kinds[index])
         rule = triggers.TriggerStart(comment="SQE building marks")
         rule.add_action(action.DoScript(String(building_marks.mission_script(buildings))))
         self.m.triggerrules.triggers.append(rule)
+
+    def _add_target_letters(self, wps) -> bool:
+        """TGTLETTERS (XO 2026-12-05: "there would be multiple TGT waypoints. Their TOT will be the same. Name them TGT A, TGT B and so on"): right after the
+        TGT point (building A, `_add_building_marks`), one point for each other lettered building, "TGT B", "TGT C", ..., at TGT's height and speed and with
+        the same planned time (the TOT). Every lettered building, no cap (XO: "I want to be able to cycle to all and see which is appropriate for each wingman").
+        TGT itself keeps its name here (the code finds it as "TGT"); the jet and the card call it "TGT A". Only the person's own route: the points are for
+        cycling the steerpoints, an AI lead would zigzag over the site (its bomb task is on the IP). -> True when points were added."""
+        if len(self._bld_letters) < 2:
+            return False
+        target_index = None
+        for index, point in enumerate(wps):
+            if point.name == "TGT" and point.action == "BOMB":
+                target_index = index
+                break
+        if target_index is None:
+            return False
+        target = wps[target_index]
+        new_points = []
+        for letter, x, y in self._bld_letters[1:]:
+            # TGTKIND (XO 2026-12-06: "remove the note that says "same TOT as..."? Instead ... a note of what the target is"): "Building B: Fuel tank"
+            note = building_marks.label(letter)
+            if self._bld_words.get(letter):
+                note = note + ": " + self._bld_words[letter]
+            if self._bld_bombs.get(letter):
+                note = note + ", " + self._bld_bombs[letter]           # BOMBSPER: "Building B: Warehouse, 2 GBU-38"
+            point = Wpt("TGT " + letter, x, y, target.alt_ft, target.speed_kts, note, "", target.eta_s, agl=target.agl, rad=target.rad)
+            new_points.append(point)
+        wps[target_index + 1:target_index + 1] = new_points
+        return True
 
     def _building_rows(self, tx, ty) -> list:
         """The kneeboard's rows for the lettered buildings: letter name, lat / long, true bearing and metres from the TGT point. No elevation: the
@@ -1519,8 +1976,268 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             where = "TGT point"
             if gap_m >= 5:
                 where = f"{int(round(bearing(tx, ty, x, y))) % 360:03d}T {gap_m:.0f} m"
-            rows.append({"name": building_marks.label(letter), "pos": latlon(x, y, self.t), "from_tgt": where})
+            bombs = self._bomb_rows.get(letter) or {}
+            rows.append({"name": building_marks.label(letter), "pos": latlon(x, y, self.t), "from_tgt": where,
+                         "bombs": bombs.get("bombs", ""), "plan": bombs.get("plan", "")})
+        for pair in self._bomb_pairs:
+            # TANKPAIR: "Aim A/B", the midpoint to aim at
+            where = f"{int(round(bearing(tx, ty, pair['x'], pair['y']))) % 360:03d}T {dist(tx, ty, pair['x'], pair['y']):.0f} m"
+            rows.append({"name": "Aim " + pair["name"], "pos": latlon(pair["x"], pair["y"], self.t), "from_tgt": where, "bombs": pair["bombs"], "plan": pair["plan"]})
         return rows
+
+    def _bomb_card(self, package, pf) -> None:
+        """BOMBSPER (XO 2026-12-06: "indicate on the kneeboard what would be optimal, 1 each tgt? Pairs?"): the card's words for the person's strike on a lettered
+        site: per letter the bombs it needs ("2 GBU-38", measured direct hits, `bomb_needs`) and who drops them by SQE's plan (`_bomb_plan`: the wingmen's bomb
+        tasks, then your own bombs on what they leave), and one line of totals. Nothing for another job, an all-AI test or a site without letters."""
+        self._bld_bombs = {}
+        self._bomb_rows = {}
+        self._bomb_line = ""
+        self._bomb_dumb = False
+        self._bomb_pairs = []
+        self._aim_table = None
+        self._slam_note = ""
+        if pf is None or not pf.is_player or self.o.player_is_ai or pf.role != Role.STRIKE or not self._bld_letters:
+            return
+        if self._bld_letters_target != package.objective.target_id:
+            return
+        if getattr(pf, "kit", "") == "SLAM":                   # STANDOFFWING: no bombs to plan, only which buildings your wingmen's missiles go to
+            self._slam_note = self._slam_card_note(pf)
+            return
+        bomb_plan = None
+        others = []                                  # FOURSHIP: the package's other strike flights on this site (a second element), each with its plan
+        for flight, flight_plan in self._package_bomb_plans(package):
+            if flight is pf:
+                bomb_plan = flight_plan
+            else:
+                others.append(flight_plan)
+        if bomb_plan is None or bomb_plan["letters"] != len(self._bld_letters):
+            return
+        attackers = bomb_plan["attackers"]
+        wingmen = self._wingmen_words(attackers)
+        # the PLAN words per aim: a letter ("A"), or a pair aim ("A/B", TANKPAIR: one 2,000 lb bomb between two soft tanks)
+        aim_parts = {}
+        pair_xy = {}
+        for key, each in bomb_plan["ai"]:
+            words = "%s %d each" % (wingmen, each)
+            if attackers == 1:
+                words = "%s %d" % (wingmen, each)
+            aim_parts.setdefault(self._aim_name(bomb_plan, key), []).append(words)
+        for key, bombs in bomb_plan["you"]:
+            aim_parts.setdefault(self._aim_name(bomb_plan, key), []).append("you %d" % bombs)
+        for other in others:
+            for key, each in other["ai"]:
+                words = "%s %d" % (other["callsign"], each)           # in the element's own bombs: the totals line names them
+                if other["attackers"] > 1:
+                    words = words + " each"
+                if key in other.get("backup_keys", []):           # BACKUPAIM: spare bombs on your building, in case you miss
+                    words = words + " backup"
+                aim_parts.setdefault(self._aim_name(other, key), []).append(words)
+        for flight_plan in [bomb_plan] + others:
+            for key in range(flight_plan["letters"], len(flight_plan["site"])):
+                pair_xy.setdefault(self._aim_name(flight_plan, key), flight_plan["site"][key]["xy"])
+        for index in range(bomb_plan["letters"]):
+            letter = self._bld_letters[index][0]
+            needed = "%d %s" % (bomb_plan["site"][index]["need"], bomb_plan["label"])
+            self._bld_bombs[letter] = needed
+            parts = list(aim_parts.get(letter, []))
+            for name in pair_xy:
+                if letter in name.split("/") and aim_parts.get(name):
+                    parts.append("Aim " + name)
+            plan_text = " + ".join(parts)
+            if not plan_text:
+                plan_text = "not planned"
+            self._bomb_rows[letter] = {"bombs": needed, "plan": plan_text}
+        self._bomb_pairs = []
+        for name, (x_, y_) in pair_xy.items():
+            if not aim_parts.get(name):
+                continue
+            # TANKPAIR: a row of its own under the buildings, with the point to aim at (the midpoint), and an F10 mark there
+            self._bomb_pairs.append({"name": name, "x": x_, "y": y_, "bombs": "1 %s" % bomb_plan["label"], "plan": " + ".join(aim_parts[name])})
+        if self._bomb_pairs:
+            marks = []
+            for pair in self._bomb_pairs:
+                marks.append((pair["name"], pair["x"], pair["y"]))
+            rule = triggers.TriggerStart(comment="SQE pair aim marks")
+            rule.add_action(action.DoScript(String(building_marks.pair_marks_script(marks))))
+            self.m.triggerrules.triggers.append(rule)
+        # the bombs the whole site takes by the plan's aims (a pair aim counts one bomb for its two tanks)
+        kinds = []
+        for index in range(bomb_plan["letters"]):
+            kinds.append(bomb_plan["site"][index]["kind"])
+        pairs = []
+        for key in range(bomb_plan["letters"], len(bomb_plan["site"])):
+            first, second = bomb_plan["site"][key]["covers"]
+            pairs.append((first, second, 0.0, 0.0))
+        total_need = 0
+        for _key, need in bomb_needs.plan_needs(bomb_needs.site_lives(kinds), bomb_plan["warhead"], pairs):
+            total_need += need
+        per_jet = bomb_plan["per_jet"]
+        self._bomb_dumb = bomb_plan["label"].startswith("Mk-")
+        carried = per_jet * (attackers + 1)
+        line = "All %d buildings: %d %s. Your flight carries %d (you %d" % (bomb_plan["letters"], total_need, bomb_plan["label"], carried, per_jet)
+        if attackers == 1:
+            line = line + ", Two %d" % per_jet
+        if attackers > 1:
+            line = line + ", %s %d each" % (wingmen, per_jet)
+        line = line + ")."
+        for other in others:
+            # FOURSHIP: the second element and its bombs ("Ford 4 carries 4 (2 each).")
+            other_bombs = "%d" % (other["per_jet"] * other["attackers"])
+            if other["label"] != bomb_plan["label"]:
+                other_bombs = other_bombs + " " + other["label"]
+            line = line + " %s carries %s (%d each)." % (other["callsign"], other_bombs, other["per_jet"])
+        self._bomb_line = line
+        self._aim_table = self._make_aim_table(package, pf, bomb_plan, others)
+
+    def _wingmen_words(self, attackers) -> str:
+        """The card's name for your AI wingmen: "Two", "Two, Three" or "Two-Four"."""
+        if attackers == 2:
+            return "Two, Three"
+        if attackers >= 3:
+            return "Two-Four"
+        return "Two"
+
+    def _slam_card_note(self, pf) -> str:
+        """STANDOFFWING: the line under the card's building list on your SLAM-ER strike: which lettered buildings your wingmen's missiles go to (the aims of their IP
+        tasks, `_slam_buildings`) and which are left for you. "" when you fly alone."""
+        attackers = self._bomb_attackers(pf)
+        if attackers == 0:
+            return ""
+        aims = self._slam_buildings(self._bld_letters_target)
+        theirs = []
+        yours = []
+        for letter, x_, y_ in self._bld_letters:
+            if (x_, y_) in aims:
+                theirs.append(letter)
+            else:
+                yours.append(letter)
+        verb = "fires"
+        if attackers > 1:
+            verb = "each fire"
+        shots = []
+        for letter in theirs:
+            if not shots:
+                shots.append("1 SLAM-ER at " + letter)
+            else:
+                shots.append("1 at " + letter)
+        note = "%s %s %s on Complete mission and rejoin, called just before the IP." % (self._wingmen_words(attackers), verb, " and ".join(shots))
+        if yours:
+            note = note + " Yours: " + ", ".join(yours) + "."
+        return note
+
+    def _cbu_card(self, package, pf):
+        """VEHCLUMP (XO 2026-12-06: "Clumped vehicles only for missions where vehicles are the point"; Q1/1: the card and a mark for the person, the AI keeps its zone
+        attack): on a vehicle job (CAS, or a strike on an armour column / garrison) where the person's kit carries cluster bombs, the point that covers the most soft
+        vehicles within `vehicle_clump.CBU_KILL_M` (the target group as it starts). Adds an F10 mark "CBU AIM" there and a `cbu_aim` entry to the aim table.
+        -> {"pos", "text"} for kneeboard page 2, or None."""
+        if pf is None or not pf.is_player or self.o.player_is_ai:
+            return None
+        objective = package.objective
+        asset = self.state.assets.get(objective.target_id)
+        vehicle_job = objective.type == ObjectiveType.CAS
+        if objective.type == ObjectiveType.STRIKE and asset is not None and asset.kind == AssetKind.ARMOR:
+            vehicle_job = True
+        if not vehicle_job:
+            return None
+        if not vehicle_clump.carries_cluster(self.lo.for_role(pf.aircraft, pf.role, getattr(pf, "kit", ""))):
+            return None
+        group = self.groups_by_asset.get(objective.target_id)
+        if group is None:
+            return None
+        vehicles = []
+        for unit in group.units:
+            vehicles.append((str(unit.type), unit.position.x, unit.position.y))
+        aim = vehicle_clump.best_aim(vehicles)
+        if aim is None:
+            return None
+        tanks = aim["all"] - aim["soft"]
+        text = "Covers %d of %d soft vehicles within %d m (CBU-87, box test)." % (aim["covers"], aim["soft"], int(vehicle_clump.CBU_KILL_M))
+        if tanks > 0:
+            text = text + " %d tanks: cluster bombs did not kill them, use Mavericks." % tanks
+        if len(group.points) > 1:
+            text = text + " Where they stand at mission start; the column moves."
+        rule = triggers.TriggerStart(comment="SQE CBU aim mark")
+        rule.add_action(action.DoScript(String(building_marks.cbu_mark_script(aim["x"], aim["y"]))))
+        self.m.triggerrules.triggers.append(rule)
+        position = mapping.Point(aim["x"], aim["y"], self.t).latlng()
+        entry = {"lat": round(position.lat, 6), "lon": round(position.lng, 6), "x": round(aim["x"], 1), "y": round(aim["y"], 1),
+                 "covers": aim["covers"], "soft": aim["soft"], "vehicles": aim["all"]}
+        if self._aim_table is None:
+            from . import __version__
+            kind = ""
+            if asset is not None:
+                kind = asset.kind.value
+            self._aim_table = {"version": 1, "sqe": __version__,
+                               "target": {"id": objective.target_id, "name": objective.description, "kind": kind},
+                               "buildings": [], "pairs": [], "flights": [], "call": ""}
+        self._aim_table["cbu_aim"] = entry
+        return {"pos": latlon(aim["x"], aim["y"], self.t), "text": text}
+
+    def _aim_name(self, flight_plan, key) -> str:
+        """TANKPAIR: the name of a plan row's aim: its building's letter, or "A/B" for a pair aim (a key past the letters)."""
+        if key < flight_plan["letters"]:
+            return self._bld_letters[key][0]
+        first, second = flight_plan["site"][key]["covers"]
+        return self._bld_letters[first][0] + "/" + self._bld_letters[second][0]
+
+    def _make_aim_table(self, package, pf, bomb_plan, others) -> dict:
+        """AIMTABLE (XO 2026-12-06: "on mission start the flight will already be briefed of assigned targets for maximum effect so that I wouldn't have to assign anymore"):
+        the plan the card shows, as plain data for a companion app (DCS-FlightOps reads it to brief the flight and to report per building). Written into the .miz as
+        `SQE/aims.json` (`_write_aim_table`). Version 1; keys are plain words, no SQE internals."""
+        from . import __version__
+        asset = self.state.assets.get(package.objective.target_id)
+        kind = ""
+        if asset is not None:
+            kind = asset.kind.value
+            if getattr(asset, "variant", ""):
+                kind = asset.variant
+        buildings = []
+        for index in range(bomb_plan["letters"]):
+            building = bomb_plan["site"][index]
+            letter, x_, y_ = self._bld_letters[index]
+            position = mapping.Point(x_, y_, self.t).latlng()
+            needs = {}
+            for warhead in bomb_needs.HIT_DAMAGE:
+                needs[warhead] = bomb_needs.bombs_needed(building["kind"], warhead)
+            buildings.append({"letter": letter, "type": building["kind"] or "", "label": building_marks.kind_word(building["kind"]),
+                              "lat": round(position.lat, 6), "lon": round(position.lng, 6), "x": round(x_, 1), "y": round(y_, 1), "needs": needs})
+        flights = [self._aim_table_flight(pf, bomb_plan, 1, True)]
+        for other in others:
+            flights.append(self._aim_table_flight(other["flight"], other, 2, False))
+        pairs = []
+        for pair in self._bomb_pairs:
+            # TANKPAIR: a pair aim: one 2,000 lb bomb at the midpoint kills both soft tanks
+            position = mapping.Point(pair["x"], pair["y"], self.t).latlng()
+            pairs.append({"aim": pair["name"], "letters": pair["name"].split("/"), "lat": round(position.lat, 6), "lon": round(position.lng, 6),
+                          "x": round(pair["x"], 1), "y": round(pair["y"], 1)})
+        return {"version": 1, "sqe": __version__,
+                "target": {"id": package.objective.target_id, "name": package.objective.description, "kind": kind},
+                "buildings": buildings, "pairs": pairs, "flights": flights,
+                "call": "Complete mission and rejoin, just before the IP"}
+
+    def _aim_table_flight(self, f, flight_plan, element, person) -> dict:
+        """AIMTABLE: one flight's row: its DCS group name (the callsign), element, jets, bombs, and its plan by letter."""
+        plan_rows = []
+        for key, each in flight_plan["ai"]:
+            row = {"letter": self._aim_name(flight_plan, key), "bombs_per_jet": each}
+            if key in flight_plan.get("backup_keys", []):          # BACKUPAIM: a backup on the person's building
+                row["backup"] = True
+            plan_rows.append(row)
+        you_rows = []
+        for key, bombs in flight_plan["you"]:
+            you_rows.append({"letter": self._aim_name(flight_plan, key), "bombs": bombs})
+        # "plan" is per AI jet ("ai_jets" of them: the person's wingmen, or every jet of an AI flight); "you" is the person's own bombs
+        return {"group": f.callsign, "callsign": f.callsign, "element": element, "jets": f.count, "ai_jets": flight_plan["attackers"], "person": person,
+                "bomb": flight_plan["label"], "per_jet": flight_plan["per_jet"], "plan": plan_rows, "you": you_rows}
+
+    def _write_aim_table(self, out_path) -> None:
+        """AIMTABLE: add `SQE/aims.json` to the saved .miz (after pydcs wrote it). DCS reads only the members it knows, so the extra one is left alone."""
+        if not self._aim_table:
+            return
+        import json
+        import zipfile
+        with zipfile.ZipFile(str(out_path), "a", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("SQE/aims.json", json.dumps(self._aim_table, indent=1))
 
     def _target_xy(self, package):
         o = package.objective
@@ -1800,6 +2517,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 return None, None                          # S140d1: no safe route inside its fuel: left out of the mission
             wps, act_s, past_push, stop = r_
             push_s = self._push_adj.get(id(f), push_s)             # S38
+            if f.is_player and not self.o.player_is_ai and not self._f14ab_player(f):
+                # TGTLETTERS: TGT B, TGT C... after TGT, after every time above was worked out (the plain F-14B gets them in its RIO Targets menu instead)
+                self._add_target_letters(wps)
 
         g, first, cs_names = self._make_group(f, spec, base, wps, act_s, csname, fno)
         names, run_t0 = self._dress_group(package, f, spec, g, wps, push_s, tot_s, cs_names)
@@ -1827,6 +2547,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._home_leg(f, g, base, wps, idx, hold_end, stop, special, package)
         if self._f14ab_player(f):
             self._f14ab_scheme(package, f, g, wps, first, geom, gate)
+        self._add_wingab(g)
         if gate is not None and gate.get("ai") and gate.get("dead"):
             self._gate_stop_slack(g, int(gate.get("acap") or 0))
         if gate is not None:
@@ -1843,7 +2564,27 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if tw is not None and f.role in (Role.STRIKE, Role.SEAD, Role.CAS):
             egr_ = next((w.eta_s for w in wps if w.name == "EGR"), None)          # v0.41.40: when this striker is OUT, for the escorts to wait on
             self._striker_egr.append(((geom.tx, geom.ty), float(egr_ if egr_ is not None else tw.eta_s + 180)))
+        if not f.tag:
+            self._home_s[id(f)] = self._home_time(wps, stw, hold_end, stop, base)
         return g, (tw.eta_s if tw is not None else None)
+
+    @staticmethod
+    def _home_time(wps, stw, hold_end, stop, base) -> float:
+        """When a flight is back over its base, from its spawned route: the last point's time, plus the time it stays on its station past the
+        route's own pace, plus the leg home. A patrol orbit (CAPORBIT) counts at most TARCAP_MIN minutes, as the fuel ladder counts it (it
+        orbits until its stop time and goes home at bingo). Only the kneeboard's DONE column reads it."""
+        last_point = wps[-1]
+        leave_s = float(last_point.eta_s)
+        if stw is not None and hold_end is not None:
+            # a TARCAP / escort / sweep station: it leaves at its hold end, not at its natural pace
+            leave_s += max(0.0, hold_end - stw.eta_s)
+        else:
+            for point in wps:
+                if point.action == "CAPORBIT":
+                    leave_s += min(max(0.0, stop - point.eta_s), TARCAP_MIN * 60.0)
+                    break
+        home_point = Wpt("RTB", base.x, base.y, 0, 300)
+        return leave_s + leg_seconds(last_point, home_point)
 
     def _gate_stop_slack(self, g, slack_s):
         """v0.41.363 (attack fix plan, Stage B1): an AI gated STRIKE / CAS flight may hold up to the gate's cap (acap) outside the fight, but its attack
@@ -1901,25 +2642,49 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx = src["ctx"]
             self._spawn_flight(src["package"], nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
             ent["rf"] = self._flag_n
-        else:
-            self.warns.append(f"{f0.callsign}: no standby pair (unit limit or no free callsign)")
+            self._cover.append(ent)
+            return nf
+        self.warns.append(f"{f0.callsign}: no standby pair (unit limit or no free callsign)")
         self._cover.append(ent)
+        return None
 
-    def _spawn_reliefs(self, src, full, manifest, despawn):
+    def _chain_rotation(self, first_ct, chain, full_s, standby_ct=None) -> None:
+        """GUARDROT (XO 2026-12-05: "for HVAACAP the guards should be in rotation. The current won't go home until relief has come."): each sortie of a support
+        CAP (HVAACAP, base BARCAP) orbits until the next one is on station (within RELIEF_ON_STATION_NM of its orbit point, `SQE_RELIEF_ON`), not until a clock
+        time; its clock stop moves to `full_s`, the end of the cover, as a backstop. Losses, winchester and bingo still send a pair home (the hook's flag, DCS's
+        own fuel). The last sortie keeps its own stop time. The first sortie's standby (`_spawn_replacement`) waits for the first relief the same way."""
+        orbit_tasks = [first_ct]
+        for entry in chain:
+            orbit_tasks.append(entry[1])
+        radius_m = int(RELIEF_ON_STATION_NM * NM)
+        for index in range(len(chain)):
+            name, _orbit_task, x, y = chain[index]
+            safe_name = name.replace("\\", "").replace('"', "")
+            # DCS points are x north, z east (pydcs's x, y)
+            predicate = 'return SQE_RELIEF_ON ~= nil and SQE_RELIEF_ON("%s", %.1f, %.1f, %d)' % (safe_name, x, y, radius_m)
+            waiting = [orbit_tasks[index]]
+            if index == 0 and standby_ct is not None:
+                waiting.append(standby_ct)
+            for orbit_task in waiting:
+                orbit_task.stop_after_time(int(full_s))
+                orbit_task.stop_if_lua_predicate(predicate)
+            self._rotation_on = True
+
+    def _spawn_reliefs(self, src, full, manifest, despawn) -> list:
         """v0.41.78: the relief sorties of one support CAP: sortie k starts k * (E - HANDOVER_MIN) after the mission began and flies E minutes (the last
         one only to `full`, the time the mission needs cover until). Each is a copy of the flight with its own callsign, late-activated, on the same
-        station. The background war does not track these (no replacement of losses yet: v0.41.79)."""
+        station. The background war does not track these (no replacement of losses yet: v0.41.79).
+        GUARDROT (XO 2026-12-05: "Add reliefs, don't count"): reliefs are outside the unit limit (`_relief_gids`, `_counts`), so none is left out for it.
+        -> [(group name, orbit task, station x, station y)] in order, for `_chain_rotation`."""
         f0, package, E = src["f"], src["package"], src["E"]
         step = E - barcap.HANDOVER_MIN * 60
         used = {x.callsign for x in package.flights} | {x.callsign for x in getattr(self, "_relief_names", [])} | {x.callsign for x, _g in self.flight_groups}
         names = getattr(self, "_relief_names", None)
         if names is None:
             names = self._relief_names = []
+        chain = []
         k, start = 1, step
         while start < full - 300:
-            if f0.count > self._units_room():
-                self.warns.append(f"{f0.callsign}: relief sorties left out to stay under the {self.o.max_units}-unit limit")
-                break
             nf = copy.deepcopy(f0)
             nm, no = f0.callsign.rsplit(" ", 1)
             alln = used | {x.callsign for x in names}
@@ -1932,9 +2697,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             nf.relief = {"k": k, "start": int(start), "end": int(min(start + E, full))}
             names.append(nf)
             plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx = src["ctx"]
-            self._spawn_flight(package, nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
+            group, _tot = self._spawn_flight(package, nf, plan, geom, tanker_xy, hav_xy, push_s, tot_s, rtb_s, idx, manifest, despawn)
+            if group is not None:
+                self._relief_gids.add(group.id)
+                orbit = self._relief_ct.get(id(nf))
+                if orbit is not None:
+                    chain.append((group.name, orbit[0], orbit[1], orbit[2]))
             k += 1
             start += step
+        return chain
 
     def _add_station_egr(self, wps, spec, base, geom) -> bool:
         """S267: a route with a station (an orbit point, a CAP race-track) and no EGR gets one on its leg home: STATION_EGR_NM past the last station point
@@ -2380,260 +3151,378 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return names, run_t0
 
     def _engage_tasks(self, package, f, g, wps, stw, hold_end, cap_zone, stop, tot_s, geom, base):
-        """How the flight fights: the engage circles, hold and homeward fight, ROE and range options. One branch for support CAPs, one for stations, one for other AI fighters, one for raid scrambles."""
-        st, o = self.state, self.o
+        """How the flight fights: the engage circles, hold and homeward fight, ROE and range options. One method for each kind of flight below
+        (S150, XO 2026-12-07: split so each kind reads on its own)."""
+        o = self.o
+        ai_flown = not f.is_player or o.player_is_ai
         if f.tag:
-            czone_ = self._clear_zone(cap_zone, package, hold=(wps[1].x, wps[1].y) if len(wps) > 1 and f.tag in ("BASE_BARCAP", "CARRIER_BARCAP") else None)
-            self._limit_engage(g, self.o.friendly_cap_engage_nm, None, czone_)
-            # v0.41.14: support CAP snipes (maximum range: the bandits turn defensive before they reach what it guards) and goes home when its
-            # air-to-air missiles are gone (the SAMs and the boat's SM-2s cover what it guards)
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
-            # v0.41.26: the tanker CAP was timid in the XO's Nalchik run. Radar searching all the time, so it shoots first at maximum range
-            # at anything coming at the tanker; the circle round the tanker (TKR_HVAACAP_ZONE_NM) keeps it with the tanker.
-            # v0.41.35: NO explicit weapons free any more. Weapons free = "engage any enemy group in contact" (ME docs), which overrides the
-            # circle: in all three of XO's runs of 2026-10-16/17 the tanker CAP (the only support CAP with it) ran 50-78 nm out into the
-            # Sukhumi S-300, and the v0.41.34 pull-back could not stop it (the option outlives a new route). Default ROE, like the others.
-            # S177: every support CAP searches with its radar all the time (before only the tanker CAP did), so a pair sees a bandit beside it
-            # without waiting for a datalink or being fired on
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-            rtbt_ = task.OptRTBOnOutOfAmmo(); rtbt_.params["action"]["params"]["value"] = AAM_WEAPONS
-            g.points[0].tasks.append(rtbt_)
-            # S160: the support CAPs commit too; a tanker / AWACS guard only HVAACAP_REACH_NM and on a leash round its station
-            commit_end_ = stop if stop else COMMIT_ALL_MISSION_S
-            station_ = None
-            for w_ in wps:
-                if w_.name == "CAP1":
-                    station_ = (w_.x, w_.y)
-                    break
-            # S176a: the race-track's far end, so the leash is round the whole track the patrol flies
-            track_end = None
-            for w_ in wps:
-                if w_.name == "CAP2":
-                    track_end = (w_.x, w_.y)
-                    break
-            if f.tag == "TKR_HVAACAP" and getattr(self, "_late_tanker_flag", None):
-                self._late_flag(g, self._late_tanker_flag)            # S193 PR 3: the tanker's guard launches with the late tanker (same flag)
-            if f.tag in ("HVAACAP", "TKR_HVAACAP"):
-                # S235: the AWACS sends this guard at fighters closing on what it guards (the AWACS for an HVAACAP, the tanker for a TKR_HVAACAP)
-                guarded_kind = "awacs"
-                if f.tag == "TKR_HVAACAP":
-                    guarded_kind = "tanker"
-                self._commit_register("blue", g, blue_commit.HVAACAP_REACH_NM, 0, commit_end_, station_, blue_commit.HVAACAP_LEASH_NM, track_end, guarded_kind)
-            else:
-                # S160c: a base / carrier BARCAP guard is on a leash round its station too, so it does not fight out of its SAM and SM-2 cover
-                barcap_leash_nm = blue_commit.BARCAP_LEASH_BASE_NM
-                if f.tag == "CARRIER_BARCAP":
-                    barcap_leash_nm = blue_commit.BARCAP_LEASH_FLEET_NM
-                barcap_reach_nm = min(cover_reach_nm(f.aircraft), blue_commit.BARCAP_REACH_NM)
-                self._commit_register("blue", g, barcap_reach_nm, 0, commit_end_, station_, barcap_leash_nm, track_end)
-        elif stw is not None and (not f.is_player or o.player_is_ai):
-            # no chasing. A sweep engages inside a circle round its station (25 nm for the long-range shooters, 15 for the rest). A TARCAP or
-            # escort covers the package: the circle is round the package's launch points (HARM / JSOW points, or the IP), COVER_ZONE_NM, and
-            # always takes in its own station. Until the hold ends.
-            # S259: the circles are round the REAL station: CAP2 of a hot-leg-first race-track, else the orbit point itself
-            stn_ = stw
-            for w_ in wps:
-                if w_.station:
-                    stn_ = w_
-            back_ = bearing(stn_.x, stn_.y, base.x, base.y)
-            cover_lo_ = False
-            if stw.action == "SWEEP" or not self._launch_pts.get(package.id):
-                # v0.41.10: a sweep engages within 25 nm whatever it flies (the v0.41.8 F-16 sweep, 15 nm, never fired while MiGs went past it)
-                zone_ = (stn_.x, stn_.y, max(COVER_REACH_NM[True], cover_reach_nm(f.aircraft)) if stw.action == "SWEEP" else cover_reach_nm(f.aircraft))      # S157
-                if stw.action == "SWEEP":
-                    # v0.41.14: the circle stops short of every live SA-10's reach (31 nm measured): the v0.41.13 sweep chased a MiG to 10 nm of
-                    # the Sukhumi SA-10 and lost Venom 9-2. Let red come out to it.
-                    d10_ = min([dist(stn_.x, stn_.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm") for a in st.assets.values()
-                                if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25] + [999.0 - SA10_REACH_NM])
-                    zone_ = (zone_[0], zone_[1], max(8.0, min(zone_[2], d10_)))
-                # v0.41.23: moved, not only shrunk: the circle's centre may shift (toward home or to either side) to keep its full size clear of
-                # SAMs, as long as it still takes in the station
-                # v0.41.33: a sweep's circle also takes in the red station it was sent after (sweep.station_for puts it REACH_NM away), as far
-                # as that stays clear of SAMs (its own station first)
-                vs_ = package.extra.get("sweep_vs") if stw.action == "SWEEP" else None
-                cpts_ = [(stn_.x, stn_.y)] + ([(vs_["x"], vs_["y"])] if vs_ else [])
-                c0_ = ((stn_.x + vs_["x"]) / 2, (stn_.y + vs_["y"]) / 2) if vs_ else (stn_.x, stn_.y)
-                zone_ = self._cover_circle(cpts_, c0_, package, zone_[2], back_)
-            else:
-                lp_ = self._launch_pts[package.id]
-                cx_, cy_ = sum(p_[0] for p_ in lp_) / len(lp_), sum(p_[1] for p_ in lp_) / len(lp_)
-                # v0.41.23: the TARCAP's circle covers the package's launch points and its own station, at COVER_ZONE_NM at least, placed where
-                # that circle is clear of every SAM the package is not sent against (v0.41.22 only shrank it: 44% trimmed, 9% down to 8 nm)
-                # v0.41.120 (XO 2026-10-23 run: red's pairs held 24 nm from the F-14 station, outside its 15 nm circle, and nobody fired): the circle also tries to
-                # reach TARCAP_FWD_NM past the station toward red's nearest patrol station or fighter base (last in the list: the launch points and the station
-                # come first, and the circle is never bigger than TARCAP_COVER_MAX_NM)
-                fpts_ = []
-                thr_ = self._red_approach(stn_.x, stn_.y) if stw.action == "TARCAP" else None
-                fwd_nm_ = {ObjectiveType.CAS: TARCAP_FWD_CAS_NM, ObjectiveType.STRIKE: TARCAP_FWD_STRIKE_NM}.get(package.objective.type, TARCAP_FWD_NM)
-                if thr_ is not None and dist(stn_.x, stn_.y, *thr_) > fwd_nm_ * NM:
-                    fpts_ = [offset(stn_.x, stn_.y, bearing(stn_.x, stn_.y, *thr_), fwd_nm_ * NM)]
-                # v0.41.138 (XO 2026-10-27, engagement circles): the circle meets the nearest BARCAP circle (a point just inside its edge, listed after the
-                # station and before the forward point, so the shooters and the station come first and the reach toward red is what gives way). A TARCAP
-                # is wanted at the sweep size for its type (25 nm long-range shooters, 15 nm the rest); the launch points still make it bigger.
-                bpts_, want_ = [], cover_reach_nm(f.aircraft)       # S157: an escort's circle too (was COVER_ZONE_NM 20)
-                if stw.action == "TARCAP":
-                    want_ = cover_reach_nm(f.aircraft)      # S45: the Tomcat's circle is the Phoenix's reach; S157: COVER_REACH_NM
-                    pkg_zone_ = package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE)      # v0.41.185: protects the package, does not hunt
-                    # S137: a strike / CAS TARCAP is no longer capped at TARCAP_PKG_ZONE_NM: its circle is tethered round what it protects instead
-                    bz_ = [] if pkg_zone_ else [z_ for z_ in getattr(self, "_barcap_zones", []) if dist(stn_.x, stn_.y, z_[0], z_[1]) / NM > z_[2] - TARCAP_BARCAP_OVERLAP_NM]
-                    if bz_:
-                        bx_, by_, br_ = None, None, None
-                        barcap_zone_best_nm = None
-                        for barcap_zone in bz_:
-                            barcap_zone_nm = dist(stn_.x, stn_.y, barcap_zone[0], barcap_zone[1]) / NM - barcap_zone[2]
-                            if barcap_zone_best_nm is None or barcap_zone_nm < barcap_zone_best_nm:
-                                bx_, by_, br_ = barcap_zone
-                                barcap_zone_best_nm = barcap_zone_nm
-                        bpts_ = [offset(bx_, by_, bearing(bx_, by_, stn_.x, stn_.y), max(0.0, br_ - TARCAP_BARCAP_OVERLAP_NM) * NM)]
-                # S137 (tethered aggression): round what the package protects (the strikers' IP, TGT and egress), full reach, then the station
-                pp_ = self._protect_pts.get(package.id) or []
-                if pp_ and package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE):
-                    cx_, cy_ = sum(p_[0] for p_ in pp_) / len(pp_), sum(p_[1] for p_ in pp_) / len(pp_)
-                    cpts_ = list(pp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
-                else:
-                    cpts_ = list(lp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
-                zone_ = self._cover_circle(cpts_, (cx_, cy_), package, want_, bearing(cx_, cy_, stn_.x, stn_.y),
-                                           long_only=True, max_nm=TARCAP_COVER_MAX_NM)
-                cover_lo_ = True            # v0.41.42 (XO): the circle takes in the shooters first; only an SA-10 keeps it out (an SA-11 / SA-6 no longer pushes it off the launch points)
-            zct_ = self._limit_engage(g, 0, hold_end, self._clear_zone(zone_, package, long_only=cover_lo_))
-            if stw.action in ("SWEEP", "ESCORT") and hold_end is not None and stw.eta_s - ENGAGE_LEAD_S > 0 and hasattr(zct_, "start_after_time"):
-                zct_.start_after_time(int(stw.eta_s - ENGAGE_LEAD_S))      # v0.41.314 (XO 2026-11-06 run: the sweep's engage zone was live from takeoff, it ran down the Su-27s at 880 kt, 250 km out, hit bingo, went home 14 min before the TOT)
-            hold_ = None
-            if hold_end is not None:
-                hold_ = {"cts": [zct_], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": bool(f.is_player),
-                         "gate_s": self._gate_slack_s(package),     # v0.41.315: the strikers may sit at a gate this long before TOT; the cover stays for it
-                         "first": stw.action == "SWEEP",           # v0.41.13: a sweep holds until the FIRST package it covers is over the target
-                         "after": SWEEP_AFTER_TOT_S if stw.action == "SWEEP" else TARCAP_AFTER_TOT_S if stw.action == "TARCAP" else ESCORT_AFTER_TOT_S}
-                self._holds.append(hold_)
-            if hold_end is not None:
-                # S156 (XO 2026-11-22): fight on the way in too. Circles along the route from PUSH to the station, live from PUSH until the hold ends
-                # (the hold's later extensions move their stop too). Before this the flight only engaged round the package and was shot from outside it.
-                reach_ = cover_reach_nm(f.aircraft)
-                push_eta_ = 0
-                for w_ in wps:
-                    if w_.name == "PUSH":
-                        push_eta_ = int(w_.eta_s)
-                        break
-                transit_ = self._transit_circles(package, wps, stw, base, reach_)
-                self._commit_register("blue", g, reach_, push_eta_, hold_)      # S158: the commit window ends with the (extended) hold
-                self.__dict__.setdefault("_transit_info", {})[g.name] = transit_          # probe only
-                for k_, (tx_, ty_, tr_) in enumerate(transit_):
-                    tw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(tx_, ty_), int(tr_ * NM), [task.Targets.All.Air]))
-                    if push_eta_ > 0:
-                        tw_.start_after_time(push_eta_)
-                    tw_.stop_after_time(int(hold_end))
-                    g.points[0].tasks.insert(1 + k_, tw_)
-                    hold_["cts"].append(tw_)
-            if hold_end is not None:
-                # v0.41.5: on the way home the flight still fights what comes within HOMEWARD_ENGAGE_NM of it. In the v0.41.4 run a lone MiG-29 chased
-                # Springfield (F-14s, 5 of about 40 missiles fired) home after the hold ended and fired four R-27s while they only defended.
-                # v0.41.15: a fixed circle over the way home (station to home field), not one that moves with the jet: the v0.41.14 run, flights
-                # chasing a MiG north under the moving 20 nm circle ended up over Gudauta and Sochi
-                hcx_, hcy_ = (stn_.x + base.x) / 2, (stn_.y + base.y) / 2
-                hr_ = dist(stn_.x, stn_.y, base.x, base.y) / 2 + HOMEWARD_ENGAGE_NM * NM
-                circles_ = [(hcx_, hcy_, hr_ / NM)]
-                if self._room(hcx_, hcy_, package) < hr_ / NM - 0.5:
-                    # v0.41.23: one big circle would reach a SAM (v0.41.22 cut 136 of 320 short, 60 down to 20 nm): up to three smaller circles
-                    # along the way home instead, each HOMEWARD_ENGAGE_NM where it can be, each clear of SAMs (moved toward home if need be)
-                    leg_nm_ = dist(stn_.x, stn_.y, base.x, base.y) / NM
-                    n_ = max(2, min(3, math.ceil(leg_nm_ / (2 * HOMEWARD_ENGAGE_NM)) + 1))
-                    hb_ = bearing(stn_.x, stn_.y, base.x, base.y)
-                    circles_ = []
-                    for k_ in range(n_):
-                        px_, py_ = offset(stn_.x, stn_.y, hb_, leg_nm_ * k_ / (n_ - 1) * NM)
-                        circles_.append(self._cover_circle([(px_, py_)], (px_, py_), package, HOMEWARD_ENGAGE_NM, hb_))
-                for k_, (cx2_, cy2_, cr_) in enumerate(circles_):
-                    hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(cx2_, cy2_), int(cr_ * NM), [task.Targets.All.Air]))
-                    hw_.start_after_time(int(hold_end)); g.points[0].tasks.insert(1 + k_, hw_)
-                    if hold_ is not None:
-                        hold_["starts"].append(hw_)
-            rtb_a = task.OptRTBOnOutOfAmmo(); rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
-            if stw.action != "SWEEP":    # (a sweep gets it below): out of air-to-air missiles, the homeward fight is over
-                g.points[0].tasks.append(rtb_a)
-            # snipe: fire at maximum range, radar searching all the time (red's warning receivers light up and it turns away early). AI
-            # launch behaviour still varies by type in DCS (forum reports), so the shot log is the check.
-            # v0.41.10: on the way out, closer shots (halfway between max range and the no-escape zone): fewer, surer missiles, kept for the
-            # station. Maximum range from the station on (set at that waypoint below). Out of fuel: home (v0.41.8 run: Venom 9-4 flamed out).
-            # S156 (XO 2026-11-22, test T1fix2 Syria: Su-27s opened with R-27ERs at 40 km and the F-15Cs held their shots): maximum range from the start, no longer
-            # "half way to the no-escape zone" until the station
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
-            self._snipe_at[id(g)] = stw
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-            if stw.action == "SWEEP":    # a sweep goes home once its air-to-air missiles are gone
-                rtb_ = task.OptRTBOnOutOfAmmo(); rtb_.params["action"]["params"]["value"] = AAM_WEAPONS
-                g.points[0].tasks.append(rtb_)
+            self._engage_support_cap(package, f, g, wps, cap_zone, stop)
+        elif stw is not None and ai_flown:
+            self._engage_station(package, f, g, wps, stw, hold_end, geom, base)
         elif stw is None and self._escort_lead(package, f) is not None:
-            # S138a: the escort flies with its lead striker (the Escort task is attached once the striker's group exists, _resolve_escorts): no circles, no hold.
-            # Over the way home from the strikers' egress point it fights what comes within HOMEWARD_ENGAGE_NM, like the station escort; out of air-to-air missiles it goes home.
-            ew_ = next((w for w in wps if w.name == "EGR"), None)
-            if ew_ is not None:
-                hb_ = bearing(ew_.x, ew_.y, base.x, base.y)
-                hx_, hy_, hr_ = self._cover_circle([(ew_.x, ew_.y), (base.x, base.y)], ((ew_.x + base.x) / 2, (ew_.y + base.y) / 2), package,
-                                                   dist(ew_.x, ew_.y, base.x, base.y) / 2 / NM + HOMEWARD_ENGAGE_NM, hb_)
-                hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hx_, hy_), int(hr_ * NM), [task.Targets.All.Air]))
-                hw_.start_after_time(int(ew_.eta_s)); g.points[0].tasks.insert(1, hw_)
-            rtb_a = task.OptRTBOnOutOfAmmo(); rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
-            g.points[0].tasks.append(rtb_a)
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.HalfWayRMaxNoEsc))
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-        elif (not f.is_player or o.player_is_ai) and f.role in (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.SEAD):
-            m_ = self.o.fighter_engage_minutes
-            zone = None
-            if self.o.fighter_engage_nm > 0:                        # a leash: engage only what is inside a circle around the hold / SEAD point (DCS's distance limit moves with the aircraft)
-                zw = next((w for w in wps if w.orbit), None) or next((w for w in wps if w.action == "SEAD"), None) or objective_wp(wps)
-                if zw is not None:
-                    zone = (zw.x, zw.y, min(self.o.fighter_engage_nm, SEAD_ENGAGE_NM) if (zw.orbit or f.role == Role.SEAD) else self.o.fighter_engage_nm)
-            self._limit_engage(g, self.o.fighter_engage_nm if f.role != Role.SEAD else 0, (tot_s + m_ * 60) if (m_ > 0 and tot_s is not None) else None,
-                               self._clear_zone(zone, package, fighters=f.role != Role.SEAD))
-            if f.role != Role.SEAD:                                 # S160: a cover flight without a station commits too
-                commit_end_ = COMMIT_ALL_MISSION_S
-                if m_ > 0 and tot_s is not None:
-                    commit_end_ = tot_s + m_ * 60
-                self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, commit_end_)
+            self._engage_close_escort(package, g, wps, base)
+        elif ai_flown and f.role in (Role.TARCAP, Role.ESCORT, Role.SWEEP, Role.SEAD):
+            self._engage_cover_flight(package, f, g, wps, tot_s)
         elif self._raid_cap(package, f):
-            # v0.41.28: a raid scramble follows the TARCAP rules. It engages only inside a circle that takes in its station and the place the
-            # raid is going (25 nm round the long-range shooters, 15 for the rest, larger when it must reach both), moved / trimmed clear of red
-            # SAMs. No chasing (the XO's Kobuleti run: Eagles went to dogfight range and lost to Fulcrums). Max-range shots, radar on,
-            # home once its air-to-air missiles are gone.
-            cw_ = next((w for w in wps if w.action == "CAPORBIT"), None)
-            if cw_ is not None:
-                cb_ = st.bases[package.objective.target_id]
-                dx_, dy_ = package.extra.get("dest") or (cb_.x, cb_.y)
-                lp_ = self._raid_launch(package, (cw_.x, cw_.y))             # v0.41.248: a fleet raid fires from its launch point: the leash takes it in
-                if lp_ is not None:
-                    dx_, dy_ = lp_
-                    ipz_ = ((getattr(self, "_rsp", {}).get(package.id) or {}).get("ip") or {}).get("ip")
-                    if ipz_ is not None:                                         # v0.41.265: the circle that opens at the dash is round the intercept point, where the dash ends
-                        dx_, dy_ = ipz_
-                zone_ = self._cover_circle([(cw_.x, cw_.y), (dx_, dy_)], ((cw_.x + dx_) / 2, (cw_.y + dy_) / 2), package,
-                                           A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A], bearing(cw_.x, cw_.y, dx_, dy_))
-                dash_ = (getattr(self, "_rsp", {}).get(package.id) or None) if lp_ is not None else None
-                if dash_ is not None:
-                    # v0.41.256 (XO 2026-11-03: the Tomcats were killed by the SAMs and the missiles got through; "the gating perfect"): until the SEAD's verdict the
-                    # interceptors fight only inside a SAM-clear circle round their leashed station, where the Kh-22s come to them. The DASH flag (the site's tracking
-                    # radars dead, or the wait after the HARMs, see `_raid_sead_prep`) then swaps it for the full circle out to the launch point: they cross, as fast as they can.
-                    if RAID_F14_HOLD:
-                        hw_ = next((w for w in wps if w.action == "HOLD"), cw_)              # an F-14's hold is its own point (`_raid_f14_shape`)
-                        hold_ = self._clear_zone((hw_.x, hw_.y, A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A]), package)
-                        et_ = self._limit_engage(g, 0, stop, hold_)
-                        if et_ is None:
-                            et_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hold_[0], hold_[1]), int(hold_[2] * 1852), [task.Targets.All.Air]))
-                            g.points[0].tasks.insert(0, et_)
-                        if isinstance(et_, task.ControlledTask):
-                            et_.stop_if_user_flag(dash_["flag"], True)
-                    dash_t = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(zone_[0], zone_[1]), int(zone_[2] * 1852), [task.Targets.All.Air]))
-                    if RAID_F14_HOLD:
-                        dash_t.start_if_user_flag(dash_["flag"], True)                     # (v0.41.276: with no hold the full circle, SAM-clear, is on from the start)
-                    if stop is not None:
-                        dash_t.stop_after_time(max(60, int(stop)))
-                    g.points[0].tasks.insert(1 if RAID_F14_HOLD else 0, dash_t)
-                else:
-                    self._limit_engage(g, 0, stop, self._clear_zone(zone_, package))
-            g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
-            g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
-            rtbr_ = task.OptRTBOnOutOfAmmo(); rtbr_.params["action"]["params"]["value"] = AAM_WEAPONS
-            g.points[0].tasks.append(rtbr_)
-            self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, stop if stop else COMMIT_ALL_MISSION_S)      # S160: raid / fleet interceptors commit too
+            self._engage_raid_scramble(package, f, g, wps, stop)
+
+    def _engage_support_cap(self, package, f, g, wps, cap_zone, stop):
+        """A support CAP (base / carrier BARCAP, fleet alert, HVAACAP, the tanker's guard): fights inside its circle, snipes, commits on a leash."""
+        # the circle is held round the CAP's first point for the guards of a base or the fleet
+        hold_point = None
+        if len(wps) > 1 and f.tag in ("BASE_BARCAP", "CARRIER_BARCAP", "FLEET_ALERT"):
+            hold_point = (wps[1].x, wps[1].y)
+        czone_ = self._clear_zone(cap_zone, package, hold=hold_point)
+        self._limit_engage(g, self.o.friendly_cap_engage_nm, None, czone_)
+        # v0.41.14: support CAP snipes (maximum range: the bandits turn defensive before they reach what it guards) and goes home when its
+        # air-to-air missiles are gone (the SAMs and the boat's SM-2s cover what it guards)
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
+        # v0.41.26: the tanker CAP was timid in the XO's Nalchik run. Radar searching all the time, so it shoots first at maximum range
+        # at anything coming at the tanker; the circle round the tanker (TKR_HVAACAP_ZONE_NM) keeps it with the tanker.
+        # v0.41.35: NO explicit weapons free any more. Weapons free = "engage any enemy group in contact" (ME docs), which overrides the
+        # circle: in all three of XO's runs of 2026-10-16/17 the tanker CAP (the only support CAP with it) ran 50-78 nm out into the
+        # Sukhumi S-300, and the v0.41.34 pull-back could not stop it (the option outlives a new route). Default ROE, like the others.
+        # S177: every support CAP searches with its radar all the time (before only the tanker CAP did), so a pair sees a bandit beside it
+        # without waiting for a datalink or being fired on
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+        rtbt_ = task.OptRTBOnOutOfAmmo()
+        rtbt_.params["action"]["params"]["value"] = AAM_WEAPONS
+        g.points[0].tasks.append(rtbt_)
+        # S160: the support CAPs commit too; a tanker / AWACS guard only HVAACAP_REACH_NM and on a leash round its station
+        commit_end_ = COMMIT_ALL_MISSION_S
+        if stop:
+            commit_end_ = stop
+        station_ = None
+        for w_ in wps:
+            if w_.name == "CAP1":
+                station_ = (w_.x, w_.y)
+                break
+        # S176a: the race-track's far end, so the leash is round the whole track the patrol flies
+        track_end = None
+        for w_ in wps:
+            if w_.name == "CAP2":
+                track_end = (w_.x, w_.y)
+                break
+        if f.tag == "TKR_HVAACAP" and getattr(self, "_late_tanker_flag", None):
+            self._late_flag(g, self._late_tanker_flag)            # S193 PR 3: the tanker's guard launches with the late tanker (same flag)
+        if f.tag in ("HVAACAP", "TKR_HVAACAP"):
+            # S235: the AWACS sends this guard at fighters closing on what it guards (the AWACS for an HVAACAP, the tanker for a TKR_HVAACAP)
+            guarded_kind = "awacs"
+            if f.tag == "TKR_HVAACAP":
+                guarded_kind = "tanker"
+            self._commit_register("blue", g, blue_commit.HVAACAP_REACH_NM, 0, commit_end_, station_, blue_commit.HVAACAP_LEASH_NM, track_end, guarded_kind)
+        else:
+            # S160c: a base / carrier BARCAP guard is on a leash round its station too, so it does not fight out of its SAM and SM-2 cover
+            barcap_leash_nm = blue_commit.BARCAP_LEASH_BASE_NM
+            if f.tag in ("CARRIER_BARCAP", "FLEET_ALERT"):
+                barcap_leash_nm = blue_commit.BARCAP_LEASH_FLEET_NM
+            barcap_reach_nm = min(cover_reach_nm(f.aircraft), blue_commit.BARCAP_REACH_NM)
+            self._commit_register("blue", g, barcap_reach_nm, 0, commit_end_, station_, barcap_leash_nm, track_end)
+
+    def _engage_station(self, package, f, g, wps, stw, hold_end, geom, base):
+        """An AI sweep, TARCAP or station escort: no chasing. It fights inside a circle round its station or round the package, holds until the
+        package is done, fights on the way in from PUSH and on the way home, snipes at maximum range."""
+        # S259: the circles are round the REAL station: CAP2 of a hot-leg-first race-track, else the orbit point itself
+        stn_ = stw
+        for w_ in wps:
+            if w_.station:
+                stn_ = w_
+        if stw.action == "SWEEP" or not self._launch_pts.get(package.id):
+            zone_ = self._sweep_circle(package, f, stw, stn_, base)
+            cover_lo_ = False
+        else:
+            zone_ = self._package_cover_circle(package, f, stw, stn_)
+            cover_lo_ = True            # v0.41.42 (XO): the circle takes in the shooters first; only an SA-10 keeps it out (an SA-11 / SA-6 no longer pushes it off the launch points)
+        zct_ = self._limit_engage(g, 0, hold_end, self._clear_zone(zone_, package, long_only=cover_lo_))
+        if stw.action in ("SWEEP", "ESCORT") and hold_end is not None and stw.eta_s - ENGAGE_LEAD_S > 0 and hasattr(zct_, "start_after_time"):
+            zct_.start_after_time(int(stw.eta_s - ENGAGE_LEAD_S))      # v0.41.314 (XO 2026-11-06 run: the sweep's engage zone was live from takeoff, it ran down the Su-27s at 880 kt, 250 km out, hit bingo, went home 14 min before the TOT)
+        hold_ = None
+        if hold_end is not None:
+            # how long after the TOT the cover stays, by its job
+            after_tot_s = ESCORT_AFTER_TOT_S
+            if stw.action == "SWEEP":
+                after_tot_s = SWEEP_AFTER_TOT_S
+            elif stw.action == "TARCAP":
+                after_tot_s = TARCAP_AFTER_TOT_S
+            hold_ = {"cts": [zct_], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": bool(f.is_player),
+                     "gate_s": self._gate_slack_s(package),     # v0.41.315: the strikers may sit at a gate this long before TOT; the cover stays for it
+                     "first": stw.action == "SWEEP",           # v0.41.13: a sweep holds until the FIRST package it covers is over the target
+                     "after": after_tot_s}
+            self._holds.append(hold_)
+            self._transit_fight(package, f, g, wps, stw, base, hold_end, hold_)
+            self._homeward_fight(package, g, stn_, base, hold_end, hold_)
+        rtb_a = task.OptRTBOnOutOfAmmo()
+        rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
+        if stw.action != "SWEEP":    # (a sweep gets it below): out of air-to-air missiles, the homeward fight is over
+            g.points[0].tasks.append(rtb_a)
+        # snipe: fire at maximum range, radar searching all the time (red's warning receivers light up and it turns away early). AI
+        # launch behaviour still varies by type in DCS (forum reports), so the shot log is the check.
+        # v0.41.10: on the way out, closer shots (halfway between max range and the no-escape zone): fewer, surer missiles, kept for the
+        # station. Maximum range from the station on (set at that waypoint below). Out of fuel: home (v0.41.8 run: Venom 9-4 flamed out).
+        # S156 (XO 2026-11-22, test T1fix2 Syria: Su-27s opened with R-27ERs at 40 km and the F-15Cs held their shots): maximum range from the start, no longer
+        # "half way to the no-escape zone" until the station
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
+        self._snipe_at[id(g)] = stw
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+        if stw.action == "SWEEP":    # a sweep goes home once its air-to-air missiles are gone
+            rtb_ = task.OptRTBOnOutOfAmmo()
+            rtb_.params["action"]["params"]["value"] = AAM_WEAPONS
+            g.points[0].tasks.append(rtb_)
+
+    def _sweep_circle(self, package, f, stw, stn_, base):
+        """The engage circle (x, y, nm) of a sweep, or of a cover flight with no launch points to cover: round its station, clear of SAMs."""
+        st = self.state
+        back_ = bearing(stn_.x, stn_.y, base.x, base.y)
+        # v0.41.10: a sweep engages within 25 nm whatever it flies (the v0.41.8 F-16 sweep, 15 nm, never fired while MiGs went past it)
+        radius_nm = cover_reach_nm(f.aircraft)      # S157
+        if stw.action == "SWEEP":
+            radius_nm = max(COVER_REACH_NM[True], cover_reach_nm(f.aircraft))
+        if stw.action == "SWEEP":
+            # v0.41.14: the circle stops short of every live SA-10's reach (31 nm measured): the v0.41.13 sweep chased a MiG to 10 nm of
+            # the Sukhumi SA-10 and lost Venom 9-2. Let red come out to it.
+            d10_ = 999.0 - SA10_REACH_NM
+            for a in st.assets.values():
+                if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25:
+                    room_nm = dist(stn_.x, stn_.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm")
+                    if room_nm < d10_:
+                        d10_ = room_nm
+            radius_nm = max(8.0, min(radius_nm, d10_))
+        # v0.41.23: moved, not only shrunk: the circle's centre may shift (toward home or to either side) to keep its full size clear of
+        # SAMs, as long as it still takes in the station
+        # v0.41.33: a sweep's circle also takes in the red station it was sent after (sweep.station_for puts it REACH_NM away), as far
+        # as that stays clear of SAMs (its own station first)
+        vs_ = None
+        if stw.action == "SWEEP":
+            vs_ = package.extra.get("sweep_vs")
+        cpts_ = [(stn_.x, stn_.y)]
+        c0_ = (stn_.x, stn_.y)
+        if vs_:
+            cpts_.append((vs_["x"], vs_["y"]))
+            c0_ = ((stn_.x + vs_["x"]) / 2, (stn_.y + vs_["y"]) / 2)
+        return self._cover_circle(cpts_, c0_, package, radius_nm, back_)
+
+    def _package_cover_circle(self, package, f, stw, stn_):
+        """The engage circle (x, y, nm) of a TARCAP or station escort that covers the package: round its launch points (or, on a strike or CAS, what
+        it protects) and its own station, reaching toward red and toward the nearest BARCAP, clear of the SAMs it is not sent against."""
+        lp_ = self._launch_pts[package.id]
+        cx_ = sum(p_[0] for p_ in lp_) / len(lp_)
+        cy_ = sum(p_[1] for p_ in lp_) / len(lp_)
+        # v0.41.23: the TARCAP's circle covers the package's launch points and its own station, at COVER_ZONE_NM at least, placed where
+        # that circle is clear of every SAM the package is not sent against (v0.41.22 only shrank it: 44% trimmed, 9% down to 8 nm)
+        # v0.41.120 (XO 2026-10-23 run: red's pairs held 24 nm from the F-14 station, outside its 15 nm circle, and nobody fired): the circle also tries to
+        # reach TARCAP_FWD_NM past the station toward red's nearest patrol station or fighter base (last in the list: the launch points and the station
+        # come first, and the circle is never bigger than TARCAP_COVER_MAX_NM)
+        fpts_ = []
+        thr_ = None
+        if stw.action == "TARCAP":
+            thr_ = self._red_approach(stn_.x, stn_.y)
+        fwd_nm_ = TARCAP_FWD_NM
+        if package.objective.type == ObjectiveType.CAS:
+            fwd_nm_ = TARCAP_FWD_CAS_NM
+        elif package.objective.type == ObjectiveType.STRIKE:
+            fwd_nm_ = TARCAP_FWD_STRIKE_NM
+        if thr_ is not None and dist(stn_.x, stn_.y, *thr_) > fwd_nm_ * NM:
+            fpts_ = [offset(stn_.x, stn_.y, bearing(stn_.x, stn_.y, *thr_), fwd_nm_ * NM)]
+        # v0.41.138 (XO 2026-10-27, engagement circles): the circle meets the nearest BARCAP circle (a point just inside its edge, listed after the
+        # station and before the forward point, so the shooters and the station come first and the reach toward red is what gives way). A TARCAP
+        # is wanted at the sweep size for its type (25 nm long-range shooters, 15 nm the rest); the launch points still make it bigger.
+        bpts_ = []
+        want_ = cover_reach_nm(f.aircraft)       # S157: an escort's circle too (was COVER_ZONE_NM 20)
+        if stw.action == "TARCAP":
+            want_ = cover_reach_nm(f.aircraft)      # S45: the Tomcat's circle is the Phoenix's reach; S157: COVER_REACH_NM
+            pkg_zone_ = package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE)      # v0.41.185: protects the package, does not hunt
+            # S137: a strike / CAS TARCAP is no longer capped at TARCAP_PKG_ZONE_NM: its circle is tethered round what it protects instead
+            bz_ = []
+            if not pkg_zone_:
+                for z_ in getattr(self, "_barcap_zones", []):
+                    if dist(stn_.x, stn_.y, z_[0], z_[1]) / NM > z_[2] - TARCAP_BARCAP_OVERLAP_NM:
+                        bz_.append(z_)
+            if bz_:
+                bx_, by_, br_ = None, None, None
+                barcap_zone_best_nm = None
+                for barcap_zone in bz_:
+                    barcap_zone_nm = dist(stn_.x, stn_.y, barcap_zone[0], barcap_zone[1]) / NM - barcap_zone[2]
+                    if barcap_zone_best_nm is None or barcap_zone_nm < barcap_zone_best_nm:
+                        bx_, by_, br_ = barcap_zone
+                        barcap_zone_best_nm = barcap_zone_nm
+                bpts_ = [offset(bx_, by_, bearing(bx_, by_, stn_.x, stn_.y), max(0.0, br_ - TARCAP_BARCAP_OVERLAP_NM) * NM)]
+        # S137 (tethered aggression): round what the package protects (the strikers' IP, TGT and egress), full reach, then the station
+        pp_ = self._protect_pts.get(package.id) or []
+        if pp_ and package.objective.type in (ObjectiveType.CAS, ObjectiveType.STRIKE):
+            cx_ = sum(p_[0] for p_ in pp_) / len(pp_)
+            cy_ = sum(p_[1] for p_ in pp_) / len(pp_)
+            cpts_ = list(pp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
+        else:
+            cpts_ = list(lp_) + [(stn_.x, stn_.y)] + bpts_ + fpts_
+        return self._cover_circle(cpts_, (cx_, cy_), package, want_, bearing(cx_, cy_, stn_.x, stn_.y),
+                                  long_only=True, max_nm=TARCAP_COVER_MAX_NM)
+
+    def _transit_fight(self, package, f, g, wps, stw, base, hold_end, hold_):
+        """S156 (XO 2026-11-22): fight on the way in too. Circles along the route from PUSH to the station, live from PUSH until the hold ends
+        (the hold's later extensions move their stop too). Before this the flight only engaged round the package and was shot from outside it."""
+        reach_ = cover_reach_nm(f.aircraft)
+        push_eta_ = 0
+        for w_ in wps:
+            if w_.name == "PUSH":
+                push_eta_ = int(w_.eta_s)
+                break
+        transit_ = self._transit_circles(package, wps, stw, base, reach_)
+        self._commit_register("blue", g, reach_, push_eta_, hold_)      # S158: the commit window ends with the (extended) hold
+        self.__dict__.setdefault("_transit_info", {})[g.name] = transit_          # probe only
+        for k_, (tx_, ty_, tr_) in enumerate(transit_):
+            tw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(tx_, ty_), int(tr_ * NM), [task.Targets.All.Air]))
+            if push_eta_ > 0:
+                tw_.start_after_time(push_eta_)
+            tw_.stop_after_time(int(hold_end))
+            g.points[0].tasks.insert(1 + k_, tw_)
+            hold_["cts"].append(tw_)
+
+    def _homeward_fight(self, package, g, stn_, base, hold_end, hold_):
+        """v0.41.5: on the way home the flight still fights what comes within HOMEWARD_ENGAGE_NM of it. In the v0.41.4 run a lone MiG-29 chased
+        Springfield (F-14s, 5 of about 40 missiles fired) home after the hold ended and fired four R-27s while they only defended.
+        v0.41.15: a fixed circle over the way home (station to home field), not one that moves with the jet: the v0.41.14 run, flights
+        chasing a MiG north under the moving 20 nm circle ended up over Gudauta and Sochi."""
+        hcx_ = (stn_.x + base.x) / 2
+        hcy_ = (stn_.y + base.y) / 2
+        hr_ = dist(stn_.x, stn_.y, base.x, base.y) / 2 + HOMEWARD_ENGAGE_NM * NM
+        circles_ = [(hcx_, hcy_, hr_ / NM)]
+        if self._room(hcx_, hcy_, package) < hr_ / NM - 0.5:
+            # v0.41.23: one big circle would reach a SAM (v0.41.22 cut 136 of 320 short, 60 down to 20 nm): up to three smaller circles
+            # along the way home instead, each HOMEWARD_ENGAGE_NM where it can be, each clear of SAMs (moved toward home if need be)
+            leg_nm_ = dist(stn_.x, stn_.y, base.x, base.y) / NM
+            n_ = max(2, min(3, math.ceil(leg_nm_ / (2 * HOMEWARD_ENGAGE_NM)) + 1))
+            hb_ = bearing(stn_.x, stn_.y, base.x, base.y)
+            circles_ = []
+            for k_ in range(n_):
+                px_, py_ = offset(stn_.x, stn_.y, hb_, leg_nm_ * k_ / (n_ - 1) * NM)
+                circles_.append(self._cover_circle([(px_, py_)], (px_, py_), package, HOMEWARD_ENGAGE_NM, hb_))
+        for k_, (cx2_, cy2_, cr_) in enumerate(circles_):
+            hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(cx2_, cy2_), int(cr_ * NM), [task.Targets.All.Air]))
+            hw_.start_after_time(int(hold_end))
+            g.points[0].tasks.insert(1 + k_, hw_)
+            if hold_ is not None:
+                hold_["starts"].append(hw_)
+
+    def _engage_close_escort(self, package, g, wps, base):
+        """S138a: the escort flies with its lead striker (the Escort task is attached once the striker's group exists, _resolve_escorts): no circles, no hold.
+        Over the way home from the strikers' egress point it fights what comes within HOMEWARD_ENGAGE_NM, like the station escort; out of air-to-air missiles it goes home."""
+        ew_ = None
+        for w in wps:
+            if w.name == "EGR":
+                ew_ = w
+                break
+        if ew_ is not None:
+            hb_ = bearing(ew_.x, ew_.y, base.x, base.y)
+            hx_, hy_, hr_ = self._cover_circle([(ew_.x, ew_.y), (base.x, base.y)], ((ew_.x + base.x) / 2, (ew_.y + base.y) / 2), package,
+                                               dist(ew_.x, ew_.y, base.x, base.y) / 2 / NM + HOMEWARD_ENGAGE_NM, hb_)
+            hw_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hx_, hy_), int(hr_ * NM), [task.Targets.All.Air]))
+            hw_.start_after_time(int(ew_.eta_s))
+            g.points[0].tasks.insert(1, hw_)
+        rtb_a = task.OptRTBOnOutOfAmmo()
+        rtb_a.params["action"]["params"]["value"] = AAM_WEAPONS
+        g.points[0].tasks.append(rtb_a)
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.HalfWayRMaxNoEsc))
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+
+    def _engage_cover_flight(self, package, f, g, wps, tot_s):
+        """An AI TARCAP, escort, sweep or SEAD flight with no station: the settings' leash round its hold / SEAD point and time limit; it commits
+        unless it is a SEAD flight."""
+        m_ = self.o.fighter_engage_minutes
+        zone = None
+        if self.o.fighter_engage_nm > 0:                        # a leash: engage only what is inside a circle around the hold / SEAD point (DCS's distance limit moves with the aircraft)
+            zw = None
+            for w in wps:
+                if w.orbit:
+                    zw = w
+                    break
+            if zw is None:
+                for w in wps:
+                    if w.action == "SEAD":
+                        zw = w
+                        break
+            if zw is None:
+                zw = objective_wp(wps)
+            if zw is not None:
+                zone_nm = self.o.fighter_engage_nm
+                if zw.orbit or f.role == Role.SEAD:
+                    zone_nm = min(self.o.fighter_engage_nm, SEAD_ENGAGE_NM)
+                zone = (zw.x, zw.y, zone_nm)
+        # a SEAD flight has no distance limit; the time limit runs from the TOT when the settings give one
+        engage_nm = self.o.fighter_engage_nm
+        if f.role == Role.SEAD:
+            engage_nm = 0
+        engage_until = None
+        if m_ > 0 and tot_s is not None:
+            engage_until = tot_s + m_ * 60
+        self._limit_engage(g, engage_nm, engage_until, self._clear_zone(zone, package, fighters=f.role != Role.SEAD))
+        if f.role != Role.SEAD:                                 # S160: a cover flight without a station commits too
+            commit_end_ = COMMIT_ALL_MISSION_S
+            if m_ > 0 and tot_s is not None:
+                commit_end_ = tot_s + m_ * 60
+            self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, commit_end_)
+
+    def _engage_raid_scramble(self, package, f, g, wps, stop):
+        """v0.41.28: a raid scramble follows the TARCAP rules. It engages only inside a circle that takes in its station and the place the
+        raid is going (25 nm round the long-range shooters, 15 for the rest, larger when it must reach both), moved / trimmed clear of red
+        SAMs. No chasing (the XO's Kobuleti run: Eagles went to dogfight range and lost to Fulcrums). Max-range shots, radar on,
+        home once its air-to-air missiles are gone."""
+        st = self.state
+        cw_ = None
+        for w in wps:
+            if w.action == "CAPORBIT":
+                cw_ = w
+                break
+        if cw_ is not None:
+            cb_ = st.bases[package.objective.target_id]
+            dx_, dy_ = package.extra.get("dest") or (cb_.x, cb_.y)
+            lp_ = self._raid_launch(package, (cw_.x, cw_.y))             # v0.41.248: a fleet raid fires from its launch point: the leash takes it in
+            if lp_ is not None:
+                dx_, dy_ = lp_
+                ipz_ = ((getattr(self, "_rsp", {}).get(package.id) or {}).get("ip") or {}).get("ip")
+                if ipz_ is not None:                                         # v0.41.265: the circle that opens at the dash is round the intercept point, where the dash ends
+                    dx_, dy_ = ipz_
+            zone_ = self._cover_circle([(cw_.x, cw_.y), (dx_, dy_)], ((cw_.x + dx_) / 2, (cw_.y + dy_) / 2), package,
+                                       A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A], bearing(cw_.x, cw_.y, dx_, dy_))
+            dash_ = None
+            if lp_ is not None:
+                dash_ = getattr(self, "_rsp", {}).get(package.id) or None
+            if dash_ is not None:
+                # v0.41.256 (XO 2026-11-03: the Tomcats were killed by the SAMs and the missiles got through; "the gating perfect"): until the SEAD's verdict the
+                # interceptors fight only inside a SAM-clear circle round their leashed station, where the Kh-22s come to them. The DASH flag (the site's tracking
+                # radars dead, or the wait after the HARMs, see `_raid_sead_prep`) then swaps it for the full circle out to the launch point: they cross, as fast as they can.
+                if RAID_F14_HOLD:
+                    hw_ = cw_                                          # an F-14's hold is its own point (`_raid_f14_shape`)
+                    for w in wps:
+                        if w.action == "HOLD":
+                            hw_ = w
+                            break
+                    hold_ = self._clear_zone((hw_.x, hw_.y, A2A_ZONE_NM[f.aircraft in LONG_RANGE_A2A]), package)
+                    et_ = self._limit_engage(g, 0, stop, hold_)
+                    if et_ is None:
+                        et_ = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(hold_[0], hold_[1]), int(hold_[2] * 1852), [task.Targets.All.Air]))
+                        g.points[0].tasks.insert(0, et_)
+                    if isinstance(et_, task.ControlledTask):
+                        et_.stop_if_user_flag(dash_["flag"], True)
+                dash_t = task.ControlledTask(task.EngageTargetsInZone(mapping.Vector2(zone_[0], zone_[1]), int(zone_[2] * 1852), [task.Targets.All.Air]))
+                if RAID_F14_HOLD:
+                    dash_t.start_if_user_flag(dash_["flag"], True)                     # (v0.41.276: with no hold the full circle, SAM-clear, is on from the start)
+                if stop is not None:
+                    dash_t.stop_after_time(max(60, int(stop)))
+                dash_position = 0
+                if RAID_F14_HOLD:
+                    dash_position = 1
+                g.points[0].tasks.insert(dash_position, dash_t)
+            else:
+                self._limit_engage(g, 0, stop, self._clear_zone(zone_, package))
+        g.points[0].tasks.append(task.OptAAMissileAttackRange(task.OptAAMissileAttackRange.Values.MaxRange))
+        g.points[0].tasks.append(task.OptRadarUsing(task.OptRadarUsing.Values.UseForContinuousSearch))
+        rtbr_ = task.OptRTBOnOutOfAmmo()
+        rtbr_.params["action"]["params"]["value"] = AAM_WEAPONS
+        g.points[0].tasks.append(rtbr_)
+        commit_end_ = COMMIT_ALL_MISSION_S
+        if stop:
+            commit_end_ = stop
+        self._commit_register("blue", g, cover_reach_nm(f.aircraft), 0, commit_end_)      # S160: raid / fleet interceptors commit too
 
     def _crew_setup(self, f, spec, g, names, plan, manifest, despawn, past_push):
         """Your own seat and radio presets, or an AI flight's frequency, despawn on landing and fuel."""
@@ -2653,6 +3542,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             manifest.player_unit = u0.name
             if o.ai_unlimited_fuel and len(g.units) > 1 and not o.player_is_ai:
                 g.points[0].tasks.append(task.SetUnlimitedFuelCommand(not past_push))      # S266: your AI wingmen, unlimited until the push (as the AI flights)
+            if self._wingab_flight(f, g):
+                g.points[0].tasks.append(task.OptRestrictAfterburner(False))      # WINGAB: the burner is free for the takeoff roll; the mission script restricts it once the wingmen are airborne
             g.points[0].ETA = 0; g.points[0].ETA_locked = True       # takeoff pinned at mission start. If it is unlocked while PUSH / the target are locked, DCS back-computes a start time from them and holds the player ("Flight is delayed to start"). The kneeboard still shows the buffered takeoff time.
         else:
             g.set_frequency(next((e.mhz for e in plan.package_flights if e.callsign == f.callsign), 130.0))
@@ -2660,6 +3551,60 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 despawn.extend(names)
             if o.ai_unlimited_fuel:
                 g.points[0].tasks.append(task.SetUnlimitedFuelCommand(not past_push))      # already past its PUSH point: the combat leg burns real fuel
+
+    def _wingab_flight(self, f, g) -> bool:
+        """WINGAB: your own flight with AI wingmen (a person flies the lead; not the all-AI test)."""
+        return bool(WINGAB_ON and f.is_player and not self.o.player_is_ai and len(g.units) > 1)
+
+    def _wingab_points(self, f, g, route):
+        """WINGAB: where your AI wingmen's afterburner restriction comes off (the IP, else CAP1) and back on (the first EGR after it).
+        -> {"off_wpt", "on_wpt", "off_task", "on_task"} (the tasks are filled in as the waypoints are made), or None: not your flight with
+        wingmen, or a route with neither an IP nor a CAP1 (then nothing is restricted at all)."""
+        if not self._wingab_flight(f, g):
+            return None
+        off_index = None
+        for index, w in enumerate(route):
+            if off_index is None and w.name == "IP":
+                off_index = index
+        if off_index is None:
+            for index, w in enumerate(route):
+                if off_index is None and w.name == "CAP1":
+                    off_index = index
+        if off_index is None or route[off_index].eta_s is None:
+            return None
+        on_wpt = None
+        for w in route[off_index + 1:]:
+            if on_wpt is None and w.name == "EGR":
+                on_wpt = w
+        info = {"off_wpt": route[off_index], "on_wpt": on_wpt, "off_task": None, "on_task": None}
+        self._wingab[g.name] = info
+        return info
+
+    def _add_wingab(self, g):
+        """WINGAB: the mission script that restricts your AI wingmen's afterburner once they are all airborne (`wingab_lua`). Run after the plain F-14B's
+        waypoint scheme: a switch whose waypoint it dropped (the IP, an escort's CAP1, a BARCAP's EGR) is done by the script at that point's planned time."""
+        info = self._wingab.get(g.name)
+        if info is None:
+            return
+        kept = set()
+        for point in g.points:
+            for point_task in point.tasks:
+                kept.add(id(point_task))
+        off_s = None
+        if info["off_task"] is None or id(info["off_task"]) not in kept:
+            off_s = info["off_wpt"].eta_s
+        on_s = None
+        if info["on_wpt"] is not None and info["on_wpt"].eta_s is not None:
+            if info["on_task"] is None or id(info["on_task"]) not in kept:
+                on_s = info["on_wpt"].eta_s
+        wing_names = []
+        for unit in g.units[1:]:
+            wing_names.append(unit.name)
+        script = wingab_lua(g.name, wing_names, info["off_wpt"].eta_s, off_s, on_s)
+        rule = triggers.TriggerOnce(comment="SQE WINGAB " + g.name)
+        rule.add_condition(condition.TimeAfter(2))
+        rule.add_action(action.DoScript(String(script)))
+        self.m.triggerrules.triggers.append(rule)
 
     def _announce(self, package, f, g, names, wps, push_s, manifest):
         """Record the flight in the manifest and queue the radio calls (on station / pushing / egressing)."""
@@ -2701,8 +3646,11 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         ai_a2g = not f.tag and (not f.is_player or o.player_is_ai) and (f.role in A2G_ROLES or getattr(f, "kit", "") == "JSOW")
         if ai_a2g:
             g.points[0].tasks.append(task.OptRestrictAirToAirAttack(True))
-            rtb = task.OptRTBOnOutOfAmmo(); rtb.params["action"]["params"]["value"] = A2G_WEAPONS
-            g.points[0].tasks.append(rtb)
+            # LGBLASE: a laser-bomb jet must fly on until its bombs are down; its route takes it home
+            drops_laser_bombs = f.role == Role.STRIKE and not getattr(f, "kit", "") and f.aircraft in LASER_BOMB_JETS
+            if not drops_laser_bombs:
+                rtb = task.OptRTBOnOutOfAmmo(); rtb.params["action"]["params"]["value"] = A2G_WEAPONS
+                g.points[0].tasks.append(rtb)
             if not ai_sead:
                 g.points[0].tasks.append(task.OptROE(task.OptROE.Values.ReturnFire))    # weapons free again at the attack point (below)
         return armor, ai_sead, ai_a2g
@@ -2733,14 +3681,27 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 ip_cas_ip_ = ws_[tg_i - 1]
         # S76 (XO 2026-11-13): a person's flight with a specific ground target (a STRIKE package: runway, depot / supply site, EWR) also gets the AI's attack task on its IP, for the AI wingmen
         # (whether DCS runs a waypoint task for the wingmen of a human lead is untested; the one-hit runway crater is the fallback). Not CAS, not DEAD / SEAD (their tasks hang on a launch point a
-        # person's route does not have), not the SLAM stand-off strike. The route itself is unchanged; the player's own TGT task below stays as it was.
+        # person's route does not have). The route itself is unchanged; the TGT point's own task below is added only when the IP got none.
+        # STANDOFFWING: the SLAM stand-off strike too: its launch point is far short of the target, so a task on TGT was no launch at all.
         ip_hum_ = None
-        if (f.is_player and not o.player_is_ai and f.role == Role.STRIKE and not f.tag and package.objective.type == ObjectiveType.STRIKE
-                and getattr(f, "kit", "") != "SLAM"):
+        if f.is_player and not o.player_is_ai and f.role == Role.STRIKE and not f.tag and package.objective.type == ObjectiveType.STRIKE:
             ws_ = list(wps[first:])
             tg_i = next((k for k, w_ in enumerate(ws_) if w_.name == "TGT" and w_.action == "BOMB"), None)
             if tg_i is not None and tg_i >= 1 and ws_[tg_i - 1].name in ("IP", "LOW") and ws_[tg_i].eta_s is not None:
                 ip_hum_ = ws_[tg_i]
+        # F14BWING (XO 2026-12-07, "Im ok pushing the order on push"): your plain F-14B keeps only three route points as waypoints and the IP is not one of them, so a task
+        # on the IP left the group with it (`_f14ab_scheme`). Its wingmen's order goes on PUSH, which the jet keeps.
+        order_point = "IP"
+        if self._f14ab_player(f):
+            for w_ in wps[first:]:
+                if w_.name == "PUSH":
+                    order_point = "PUSH"
+        has_letters = False
+        for w in wps:
+            if w.name.startswith("TGT "):
+                has_letters = True
+        wingab_ = self._wingab_points(f, g, wps[first:])
+        wingmen_tasked = False
         for w in wps[first:]:
             wp = g.add_waypoint(pt(w.x, w.y), w.alt_ft * FT, w.speed_kts * KPH, w.name)
             if w.rad:
@@ -2751,19 +3712,27 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 if w.agl:
                     wp.alt, wp.alt_type = 0, "RADIO"                 # on the ground: sensors and weapons slave to the target
                 self._set_eta(wp, w, wps)
+                if w.name == "TGT" and has_letters:
+                    wp.name = "TGT A"                                # TGTLETTERS: building A, the first of the lettered targets
                 if special:
                     nm = special(w)
                     if nm:
                         wp.name = nm
                 if not o.player_is_ai:                                       # all-AI test: the player's flight now gets the AI tasks below, like any AI flight
-                    if ip_hum_ is not None and w.name == "IP":               # S76: the AI wingmen's attack task on the IP, stop times from the TGT ETA
+                    if ip_hum_ is not None and w.name == order_point:        # S76: the AI wingmen's attack task on the IP (`order_point`), stop times from the TGT ETA
                         kit_ = getattr(f, "kit", "")
                         wp.tasks.append(task.OptROE(task.OptROE.Values.OpenFire))
-                        if kit_ in JSOW_FLIGHT_KITS:                         # the stand-off kits: the EWR strike's / the runway crater's JSOW / PEN tasks (a launch point is not needed for a Bombing task on a point)
+                        task_count_before = len(wp.tasks)
+                        if kit_ == "SLAM":
+                            # STANDOFFWING: no return-fire task after it: that would hold your wingmen's weapons for the rest of the flight
+                            wp.tasks += self._slam_launch_tasks(package, ip_hum_, ip_hum_.eta_s + PERSON_WING_LATE_S)
+                        elif kit_ in JSOW_FLIGHT_KITS:                       # the stand-off kits: the EWR strike's / the runway crater's JSOW / PEN tasks (a launch point is not needed for a Bombing task on a point)
                             self._jsow_tasks(wp, f, armor, package, ip_hum_.eta_s)
                         else:
-                            wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + LATE_ATTACK_S)
-                    if w.action == "BOMB":
+                            wp.tasks += self._ai_bomb_tasks(package, f, ip_hum_, ip_hum_.eta_s + PERSON_WING_LATE_S)
+                        wingmen_tasked = len(wp.tasks) > task_count_before
+                    # those tasks are the wingmen's whole attack: one more Bombing All here sent them round again on building A
+                    if w.action == "BOMB" and not wingmen_tasked:
                         wp.tasks += self._bomb_tasks(package, w)
                     # S266 (XO 2026-12-02: "the same unlimited fuel trick via WP to the player wing too when it's set"): your AI wingmen get the AI flights'
                     # fuel rule: real fuel from PUSH (or CAP1), unlimited again from EGR. Whether the command also touches your own jet is untested
@@ -2771,6 +3740,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                         wp.tasks.insert(0, task.SetUnlimitedFuelCommand(False))
                     if o.ai_unlimited_fuel and len(g.units) > 1 and w.name == "EGR":
                         wp.tasks.insert(0, task.SetUnlimitedFuelCommand(True))
+                    # WINGAB: your AI wingmen's afterburner is free from the IP (CAP1 on a route with no IP) to EGR, restricted again from EGR
+                    if wingab_ is not None and w is wingab_["off_wpt"]:
+                        burner_free = task.OptRestrictAfterburner(False)
+                        wp.tasks.append(burner_free)
+                        wingab_["off_task"] = burner_free
+                    if wingab_ is not None and w is wingab_["on_wpt"]:
+                        burner_restricted = task.OptRestrictAfterburner(True)
+                        wp.tasks.append(burner_restricted)
+                        wingab_["on_task"] = burner_restricted
                     continue
             if ai_a2g and w.name == "EGR":
                 wp.tasks.append(task.OptROE(task.OptROE.Values.ReturnFire))                      # and no chasing on the way home either
@@ -2808,6 +3786,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             elif w.action == "CAPORBIT":
                 ct = task.ControlledTask(task.OrbitAction(int(w.alt_ft * FT), int(w.speed_kts * KPH)))
                 ct.stop_after_time(stop); wp.tasks.append(ct)
+                if f.tag and getattr(f, "relief", None):
+                    self._relief_ct[id(f)] = (ct, w.x, w.y)           # GUARDROT: the sortie before it waits for this one on station
                 if f.tag and not getattr(f, "relief", None):
                     self._sup_cts.append(ct)
                     self._ct_flight[id(ct)] = f.callsign
@@ -3292,10 +4272,20 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if "IP" in by:
             plan[id(by["IP"])] = "IPXIP"
         # a station keeps its own name (CAP1), as on the card: it is not a surface target
-        # S273 (XO's flight 2026-12-04): "TGTXST" again. S242e's "TGTXSTL" (the manual's "X##L", p. 1003, a LANTIRN waypoint) did not reach the pod from a
-        # mission-editor name: XO had to make TGT the LTS waypoint himself, and "STL" may cost the ST designation. "TGTXST" was flown OK before v0.41.758
+        # TGTLETTERS (XO 2026-12-05): with lettered targets (TGT B... in the route) the target is "TGT A" like every other jet ("I don't see a reason anymore to do
+        # TGTXST"); with one target (an EWR, a runway centre, a lone building) the special name with the L: "TGTXSTL" ("*XSTL included"). That undoes S273 for
+        # the single target: with "TGTXSTL" XO's flight of 2026-12-04 found TGT not in the LTS list, and "STL" may cost the ST designation (first flight checks both)
+        has_letters = False
+        for w in wps:
+            if w.name.startswith("TGT "):
+                has_letters = True
         if tgt is not None and tgt.name != "CAP1":
-            plan[id(tgt)] = "TGTXST"
+            if has_letters:
+                plan[id(tgt)] = "TGT A"
+            elif tgt.action in ("BOMB", "SEAD", "CAS"):
+                plan[id(tgt)] = "TGTXSTL"
+            else:
+                plan[id(tgt)] = "TGTXST"                        # an air point (a raid's intercept point, an escort / sweep point): unchanged, XO's rule is about ground targets
         if "RTB" in by:
             plan[id(by["RTB"])] = "RTBXHB"
         if "BULLS" in by:
@@ -3342,6 +4332,23 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         x, y = offset(base.x, base.y, brg, along * NM)
         x, y = offset(x, y, brg + 90, (1.5 if k % 2 else -1.5) * NM * (1 + k // 2))
         return (x, y), (2500 if navy else 4500), (300 if navy else 360)
+
+    def _awacs_picture_line(self, tx, ty) -> str:
+        """AWACSREACH step 6a (XO decision 4, 2026-12-05): DCS's AWACS sees a small fighter out to `detection.small_fighter_reach_nm` (E-3 about 180 nm, E-2C about 150). When the target is
+        farther than that from the middle of this mission's AWACS racetrack, the briefing and the card say about how far short of the target the picture ends (both rounded to 5 nm).
+        -> the line, or "" when the target is inside the reach (or within AWACS_PICTURE_MIN_NM of it) or the mission has no AWACS."""
+        picture = getattr(self, "_awacs_picture", None)
+        if picture is None:
+            return ""
+        centre_x, centre_y, awacs_key = picture
+        reach_nm = detection.small_fighter_reach_nm(self.state, awacs_key)
+        target_nm = dist(centre_x, centre_y, tx, ty) / NM
+        short_nm = int(round((target_nm - reach_nm) / 5.0)) * 5
+        if short_nm < AWACS_PICTURE_MIN_NM:
+            return ""
+        reach_text = int(round(reach_nm / 5.0)) * 5
+        return (f"AWACS picture ends about {short_nm} nm short of the target (it sees small fighters to about {reach_text} nm from its orbit). "
+                "Past that you are on your own radar.")
 
     # ---- S103d: the plain F-14B player's waypoint scheme --------------------------------------------------------------------
     @staticmethod
@@ -3398,14 +4405,44 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         for number, x, y in zones:
             self.m.triggers.add_triggerzone(self._pt(x, y), radius=500, hidden=False, name=rio_nav.zone_name(number))
         strike = pf.role == Role.STRIKE          # a DEAD package's bombers fly the STRIKE role too (XO: a DEAD run is a strike)
-        script = rio_nav.mission_script(group.id, group.units[0].name, bu, strike, legs, items, leave_s, self._exit_s)
+        target_items = []
+        if strike:                               # the flight that bombs the lettered buildings; its TARCAP / escort has no use for them
+            target_items = self._rio_target_items(group, bu, len(zones))
+        script = rio_nav.mission_script(group.id, group.units[0].name, bu, strike, legs, items, leave_s, self._exit_s, target_items)
         rule = triggers.TriggerStart(comment="SQE F-14 RIO navigation")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
         line = "F10 > Other > RIO Enhancements: Jester has the nav from the start. My Nav takes it, Your Nav hands it back."
         if items:
             line += " Turnpoints: pick a TP and he sets it."
+        if target_items:
+            line += " Targets: pick a TGT letter and it becomes the ST."
         return line
+
+    def _rio_target_items(self, group, bu, zones_used) -> list:
+        """TGTLETTERS: the RIO Targets folder's entries for the lettered buildings, TGT A first. Plain F-14B: each building gets a trigger zone (numbered after the
+        zones already made) that Jester types into the ST. F-14B(U): the waypoint number of that building's TGT point in the jet (TGT A, TGT B... from
+        `_add_target_letters`; the takeoff is 0). [] when the target has no letters."""
+        items = []
+        if len(self._bld_letters) < 2:
+            return items
+        if bu:
+            for letter, _x, _y in self._bld_letters:
+                number = None
+                for index, point in enumerate(group.points):
+                    if str(getattr(point, "name", "") or "") == "TGT " + letter and number is None:
+                        number = index
+                if number is not None and number <= 99:
+                    items.append({"label": "TGT " + letter, "note": building_marks.label(letter), "zone": None, "num": number})
+            return items
+        zone_number = zones_used
+        for letter, x, y in self._bld_letters:
+            if zone_number >= rio_nav.MAX_ZONES:
+                break
+            zone_number += 1
+            self.m.triggers.add_triggerzone(self._pt(x, y), radius=50, hidden=False, name=rio_nav.zone_name(zone_number))
+            items.append({"label": "TGT " + letter, "note": building_marks.label(letter), "zone": zone_number, "num": None})
+        return items
 
     def _f14ab_player(self, f) -> bool:
         """Your own flight in the plain F-14B (not the all-AI test, not the B(U), whose X-name scheme stays): the jet has three numbered waypoints."""
@@ -3456,7 +4493,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """S103d / S103e / S103f (XO 2026-11-18, probe slot B-B; XO 2026-11-21 from the Jester menu): the group keeps the takeoff point, at most three route points as waypoints 1 to 3 (MSHL, PUSH, EGR) and the
         landing point (the Home Base); the other route points are dropped from the group. Editor Navigation Target Points: `IP` (a strike's IP, a fighter's station) and `ST` (a strike's target, a fighter's CAP2)
         and `HA` (the nearest live SAM site with 10 nm reach or more within 80 nm of the target; not a Jester destination, kept in case the HSD shows it). One of each code. Which points are which: `f14_scheme.choose`.
-        The route SHAPE is the planner's (the card still lists every point). Tasks hung on a dropped point go with it (a human lead's AI wingmen keep the tasks of the kept points: the IP's attack task
+        The route SHAPE is the planner's (the card still lists every point). Tasks hung on a dropped point go with it (a human lead's AI wingmen keep the tasks of the kept points: their attack order, which `_attach_waypoints` puts on PUSH for this jet (F14BWING: the IP is dropped),
         and a station's orbit). Indices the hook keeps into this group's points (the DEAD gate, the CAS go-home entry) are re-mapped."""
         route = list(wps[first:])
         pts = g.points

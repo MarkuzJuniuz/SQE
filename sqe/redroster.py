@@ -18,13 +18,16 @@ import math
 
 # S241: the Su-30 (Level 3 only, `split_su30`): two thirds of the Su-27 fleet, XO's share 2026-11-28; a Su-27-class airframe (heavy, long-range)
 SU30_SHARE = {3: 2.0 / 3.0}
-HEAVY = {"MiG_31", "Su_27", "Su_30", "Su_24M", "MiG_25PD"}      # S90 P3a: + the MiG-25PD (a big twin-fin interceptor, the MiG-31's parking class)
+# S250 (XO 2026-11-29 and 2026-12-05): at Level 3 the Su-30 replaces the Su-24M one for one. A roster lists those jets under this key: they are placed as the Su-24M was (deep, heavy parking, a striker)
+# and become Su-30 squadrons that fly ground jobs first (`scenario.py`: aircraft "Su_30", role `loadouts.STRIKE_FIRST`). The roster's "Su_30" jets stay fighters first.
+STRIKE_SU30 = "Su_30_strike"
+HEAVY = {"MiG_31", "Su_27", "Su_30", "Su_24M", "MiG_25PD", STRIKE_SU30}      # S90 P3a: + the MiG-25PD (a big twin-fin interceptor, the MiG-31's parking class)
 LONG_RANGE = ("MiG_31", "Su_27", "Su_30", "MiG_25PD")            # S90 P3a: + the MiG-25PD (the "long-range fast" interceptor of a roster that has no MiG-31; its field share is set by the Syria roster, `allocate` gives it the uniform desire)
 MIG31_SHARE = {2: 0.15, 3: 0.50, 4: 0.75}             # share of a field's long-range jets that are MiG-31, by the field's tier (v0.41.163, XO 2026-10-27: flipped, the interceptor sits deep under ground control, the Su-27 holds the fringe)
-ORDER = ("MiG_31", "MiG_25PD", "Su_27", "Su_30", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis", "Su_24M", "Su_17M4", "Su_25")      # allocation order: the fighters first (every field gets some), then the strikers fill what parking is left
+ORDER = ("MiG_31", "MiG_25PD", "Su_27", "Su_30", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis", "Su_24M", STRIKE_SU30, "Su_17M4", "Su_25")      # allocation order: the fighters first (every field gets some), then the strikers fill what parking is left
 FIGHTERS = ("MiG_31", "MiG_25PD", "Su_27", "Su_30", "MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis")
 LIGHT_FIGHTERS = ("MiG_29S", "MiG_29A", "MiG_23MLD", "MiG_21Bis")                # the fighter types `consolidate` may swap (not heavy: parking caps; not MiG-31: depth gradient)
-STRIKERS = ("Su_25", "Su_24M", "Su_17M4")                                                    # `consolidate` swaps these among themselves too (v0.41.438)
+STRIKERS = ("Su_25", "Su_24M", "Su_17M4", STRIKE_SU30)                                                    # `consolidate` swaps these among themselves too (v0.41.438)
 FIGHTER_FLOOR = 4                                       # every field keeps at least this many fighters (a pair of pairs): the old rule "every wing keeps a fighter squadron"
 
 # Jets per level, bombers excluded (judgment calls: the red numbers of the 2026-10-25 plan; fighters about 85% of the old count with the MiG-31s inside,
@@ -34,7 +37,7 @@ FIGHTER_FLOOR = 4                                       # every field keeps at l
 ROSTERS = {
     1: {"MiG_21Bis": 22, "MiG_23MLD": 22, "Su_25": 34, "Su_24M": 16},                       # v0.41.438 (S84, XO 2026-11-14): 54 to 76, the sponsor keeps the insurgents supplied (judgment call, no public figure); still no MiG-29A
     2: {"MiG_31": 5, "MiG_29S": 18, "MiG_29A": 26, "MiG_23MLD": 13, "Su_25": 73, "Su_24M": 29},
-    3: {"MiG_31": 11, "Su_27": 61, "MiG_29S": 27, "MiG_29A": 16, "Su_25": 24, "Su_24M": 80},       # S106 (XO 2026-11-18): the 80 Su-34s are 80 Su-24Ms again. v0.41.361 (Phase 10d): L3 flew the Su-34 where it flew the Su-24M (same 60: judgment call, no public figure; L1 and L2 keep the Su-24M)
+    3: {"MiG_31": 11, "Su_27": 61, "MiG_29S": 27, "MiG_29A": 16, "Su_25": 24, STRIKE_SU30: 80},       # S250: the 80 Su-24Ms are 80 strikers-first Su-30s. S106 (XO 2026-11-18): the 80 Su-34s are 80 Su-24Ms again. v0.41.361 (Phase 10d): L3 flew the Su-34 where it flew the Su-24M (same 60: judgment call, no public figure; L1 and L2 keep the Su-24M)
 }
 
 
@@ -172,7 +175,7 @@ def allocate(level: int, fields: list, weight: dict, tier: dict, cap_all: dict, 
                 desire = {f: weight[f] * (1.0 - MIG31_SHARE.get(tier.get(f, 3), 0.5)) for f in fields}
             else:                                                       # S195: a roster with no MiG-31 (Caucasus Level 3: only MiG-29S and Su-27): the Su-27 follows the field weights alone
                 desire = {f: float(weight[f]) for f in fields}
-        elif t == "Su_24M":                                             # the SEAD / DEAD / strike supply sits deeper, away from blue's reach: weight x (tier - 1)
+        elif t in ("Su_24M", STRIKE_SU30):                              # the SEAD / DEAD / strike supply sits deeper, away from blue's reach: weight x (tier - 1) (S250: the strikers-first Su-30 too)
             desire = {f: weight[f] * max(1, tier.get(f, 3) - 1) for f in fields}
         else:
             desire = {f: float(weight[f]) for f in fields}

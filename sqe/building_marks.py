@@ -5,7 +5,8 @@ farthest-point spread (each next letter is the building farthest from the ones a
 over the site. The letters go on the F10 map as read-only blue marks ("Building A") and on kneeboard page 2 with their positions.
 
 DCS has no radio call "attack the mark named Building B": the player designates a building with the pod and sends a wingman with
-Engage > My Target. The marks and the card only tell everyone which building is which. No task, route or waypoint changes: AI and player alike."""
+Engage > My Target. The marks and the card tell everyone which building is which. TGTLETTERS (XO 2026-12-05): the person's own route also gets one
+target waypoint per letter, TGT A (the TGT point) then TGT B, TGT C..., all at the same TOT (`MissionBuilder._add_target_letters`); AI routes and tasks are unchanged."""
 from __future__ import annotations
 
 from .routes import dist
@@ -53,6 +54,21 @@ def lettered(spots, first_x, first_y) -> list:
     return out
 
 
+# TGTKIND (XO 2026-12-06): the kneeboard names each lettered building in plain words. DCS's static type id -> the word on the card (judgment call: "Tank 1/2/3"
+# would read as armour, so they are storage tanks; the rest keep DCS's name without its letter). A type not listed shows its own id.
+KIND_WORDS = {"Warehouse": "Warehouse", ".Ammunition depot": "Ammo bunker", "Tank": "Storage tank", "Tank 2": "Storage tank", "Tank 3": "Storage tank",
+              "Chemical tank A": "Chemical tank", "Fuel tank": "Fuel tank", "Boiler-house A": "Boiler house", "Workshop A": "Workshop",
+              "Tech combine": "Plant building", "Hangar A": "Hangar", "Repair workshop": "Repair workshop"}
+
+
+def kind_word(type_id) -> str:
+    """TGTKIND: what a building of this static type is, in plain words."""
+    word = KIND_WORDS.get(type_id)
+    if word is None:
+        word = str(type_id).lstrip(".")
+    return word
+
+
 def label(letter) -> str:
     """The mark's text on the F10 map, also the kneeboard's name for it."""
     return "Building " + letter
@@ -61,9 +77,36 @@ def label(letter) -> str:
 def mission_script(buildings) -> str:
     """The mission-start script: one read-only blue F10 mark per lettered building, at the ground under it.
     DCS map points are x north, z east (pydcs's x, y); y is the height."""
-    lines = ["do", "  local marks = {"]
+    entries = []
     for index, (letter, x, y) in enumerate(buildings):
-        lines.append('    {id = %d, text = "%s", x = %.1f, z = %.1f},' % (MARK_ID_BASE + index + 1, label(letter), x, y))
+        entries.append((MARK_ID_BASE + index + 1, label(letter), x, y))
+    return _marks_script(entries)
+
+
+PAIR_MARK_FIRST = 60                 # TANKPAIR: the pair aims' marks are numbered after the buildings' (a site has 5 buildings at most)
+
+
+def pair_marks_script(aims) -> str:
+    """TANKPAIR: one read-only blue F10 mark per pair aim, "Aim A/B" at the midpoint: [(name "A/B", x, y)]."""
+    entries = []
+    for index, (name, x, y) in enumerate(aims):
+        entries.append((MARK_ID_BASE + PAIR_MARK_FIRST + index + 1, "Aim " + name, x, y))
+    return _marks_script(entries)
+
+
+CBU_MARK_ID = MARK_ID_BASE + 80     # VEHCLUMP: the cluster-bomb aim's mark
+
+
+def cbu_mark_script(x, y) -> str:
+    """VEHCLUMP: one read-only blue F10 mark "CBU AIM" at (x, y)."""
+    return _marks_script([(CBU_MARK_ID, "CBU AIM", x, y)])
+
+
+def _marks_script(entries) -> str:
+    """The Lua that places read-only blue F10 marks: [(mark id, text, x, y)]."""
+    lines = ["do", "  local marks = {"]
+    for mark_id, text, x, y in entries:
+        lines.append('    {id = %d, text = "%s", x = %.1f, z = %.1f},' % (mark_id, text, x, y))
     lines.append("  }")
     lines.append("  for _, mark in ipairs(marks) do")
     lines.append("    local point = {x = mark.x, y = land.getHeight({x = mark.x, y = mark.z}), z = mark.z}")

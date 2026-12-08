@@ -1,8 +1,9 @@
-"""Lutorin Works (S111, XO 2026-11-19): the special blue targets of a pack with a `works` block (Syria Level 2 and 3), and the second way the war ends there.
+"""Lutorin Works (S111, XO 2026-11-19): the special blue targets of a pack with a `works` block (Syria and the Caucasus, Levels 2 and 3), and another way the war ends there.
 
-The story: a handful of plants that make Lutorin's wares can only exist in Syria (the stabilizer that gives old Soviet arsenals new life is made from a crystal that only forms there and
-cannot be shipped). Damascus hosts them in return for his money and his arms, and that backs its claim on Hatay. The coalition's way to win without conquering anything is to destroy
-every works; red's is the one it already has, taking Hatay (a blue defeat, `ground.defeat_bases`).
+The story: a handful of plants make Lutorin's wares, the stabilizer that gives old Soviet arsenals new life. In Syria it is made from a crystal that only forms there and cannot be
+shipped, and Damascus hosts the plants in return for his money and his arms; on the Black Sea (S253) it needs the sea's deep oxygen-free water, so the plants stand on the shore
+with deep intakes, guarded by Moscow. The coalition's way to win without conquering everything is to destroy every works; red's is the one it already has (a blue defeat,
+`ground.defeat_bases`).
 
 How it works (everything numeric lives in the pack's `works` block, so a theatre tunes it with no code):
 * The works are `DEPOT` assets with the id prefix `wks_` and the variant FACTORY (the road-net plants' look and double guard), registered at campaign start for the levels the pack names. The planner,
@@ -14,8 +15,11 @@ How it works (everything numeric lives in the pack's `works` block, so a theatre
   chance) and the raid rate (`raids`), so every works lost takes strength from the push, and none left leaves red at its plain strength.
 * Win: every works destroyed at once is a VICTORY (`war.update_status`); a level's `hold_days` (S172, default 0) makes it every works destroyed and STAYING destroyed that many days (Lutorin's stockpile has to run out); the pack's `works_win` story beat tells it. Judgment calls, no public figure: every number in the block (tuned on the
   real sim, tools probe `works_probe.py`).
+* Taken (S253, XO 2026-12-05): a works within WORKS_CITY_KM of a red field we take is destroyed for good (`take_near`, called by `ground.apply_red_fall`): its id goes into
+  `ground["works"]["taken"]`, no team ever rebuilds it, even if red retakes the field, and it counts as down for the win.
 """
 from __future__ import annotations
+import math
 import random
 from .models import AssetKind, EnemyAsset
 
@@ -23,6 +27,7 @@ PREFIX = "wks_"
 PLAN_BONUS = 30.0          # added to a works' strike score (war.ObjectivePlanner) on top of SUPPLY_FIRST_BONUS: the works come before ordinary supply strikes (judgment call; tuned by the probe)
 STANDOFF_SAM = 0.3          # a Standoff Strike on a works counts only this share of the SAM sites around it in its odds (`war.WarSimulator.odds`): the weapon is released outside their rings (judgment call; tuned by the probe)
 DEFAULT_DAMAGE = 0.67      # the share of a depot's damage a strike does to a works (the pack's `damage` overrides)
+WORKS_CITY_KM = 10.0       # S253: a works this close to a red field we take is in our hands and is destroyed for good (judgment call: Adler is about 3 km from Sochi-Adler, Gelendzhik about 6 km from its field; Syria's works are all further from its march)
 
 
 def is_works(a) -> bool:
@@ -35,7 +40,7 @@ def _block():
 
 
 def params(state):
-    """The pack's `works` block merged with this level's values, or None (no works here: the Caucasus, Syria Level 1, a campaign made before S111)."""
+    """The pack's `works` block merged with this level's values, or None (no works here: Level 1, a pack without the block, a campaign made before the pack had it)."""
     b = _block()
     g = getattr(state, "ground", None) or {}
     if not b or not g.get("works"):
@@ -131,10 +136,13 @@ def rebuild(state, rng: random.Random) -> list:
                 out += story.beat(state, "works_down")
             w["lost"] = int(w.get("lost", 0)) + 1
     w["seen"] = list(dead)
-    teams = [t for t in _teams(w) if t["id"] in dead][:p["teams"]]
+    held = taken(state)                                                      # S253: a works in our hands is never rebuilt; a team on one is dropped
+    teams = [t for t in _teams(w) if t["id"] in dead and t["id"] not in held][:p["teams"]]
     for i in dead:                                                           # a free team takes the first destroyed works nobody is on (pack order)
         if len(teams) >= p["teams"]:
             break
+        if i in held:
+            continue
         if i not in {t["id"] for t in teams}:
             teams.append({"id": i, "left": max(3.0, p["rebuild_days"] * rng.uniform(0.6, 1.4))})
     done = []
@@ -156,6 +164,35 @@ def rebuild(state, rng: random.Random) -> list:
     return out
 
 
+def taken(state) -> list:
+    """Ids of the works in our hands (S253): destroyed for good. A save without the key reads as an empty list."""
+    w = (getattr(state, "ground", None) or {}).get("works") or {}
+    return list(w.get("taken") or [])
+
+
+def take_near(state, x: float, y: float) -> list:
+    """S253 (XO 2026-12-05): a red field at (x, y) has fallen to us: every works within WORKS_CITY_KM is in our hands and destroyed for good. -> war-log lines."""
+    if not params(state):
+        return []
+    w = state.ground["works"]
+    held = w.setdefault("taken", [])
+    lines = []
+    for works_id in ids(state):
+        asset = state.assets[works_id]
+        distance_km = math.hypot(asset.x - x, asset.y - y) / 1000.0
+        if distance_km > WORKS_CITY_KM or works_id in held:
+            continue
+        asset.health = 0.0
+        held.append(works_id)
+        # counted as lost now, so the overnight log does not report it again as a works destroyed
+        seen = w.setdefault("seen", [])
+        if works_id not in seen:
+            seen.append(works_id)
+            w["lost"] = int(w.get("lost", 0)) + 1
+        lines.append(f"   {asset.name} is in our hands and will not work again")
+    return lines
+
+
 def summary(state):
     """(label, '3 of 5 Operational') for the Overview and the red assets list, or None where there are no works (S131)."""
     p = params(state)
@@ -166,13 +203,16 @@ def summary(state):
 
 
 def rows(state) -> list:
-    """(asset, health %, state word) per works in the pack's order, for the Overview and the red assets list; the word is blank for a works at full health (S131)."""
+    """(asset, health %, state word) per works in the pack's order, for the Overview and the red assets list; the word is blank for a works at full health (S131), "Taken" for one in our hands (S253)."""
     out = []
     w = (getattr(state, "ground", None) or {}).get("works") or {}
     on = {t["id"] for t in (_teams(w) if w else [])}
+    held = taken(state)
     for i in ids(state):
         a = state.assets[i]
         word = ("Rebuilding" if i in on else "Destroyed") if a.destroyed else ("Damaged" if a.health < 1.0 - 1e-6 else "")
+        if i in held:                                                        # S253: in our hands, never rebuilt
+            word = "Taken"
         out.append((a, round(100 * a.health), word))
     return out
 

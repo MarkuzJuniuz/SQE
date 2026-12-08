@@ -8,6 +8,7 @@ import math
 import random
 from .difficulty import Difficulty, get as get_difficulty
 from .models import (Base, BaseKind, Squadron, EnemyAsset, AssetKind, EnemyAirWing, RedSquadron, PlayerProfile)
+from .loadouts import STRIKE_FIRST
 from .state import CampaignState
 from .aircraft import AIRCRAFT, era_aircraft
 from . import ground, redroster, theatres, story, samtier, f117
@@ -294,7 +295,13 @@ def new_campaign(name: str, player_aircraft: str, level: int = 2, theatre: str =
     cap_hv = {aid: _slots(t, apt_of[aid], ["Su_24M", "Su_27", "MiG_31"]) for aid in ww}
     plan_r = redroster.allocate(d.level, list(ww), ww_alloc, FIELD_TIER, cap_all, cap_hv, roster=(th.get("red_roster") or {}).get(str(d.level)))          # S90 J5: the pack's roster, else redroster.ROSTERS[level]
     for aid, types in plan_r.items():
-        sqns = [RedSquadron(i_, n_, t_, c_) for i_, n_, t_, c_ in redroster.cut(aid, st.assets[aid].name, types, d.red_squadron_max)]
+        sqns = []
+        for squadron_id, squadron_name, aircraft, jets in redroster.cut(aid, st.assets[aid].name, types, d.red_squadron_max):
+            if aircraft == redroster.STRIKE_SU30:
+                # S250: the Level 3 Su-30s that replaced the Su-24Ms: Su-30 squadrons that fly ground jobs first
+                sqns.append(RedSquadron(squadron_id, squadron_name, "Su_30", jets, role=STRIKE_FIRST))
+            else:
+                sqns.append(RedSquadron(squadron_id, squadron_name, aircraft, jets))
         st.enemy_air.append(EnemyAirWing(aid, list(dict.fromkeys(q.aircraft for q in sqns)), len(sqns), sqns))
 
     # strategic bombers live far from the front (Mozdok in the Caucasus). B1 (XO 2026-11-21): a pack may name several bomber fields (`bomber_bases`, Syria: Damascus and Bassel Al-Assad): the level's Tu-22M3 and escort

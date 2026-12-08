@@ -8,11 +8,18 @@
   never touched; without a request the hook does nothing.
 If DCS is already running, SQE starts nothing and says so (you open the sortie or join by hand).
 
+DCSMENU-LAUNCH (XO 2026-12-05, Experimental "Black VR Scene When SQE Starts DCS"): with `black_scene`, SQE swaps DCS's VR scene file for a black one just
+before it starts DCS and puts the stock file back when that DCS has exited (`vr_scene`). A swap that fails never stops the launch: DCS starts with its own scene.
+
 DCSFRONT (XO 2026-12-03, flying in VR): DCS comes to the front by itself only if nothing else is clicked while it loads; Windows' foreground lock then
 keeps it behind. So, on Windows: SQE allows any process to take the foreground right before it starts DCS (SQE is the window in front when you press
 Fly), and a background thread brings DCS to the front at most twice: when its main window ("DCS") appears, and once more when the sortie has loaded
 (single player: the client dcs.log says "loadMission Done"; server: the join hook has taken the slot). Each push happens only if DCS is not already
 in front, so SQE never fights you after the load. Every step is noted in Saved Games\\DCS\\SQE\\sqe_front_log.txt.
+
+DCSAFFINITY (XO 2026-12-05, Experimental "DCS on Performance Cores Only"): with `perf_cores`, right after DCS starts SQE sets its CPU affinity to the
+performance cores (`cpu_affinity`), as a Start-menu shortcut with /affinity does. The mask set, or why none was, goes in the same log. It never stops or
+delays the launch. The local dedicated server is not touched.
 """
 import shutil
 import subprocess
@@ -23,7 +30,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import dcs_server
+from . import cpu_affinity, dcs_server, vr_scene
 
 HOOK_NAME = "sqe_autojoin_hook.lua"
 REQUEST_NAME = "sqe_autojoin.lua"
@@ -442,15 +449,36 @@ def start_front_watch(process, dcs_saves: str, on_server: bool, started_at: floa
         pass
 
 
-def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool) -> tuple:
-    """Starts DCS into the built sortie. -> (started, text for the user)."""
+def pin_to_performance_cores(process, dcs_saves: str, started_at: float) -> None:
+    """DCSAFFINITY: DCS (the Popen `process`) onto the performance cores; the result goes in sqe_front_log.txt. Never raises, never waits."""
+    try:
+        mask = cpu_affinity.performance_core_mask()
+        problem = cpu_affinity.apply_to_process(process, mask)
+        if problem:
+            write_front_note(dcs_saves, started_at, "performance cores: not set (%s)" % problem)
+        else:
+            write_front_note(dcs_saves, started_at, "performance cores: DCS affinity set to %X" % mask)
+    except Exception as error:      # never stop DCS from starting over this
+        write_front_note(dcs_saves, started_at, "performance cores: not set (error: %s)" % error)
+
+
+def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool, black_scene: bool = False, perf_cores: bool = False) -> tuple:
+    """Starts DCS into the built sortie. With `black_scene` the VR scene file is swapped first and put back when that DCS exits (DCSMENU-LAUNCH). With `perf_cores`
+    DCS is put on the CPU's performance cores once it has started (DCSAFFINITY).
+    -> (started, text for the user, warning: "" or why the black scene could not be put in place)."""
     exe = dcs_server.dcs_exe_path(dcs_install)
     if not exe.exists():
-        return False, "DCS.exe was not found (Settings, DCS install folder)."
+        return False, "DCS.exe was not found (Settings, DCS install folder).", ""
     if client_running():
         if on_server:
-            return False, "DCS is already running: join the sortie by hand (Multiplayer, 127.0.0.1:%d, no password)." % dcs_server.SERVER_PORT
-        return False, "DCS is already running: open the sortie by hand (Mission, SQE folder)."
+            return False, "DCS is already running: join the sortie by hand (Multiplayer, 127.0.0.1:%d, no password)." % dcs_server.SERVER_PORT, ""
+        return False, "DCS is already running: open the sortie by hand (Mission, SQE folder).", ""
+    warning = ""
+    swapped = False
+    if black_scene:
+        swapped, scene_text = vr_scene.apply(dcs_install)
+        if not swapped:
+            warning = scene_text
     try:
         if on_server:
             side, slot = client_slot(miz_path)
@@ -459,12 +487,22 @@ def launch(dcs_install: str, dcs_saves: str, miz_path, on_server: bool) -> tuple
             started_at = time.time()
             allow_any_foreground()
             process = subprocess.Popen([str(exe)], cwd=str(exe.parent))
+            if perf_cores:
+                pin_to_performance_cores(process, dcs_saves, started_at)
             start_front_watch(process, dcs_saves, on_server, started_at)
-            return True, "DCS is starting and will join the sortie on the local server."
+            if swapped:
+                vr_scene.watch_and_restore(dcs_install, client_running, started_at)
+            return True, "DCS is starting and will join the sortie on the local server.", warning
         started_at = time.time()
         allow_any_foreground()
         process = subprocess.Popen([str(exe), "--mission", str(miz_path)], cwd=str(exe.parent))
+        if perf_cores:
+            pin_to_performance_cores(process, dcs_saves, started_at)
         start_front_watch(process, dcs_saves, on_server, started_at)
-        return True, "DCS is starting with the sortie."
+        if swapped:
+            vr_scene.watch_and_restore(dcs_install, client_running, started_at)
+        return True, "DCS is starting with the sortie.", warning
     except OSError as error:
-        return False, "Could not start DCS: %s" % error
+        if swapped:
+            vr_scene.restore(dcs_install)                       # DCS did not start: the stock file goes back at once
+        return False, "Could not start DCS: %s" % error, warning

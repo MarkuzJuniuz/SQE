@@ -65,6 +65,35 @@ def hms(t) -> str:
     return re.sub(r"(?<![\d:])(\d\d:\d\d)(?![\d:])", r"\1:00", str(t))
 
 
+PLAN_CHARS = 22          # FOURSHIP: the room under the buildings band's PLAN heading (column 58 of the card's 80)
+
+
+def _plan_lines(plan, width) -> list:
+    """FOURSHIP: a building's PLAN text ("Two 1 each + you 1 + Ford 4 1 each") cut at its " + " into lines of at most `width` characters; each line after
+    the first starts with "+ ". A part too long for one line is cut between words. Never empty: [""] for no text."""
+    parts = []
+    for part in str(plan or "").split(" + "):
+        # a part longer than the room: cut between words (a long callsign)
+        while len(part) > width and " " in part[:width]:
+            cut = part[:width].rindex(" ")
+            parts.append(part[:cut])
+            part = part[cut + 1:]
+        parts.append(part)
+    lines = []
+    current = ""
+    for part in parts:
+        if not current:
+            current = part
+            continue
+        if len(current) + 3 + len(part) <= width:
+            current = current + " + " + part
+            continue
+        lines.append(current)
+        current = "+ " + part
+    lines.append(current)
+    return lines
+
+
 class _Form:
     def __init__(self, title):
         self.img = Image.new("RGB", (W, H), BG); self.d = ImageDraw.Draw(self.img); self.y = 14
@@ -120,6 +149,8 @@ class _Form:
 def _tgt_note(r, has_target):
     """Remark under the TGT row: where the coordinates are, then the jet's own note."""
     parts = []
+    if r.get("bld"):
+        parts.append(r["bld"])                  # TGTKIND: "Building A: Chemical tank." first
     if has_target:
         parts.append("TGT LAT/LONG - PG 2.")
     for x in (r.get("win", ""), r.get("note", "")):
@@ -181,9 +212,10 @@ def render_pages(outdir, ctx: dict) -> list:
                 f.row([(0, f"CH{ch}"), (4, "TOWER" if e.label == "ATC" else e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
         f.band("", [(0, "WP"), (3, "NAME"), (12, "TIME"), (22, "ALT"), (29, "KTS"), (34, "HDG/NM")])
         for r in ctx["waypoints"]:
-            hot = r["name"] in ("MSHL", "PUSH", "TGT", "SEAD", "CAP1")
+            # TGTLETTERS: "TGT A" is the target row; "TGT B", "TGT C"... are the other lettered buildings, at the same TOT
+            hot = r["name"] in ("MSHL", "PUSH", "TGT", "SEAD", "CAP1") or r["name"].startswith("TGT ")
             f.row([(0, r["wp"]), (3, r["name"]), (12, hms(r["time"])), (22, r["alt"]), (29, r["kts"]), (34, r["leg"])], hot, gap=4)
-            if r["name"] == "TGT":
+            if r["name"] in ("TGT", "TGT A"):
                 note = _tgt_note(r, bool(ctx.get("target_data")))
             else:
                 note = " ".join(x for x in (r["win"], r["note"]) if x) if (hot or r["name"] in ("TKR", "RTB", "DIVERT", "TAKEOFF", "BULLS")) else ""
@@ -192,16 +224,11 @@ def render_pages(outdir, ctx: dict) -> list:
             if positions_inline and r.get("pos"):
                 f.line(r["pos"], False, INK, indent=3, gap=6)
         f.band("NOTES")
-        num = str(ctx.get("numbering", "")).replace("...", "").rstrip(" .,")
-        notes = [f"{ctx['jet']} waypoint numbers: {num}.", "PUSH +/-30 s, TOT +/-1 min.", ctx.get("zulu_note", "Times are local.")]
+        # KBNOTES (XO 2026-12-06): only the notes a pilot uses in the cockpit, for every jet: the timing tolerance, local time, the tanker, the MSA.
+        # The waypoint numbering, the SAM-detour line and the F-14 RIO menu lines are no longer printed (the builder still passes them in `ctx`).
+        notes = ["PUSH +/-30 s, TOT +/-1 min.", ctx.get("zulu_note", "Times are local.")]
         if ctx.get("tkr_line"):
-            notes.append(ctx["tkr_line"])                   # S103d: the plain F-14B has no tanker waypoint
-        if ctx.get("detour_line"):
-            notes.append(ctx["detour_line"])                # S140c: the detour round the SAM rings (the TP rows above)
-        if ctx.get("turnpoint_line"):
-            notes.append(ctx["turnpoint_line"])             # the plain F-14B with the Turnpoints script: how to load one
-        if ctx.get("radar_line"):
-            notes.append(ctx["radar_line"])                 # S219: RIO Radar's three calls
+            notes.append(ctx["tkr_line"])                   # S103d: no jet has a tanker waypoint
         if ctx.get("msa"):
             notes.append(f"MSA {int(ctx['msa']):,} ft along the route.")
         for note in notes:
@@ -243,18 +270,49 @@ def render_pages(outdir, ctx: dict) -> list:
         coord = ctx["target_data"].split("  ", 1)[1].split("   (")[0].strip()
         f.row([(0, coord)], True, gap=2)
         f.line(ctx["objective"], color=DIM)
+    if ctx.get("cbu_aim"):
+        # VEHCLUMP (XO 2026-12-06): where your cluster bombs cover the most soft vehicles; the F10 map has a CBU AIM mark there
+        f.band("CBU AIM (F10)")
+        f.row([(0, ctx["cbu_aim"]["pos"])], True, gap=2)
+        f.line(ctx["cbu_aim"]["text"], color=DIM)
     if ctx.get("buildings"):
         # the strike target's buildings, lettered as the F10 map marks: pick one with the pod, then send a wingman with Engage > My Target
-        f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
-        for building in ctx["buildings"]:
-            f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
-        f.line("Designate a building, then Wingman > Engage > My Target.", color=DIM)
+        # BOMBSPER (XO 2026-12-06): with SQE's bomb plan the band also says how many direct hits each building needs and who drops them
+        if ctx.get("bomb_line"):
+            f.band("", [(0, "BLDG (F10)"), (8, "LAT/LONG"), (33, "FROM TGT"), (45, "NEEDS"), (58, "PLAN")])
+            for building in ctx["buildings"]:
+                plan_lines = _plan_lines(building.get("plan", ""), PLAN_CHARS)
+                f.row([(0, building["name"].replace("Building ", "Bldg ")), (8, building["pos"]), (33, building["from_tgt"]), (45, building.get("bombs", "")),
+                       (58, plan_lines[0])], gap=3)
+                # FOURSHIP: a plan with a second element goes on more rows under PLAN ("+ Ford 4 1 each")
+                for more in plan_lines[1:]:
+                    f.row([(58, more)], gap=3)
+            f.line(ctx["bomb_line"], color=DIM)
+            needs_note = "NEEDS = direct hits."
+            if ctx.get("bomb_dumb"):
+                needs_note = "NEEDS = direct hits; dumb bombs scatter (tested: 15 to 136 m), so plan on misses."
+            f.line(needs_note + " Wingmen bomb their plan on Complete mission and rejoin, called just before the IP.", color=DIM)
+        else:
+            f.band("", [(0, "BUILDINGS (F10 MARKS)"), (24, "LAT/LONG"), (51, "FROM TGT")])
+            for building in ctx["buildings"]:
+                f.row([(0, building["name"]), (24, building["pos"]), (51, building["from_tgt"])], gap=3)
+            # STANDOFFWING: on a SLAM-ER strike with wingmen the note says which buildings their missiles go to
+            f.line(ctx.get("slam_note") or "Designate a building, then Wingman > Engage > My Target.", color=DIM)
     f.band("BULLSEYE")
     f.row([(0, ctx["bullseye"])])
     l16 = not ctx.get("link16_off")                  # S103a: a campaign with Link 16 off has no STN column
-    f.band("", [(0, "PACKAGE (STN = LINK 16 / SADL)" if l16 else "PACKAGE"), (19, "TYPE"), (26, "TASK"), (34, "M3")] + ([(39, "STN")] if l16 else []))
+    # KNEEPKG: the heading is only "PACKAGE" (the old "PACKAGE (STN = LINK 16 / SADL)" ran into TYPE); what STN means goes in a note under the rows
+    headings = [(0, "PACKAGE"), (19, "TYPE"), (26, "TASK"), (34, "M3")]
+    if l16:
+        headings.append((39, "STN"))
+    f.band("", headings)
     for r in ctx["whois"]:
-        f.row([(0, r["cs"].replace("..", "-")[:18]), (19, r["ac"]), (26, r["role"][:7]), (34, r["m3"])] + ([(39, r["stn"][:5])] if l16 else []), r["you"], gap=4)
+        cells = [(0, r["cs"].replace("..", "-")[:18]), (19, r["ac"]), (26, r["role"][:7]), (34, r["m3"])]
+        if l16:
+            cells.append((39, r["stn"][:5]))
+        f.row(cells, r["you"], gap=4)
+    if l16:
+        f.line("STN = Link 16 / SADL number.", color=DIM)
     pages.append(f.save(outdir / "2_fuel_codes_package.png"))
 
     # ------------------------------------------------ page 3: other packages, threats, intelligence
@@ -273,6 +331,10 @@ def render_pages(outdir, ctx: dict) -> list:
     f.band("INTELLIGENCE")
     f.line(f"About {ctx['n_def']} enemy fighters (CAP and alert aircraft) in the area." if ctx["n_def"]
            else "No organised fighter defence expected.", gap=7)
+    if ctx.get("awacs_line"):
+        f.line(ctx["awacs_line"], gap=7)                # AWACSREACH step 6a: where the AWACS picture ends short of the target
+    if ctx.get("link4_line"):
+        f.line(ctx["link4_line"], gap=7)                # S258: where the F-14B finds the AWACS data link frequency
     for l in ctx.get("intel", []):
         f.line(l, color=DIM, gap=7)
     pages.append(f.save(outdir / "3_other_threats_intel.png"))

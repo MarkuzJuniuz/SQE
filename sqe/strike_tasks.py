@@ -13,8 +13,9 @@ from dcs import mapping, task
 from . import threatmap as tm
 from . import samtier
 from .aircraft import AIRCRAFT
-from .loadouts import JSOW_PER_JET, JDAM_JETS, PEN_PER_JET, gbu_count
+from .loadouts import JSOW_PER_JET, JDAM_JETS, LGB_JETS, PEN_PER_JET, gbu_count
 from . import profiles
+from . import bomb_needs, building_marks
 from .models import SEAD_AIMS, AssetKind, ObjectiveType, Role
 from .routes import AVOID_NM, FT, AGM88_AI_REACH_NM, AGM88_LAUNCH_NM, JDAM_ALT_FT, JSOW_AXIS_DEG, JSOW_LAUNCH_NM, NM, assign_times, bearing, dist, objective_wp, offset, plan_route
 
@@ -61,6 +62,10 @@ def harm_reaches(point_x, point_y, site) -> bool:
 def _expend_for(each):
     """The DCS `Expend` quantity for `each` bombs per aim point: four, two, else one."""
     return task.Expend.Four if each >= 4 else (task.Expend.Two if each >= 2 else task.Expend.One)
+
+
+# BOMBSPER: a `bomb_needs.expend_steps` count as the DCS Expend quantity
+EXPEND_OF_STEP = {1: task.Expend.One, 2: task.Expend.Two, 4: task.Expend.Four}
 
 
 def _span(pts):
@@ -613,7 +618,12 @@ class StrikeTasks:
         if a_ is not None and a_.kind == AssetKind.EWR:                  # S60: an EWR strike: both missiles of a jet on the radar vehicle itself (it is a vehicle: no buildings; the waypoint's aim is the site's centre)
             us_ = self._ewr_units(package)
             return [(us_[0].position.x, us_[0].position.y)] * SLAM_AIMS if us_ else [aim] * SLAM_AIMS
-        spots = list(self._bld_xy.get(package.objective.target_id) or [])
+        return self._slam_buildings(package.objective.target_id) or [aim]
+
+    def _slam_buildings(self, target_id) -> list:
+        """The buildings of a site that a SLAM-ER launch aims at: all of them up to `SLAM_AIMS`, else the first one and the one furthest from it. [] = none known."""
+        from .mission_builder import SLAM_AIMS                # the builder's module imports this one, so it is imported here, when called
+        spots = list(self._bld_xy.get(target_id) or [])
         if len(spots) > SLAM_AIMS:
             far = None
             far_gap = None
@@ -623,76 +633,195 @@ class StrikeTasks:
                     far = other_spot
                     far_gap = other_gap
             spots = [spots[0], far][:SLAM_AIMS]
-        return spots or [aim]
+        return spots
 
     def _bomb_tasks(self, package, w) -> list:
         """The bombing tasks of a BOMB waypoint: one, except a SLAM-ER launch (`_slam_aims`: one Bombing task per aim point, one missile each, over once `SLAM_ATTACK_S` has passed)."""
         from .mission_builder import SLAM_ATTACK_S                # the builder's module imports this one, so it is imported here, when called
         if w.name != "SLAM":
             return [self._bomb_task(package, w)]
-        out = []
-        for x_, y_ in self._slam_aims(package, w):
-            ct_ = task.ControlledTask(task.Bombing(self._pt(x_, y_), weapon_type=task.WeaponType.CruiseMissile, expend=task.Expend.One, group_attack=True))
-            if w.eta_s is not None:
-                ct_.stop_after_time(int(w.eta_s + SLAM_ATTACK_S))
-            out.append(ct_)
+        stop_s = None
+        if w.eta_s is not None:
+            stop_s = w.eta_s + SLAM_ATTACK_S
+        out = self._slam_launch_tasks(package, w, stop_s)
         if w.eta_s is not None:
             rf_ = task.ControlledTask(task.OptROE(task.OptROE.Values.ReturnFire)); rf_.start_after_time(int(w.eta_s + SLAM_ATTACK_S))      # then no more hunting, as with the JSOWs
             out.append(rf_)
         return out
 
+    def _slam_launch_tasks(self, package, w, stop_s) -> list:
+        """The SLAM-ER launch itself: one Bombing task per aim point (`_slam_aims`), one cruise missile each (the Auto weapon filter fired none, v0.41.302), each over at
+        `stop_s` (None = no stop). Used by an AI flight's SLAM point and by a person's IP, for the person's AI wingmen."""
+        out = []
+        for x_, y_ in self._slam_aims(package, w):
+            ct_ = task.ControlledTask(task.Bombing(self._pt(x_, y_), weapon_type=task.WeaponType.CruiseMissile, expend=task.Expend.One, group_attack=True))
+            if stop_s is not None:
+                ct_.stop_after_time(int(stop_s))
+            out.append(ct_)
+        return out
+
     def _gbu_spread_tasks(self, package, f, w, stop_s, alt_m=None):
         """S67 (XO run 2026-11-12 22-47-24: eight GBU-31s of Viper 8 all landed within 2 to 49 m of the one aim point, one of three Tanks died): an AI JDAM striker on a supply
-        site spreads its bombs over the site's buildings. One Bombing task per aim point (up to the GBUs a jet carries, `loadouts.gbu_count`; the building spots by farthest-point
-        spread, the first the one nearest the site's centre), `Expend` the jet's bombs divided by the aim points, the last one `All` (the remainder). Each task stops at `stop_s`
-        like the single task. None = today's single task: not a plain-GBU strike on a supply site, or fewer than two building spots known."""
-        o_ = package.objective
-        if (f.role != Role.STRIKE or f.tag or getattr(f, "kit", "") or f.aircraft not in JDAM_JETS or o_.type != ObjectiveType.STRIKE
-                or o_.aim in ("RUNWAY", "STANDOFF", "SWEEP") or w.name == "SLAM"):
+        site spreads its bombs over the site's buildings. BOMBSPER (XO 2026-12-06, "1 each tgt? Pairs?"): each building gets the bombs it needs (`bomb_needs`, measured on the
+        server box), the cheapest first while the jets' bombs last (`bomb_needs.plan`, `_bomb_plan`): one Bombing task per building and DCS Expend step, the last one `All`
+        (the remainder). Group attack: every attacking jet drops the task's count on the same building. Each task stops at `stop_s`. None = today's single task: not a
+        strike whose bombs are spread (`_spreads_bombs`), fewer than two buildings known, or nothing to drop."""
+        if f.tag or w.name == "SLAM" or not self._spreads_bombs(package, f):
             return None
-        spots = list(self._bld_xy.get(o_.target_id) or [])
-        if len(spots) < 2:
+        bomb_plan = self._bomb_plan(package, f)
+        if bomb_plan is None or not bomb_plan["ai"]:
             return None
-        n_ = self._gbu_total(f)
-        k_ = min(n_, len(spots))
-        if k_ < 2:
-            return None
-        cen_ = (sum(s_[0] for s_ in spots) / len(spots), sum(s_[1] for s_ in spots) / len(spots))
-        central_spot = None
-        central_gap = None
-        for spot in spots:
-            spot_gap = dist(spot[0], spot[1], cen_[0], cen_[1])
-            if central_gap is None or spot_gap < central_gap:
-                central_spot = spot
-                central_gap = spot_gap
-        chosen = [central_spot]
-        while len(chosen) < k_:
-            rest = [s_ for s_ in spots if s_ not in chosen]
-            # the spot farthest from the ones already chosen (its distance to the nearest chosen spot is the largest)
-            farthest_spot = None
-            farthest_gap = None
-            for rest_spot in rest:
-                nearest_chosen = None
-                for chosen_spot in chosen:
-                    chosen_gap = dist(rest_spot[0], rest_spot[1], chosen_spot[0], chosen_spot[1])
-                    if nearest_chosen is None or chosen_gap < nearest_chosen:
-                        nearest_chosen = chosen_gap
-                if farthest_gap is None or nearest_chosen > farthest_gap:
-                    farthest_spot = rest_spot
-                    farthest_gap = nearest_chosen
-            chosen.append(farthest_spot)
-        each = n_ // k_
-        exp = _expend_for(each)
         out = []
-        for i_, (x_, y_) in enumerate(chosen):
-            out.append(self._stopped_bombing(x_, y_, (task.Expend.All if i_ == k_ - 1 else exp), stop_s, alt_m))
+        for position, (index, each) in enumerate(bomb_plan["ai"]):
+            x_, y_ = bomb_plan["site"][index]["xy"]
+            if position == len(bomb_plan["ai"]) - 1:
+                out.append(self._stopped_bombing(x_, y_, task.Expend.All, stop_s, alt_m))
+                continue
+            for step in bomb_needs.expend_steps(each):
+                out.append(self._stopped_bombing(x_, y_, EXPEND_OF_STEP[step], stop_s, alt_m))
+        return out
+
+    def _spreads_bombs(self, package, f) -> bool:
+        """Whether the AI's bombs of this flight go on several buildings of the target: a plain GBU strike. A JDAM flight always does (BOMBSPER).
+        LGBSPREAD (box probe 2026-12-07): a laser-bomb flight (`LGB_JETS`) destroyed more spread out (real missions: no worse; its first bomb lands closer), but DCS flew its second aim as another pass (about 4:45 more
+        over the target), so it spreads only where no live SAM site covers the target. Dumb bombs are not spread: in the same probe spreading them destroyed no more."""
+        objective = package.objective
+        if f.role != Role.STRIKE or getattr(f, "kit", "") or objective.type != ObjectiveType.STRIKE or objective.aim in ("RUNWAY", "STANDOFF", "SWEEP"):
+            return False
+        if f.aircraft in JDAM_JETS:
+            return True
+        return f.aircraft in LGB_JETS and not self._sam_covers_target(objective.target_id)
+
+    def _sam_covers_target(self, target_id) -> bool:
+        """Whether a live red SAM site of 5 nm reach or more has the target inside its ring plus a run-in margin: the test an A-10 supply strike passes
+        (`packages._a10_supply_strike`; a site SEAD only blinded still counts)."""
+        from .packages import A10_RUNIN_NM
+        asset = self.state.assets.get(target_id)
+        if asset is None:
+            return True
+        for site, ring_m in tm.rings(self.state, min_range=5):
+            if dist(site.x, site.y, asset.x, asset.y) <= ring_m + A10_RUNIN_NM * NM:
+                return True
+        return False
+
+    def _bomb_attackers(self, f) -> int:
+        """BOMBSPER: the jets of a flight that drop on the AI's bomb tasks: every jet of an AI flight; the person's AI wingmen in the person's own flight."""
+        if f.is_player and not self.o.player_is_ai:
+            return max(0, f.count - 1)
+        return f.count
+
+    def _site_needs(self, package, warhead) -> list:
+        """BOMBSPER: the target site's buildings in letter order (the card's A, B, C... for the lettered target, else the same farthest-point order from the site's
+        middle) with the bombs each needs: [{"xy", "kind", "need"}]. [] when fewer than two buildings are known."""
+        target_id = package.objective.target_id
+        spots = list(self._bld_xy.get(target_id) or [])
+        if len(spots) < 2:
+            return []
+        kinds = self._bld_kind.get(target_id) or []
+        order = []
+        if self._bld_letters and self._bld_letters_target == target_id:
+            for _letter, x_, y_ in self._bld_letters:
+                order.append((x_, y_))
+        else:
+            middle_x = 0.0
+            middle_y = 0.0
+            for spot in spots:
+                middle_x += spot[0]
+                middle_y += spot[1]
+            for _letter, x_, y_ in building_marks.lettered(spots, middle_x / len(spots), middle_y / len(spots)):
+                order.append((x_, y_))
+        out = []
+        for x_, y_ in order:
+            kind = None
+            for index, spot in enumerate(spots):
+                if index < len(kinds) and spot[0] == x_ and spot[1] == y_:
+                    kind = kinds[index]
+            out.append({"xy": (x_, y_), "kind": kind, "need": bomb_needs.bombs_needed(kind, warhead)})
+        return out
+
+    def _bomb_plan(self, package, f):
+        """BOMBSPER: who bombs which building of the target site. -> {"warhead", "label" (the card's bomb name), "per_jet", "attackers", "site" (`_site_needs`),
+        "ai": [(site index, bombs per jet)] (the AI's bomb tasks: `_gbu_spread_tasks` for a JDAM flight, else every bomb on building A, the single task),
+        "you": [(site index, bombs)] (the person's own bombs on what the wingmen leave standing; [] for an AI flight), "callsign"}; None without a bomb kit or 2+ buildings.
+        FOURSHIP: the flight's share of the package's plan (`_package_bomb_plans`): a second element bombs what the first one leaves."""
+        for flight, bomb_plan in self._package_bomb_plans(package):
+            if flight is f:
+                return bomb_plan
+        return None
+
+    def _package_bomb_plans(self, package) -> list:
+        """FOURSHIP (XO 2026-12-06: "For cases where there are too many targets to be destroyed by aiming at clumps make a four-ship"; box probe CLUMP4: one group's jets
+        cannot be sent at different buildings, so more buildings need more groups): the bomb plan of every STRIKE flight of the package, the person's flight first, then
+        the others in package order; each one plans on the buildings' life the flights before it leave (`bomb_needs.plan_element`). -> [(flight, plan as `_bomb_plan`)];
+        [] when fewer than two buildings are known."""
+        flights = []
+        for f in package.flights:
+            if f.role != Role.STRIKE or f.tag:
+                continue
+            if f.is_player:
+                flights.insert(0, f)
+            else:
+                flights.append(f)
+        out = []
+        lives = None
+        start_lives = None
+        person_buildings = set()        # BACKUPAIM: the buildings the person's own bombs go on (a pair aim counts both its tanks)
+        for f in flights:
+            # the flight's own kit, as the jets are armed: a SLAM-ER flight carries no bombs, so it gets no bomb plan
+            kit = bomb_needs.kit_bombs(self.lo.for_role(f.aircraft, f.role, getattr(f, "kit", "")))
+            if kit is None:
+                continue
+            warhead, per_jet, label = kit
+            site = self._site_needs(package, warhead)
+            if len(site) < 2:
+                return []
+            if lives is None:
+                kinds = []
+                for building in site:
+                    kinds.append(building["kind"])
+                lives = bomb_needs.site_lives(kinds)
+                start_lives = list(lives)
+            attackers = self._bomb_attackers(f)
+            spread = self._spreads_bombs(package, f)
+            person = f.is_player and not self.o.player_is_ai
+            # TANKPAIR: two soft tanks close together take one 2,000 lb bomb at their midpoint; the pair joins the site as an aim of its own (after the letters)
+            pairs = []
+            if spread or person:
+                spots = []
+                kinds = []
+                for building in site:
+                    spots.append(building["xy"])
+                    kinds.append(building["kind"])
+                pairs = bomb_needs.pair_aims(spots, kinds, warhead)
+            for first, second, middle_x, middle_y in pairs:
+                site.append({"xy": (middle_x, middle_y), "kind": "pair", "need": 1, "covers": [first, second]})
+            # BACKUPAIM (from FOURSHIP's F-14BU refinery card: the Hornet pair's spare GBU-38s all went on one tank that one hit kills): a later flight's bombs
+            # that no standing building needs go on the person's buildings, in case the person misses
+            backups = []
+            if not f.is_player and person_buildings:
+                backups = bomb_needs.backup_needs(start_lives, person_buildings, warhead)
+            ai_plan, you_plan, lives = bomb_needs.plan_element(lives, warhead, per_jet, attackers, person, spread, pairs, backups)
+            letters = len(site) - len(pairs)
+            for key, _bombs in you_plan:
+                if key < letters:
+                    person_buildings.add(key)
+                else:
+                    for index in site[key]["covers"]:
+                        person_buildings.add(index)
+            backup_keys = []
+            for key, _each in backups:
+                for row_key, _row_each in ai_plan:
+                    if row_key == key:
+                        backup_keys.append(key)
+            out.append((f, {"warhead": warhead, "label": label, "per_jet": per_jet, "attackers": attackers, "site": site, "ai": ai_plan, "you": you_plan,
+                            "callsign": f.callsign, "flight": f, "letters": letters, "backup_keys": backup_keys}))
         return out
 
     def _runway_bomb_tasks(self, package, f, stop_s, alt_m=None):
         """S70 (XO run 2026-11-13_00-15-28, the third run in a row: the AI runway strikers ran in to 7 nm of the field at 20,000 ft and turned for home without releasing; the GBU-31s all came back, the
         BombingRunway task gave up at the release point): an AI runway strike drops with plain Bombing tasks, the task every other AI strike uses, one per aim point (up to three, `RUNWAY_AIM_STEP_M`
         apart along the runway axis about the airfield reference point, which is what the hook's runway rectangle is centred on), the jet's GBUs divided between them (as `_gbu_spread_tasks`), the last
-        one `All`. Each stops at `stop_s`. Heading: the airport's first runway. None = not an AI runway strike on a field with a pydcs airport (the caller falls back). Scripting only: a person's flight keeps `_bomb_task`'s BombingRunway."""
+        one `All`. Each stops at `stop_s`. Heading: the airport's first runway. None = not an AI runway strike on a field with a pydcs airport (the caller falls back). Scripting only: a person's wingmen get these on the person's IP too (S76), and the TGT point then carries no BombingRunway of its own."""
         from .mission_builder import RUNWAY_AIM_STEP_M                # the builder's module imports this one, so it is imported here, when called
         o_ = package.objective
         a_ = self.state.assets.get(o_.target_id)

@@ -417,6 +417,26 @@ class SettingsDialog(QDialog):
             "DCS starts, joins the local server by itself and puts you in your flight lead's slot (a small hook in Saved Games\\DCS\\Scripts\\Hooks that acts only "
             "on SQE's one-shot request, so a DCS you start by hand is never touched). If DCS is already running, nothing is started: open or join the sortie by hand. "
             "Your DCS login is DCS's own (tick its save-password box once).")
+        self.black_vr = tick("Black VR Scene When SQE Starts DCS (Experimental)", getattr(settings, "dcs_black_vr_scene", False),           # DCSMENU-LAUNCH
+            "Off by default. Needs Launch DCS Into the Sortie (above). On: while a DCS that SQE started is running, its VR menu and loading view are plain black "
+            "instead of the Su-27 in its shelter. SQE changes one DCS file for this (Scripts\\DemoScenes\\sceneVR.lua in the DCS folder) just before it starts DCS, "
+            "and puts the original back when that DCS closes, or when SQE closes, whichever comes first. At all other times the file is DCS's own, so multiplayer "
+            "file checks are not affected. If a DCS update replaces the file meanwhile, DCS's new file is kept.",
+            enabled=bool(getattr(settings, "dcs_auto_launch", False)))
+
+        from .. import cpu_affinity
+        core_text = cpu_affinity.mask_text(cpu_affinity.performance_core_mask())          # DCSAFFINITY: what this PC's CPU gives, read once
+        self.perf_cores = tick("DCS on Performance Cores Only (Experimental) - " + core_text, getattr(settings, "dcs_perf_cores_only", False),
+            "Off by default. Needs Launch DCS Into the Sortie (above). On: right after SQE starts DCS, it keeps DCS on the CPU's performance cores (P-cores), "
+            "as a Start-menu shortcut with start /affinity does; the efficiency cores (E-cores) are left to Windows and other programs. Only hybrid CPUs "
+            "(Intel 12th generation and later) have E-cores; on any other CPU this does nothing. The DCS dedicated server is not touched. "
+            "What was set is noted in Saved Games\\DCS\\SQE\\sqe_front_log.txt.",
+            enabled=bool(getattr(settings, "dcs_auto_launch", False)))
+
+        def follow_auto_launch(checked):
+            self.black_vr.setEnabled(bool(checked))
+            self.perf_cores.setEnabled(bool(checked))
+        self.auto_launch.toggled.connect(follow_auto_launch)
         v.addStretch(1)
         self.inst.textChanged.connect(self._refresh); self.saves.textChanged.connect(self._refresh); self._refresh()
 
@@ -475,6 +495,8 @@ class SettingsDialog(QDialog):
         self.s.dormant_sites = bool(self.dorm.isChecked())
         self.s.dcs_server_fly = bool(self.server_fly.isChecked())
         self.s.dcs_auto_launch = bool(self.auto_launch.isChecked())
+        self.s.dcs_black_vr_scene = bool(self.black_vr.isChecked())
+        self.s.dcs_perf_cores_only = bool(self.perf_cores.isChecked())
         if not self.s.dcs_auto_launch:
             from .. import dcs_launch
             dcs_launch.remove_hook(self.s.dcs_saves)              # S255: turned off: the join hook leaves Saved Games
@@ -662,9 +684,9 @@ class DebriefDialog(QDialog):
         t = QLabel("Debrief"); t.setObjectName("title"); lay.addWidget(t)
         if out["status"] != "ACTIVE":
             b = QLabel("CAMPAIGN VICTORY" if out["status"] == "VICTORY" else "CAMPAIGN LOST"); b.setObjectName("h2")
-            b.setStyleSheet(f"color:{theme.GREEN if out['status'] == 'VICTORY' else theme.RED}; font-size:20px;"); lay.addWidget(b)
+            b.setStyleSheet(f"color:{theme.GREEN if out['status'] == 'VICTORY' else theme.RED}; font-size:15pt;"); lay.addWidget(b)
         c = card(); lay.addWidget(c)
-        story = QLabel(out["story"].replace("\n", "<br>")); story.setWordWrap(True); story.setStyleSheet("font-size:14px;")
+        story = QLabel(out["story"].replace("\n", "<br>")); story.setWordWrap(True); story.setStyleSheet("font-size:10.5pt;")
         c.layout().addWidget(story)
         pi = out.get("pilot") or {}
         if pi:

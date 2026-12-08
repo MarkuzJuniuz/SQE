@@ -160,18 +160,237 @@ def awacs_first_station(state):
 
 
 def awacs_station(state):
-    """S19 (XO 2026-11-11): the AWACS's one fixed station -> (x, y, front_hdg), the same for every package of a turn and for its guard: the first station
-    (`awacs_first_station`) moved off this turn's raid and sweep lines (`_awacs_clear_of_raids`, S188, S191). It reads only the state: not the player, the package or its target.
-    (DCS detects by the radar's own range, so the distance to the fight does not matter.) None when no support field exists."""
+    """S19 (XO 2026-11-11): the AWACS's one fixed station -> (x, y, front_hdg), the same for every package of a turn and for its guard. It reads only the state: not the player, the package or its target.
+    AWACSREACH (XO 2026-12-05: "safe spots but could still serve the mission well"): DCS's AWACS has a reach (`detection.reach_nm`), so among the safe spots the one that sees most of the fight
+    wins (`_awacs_best_serving`); when no spot passes the limits, the S193 covered spot and then the S191 move away from red as before. None when no support field exists."""
     first = awacs_first_station(state)
     if first is None:
         return None
     x, y, fh = first
+    serving_spot = _awacs_best_serving(state, x, y, fh)
+    if serving_spot is not None:
+        return serving_spot[0], serving_spot[1], fh
     covered_spot = _awacs_under_cover(state, x, y, fh)
     if covered_spot is not None:
         return covered_spot[0], covered_spot[1], fh
     x, y = _awacs_clear_of_raids(state, x, y, fh)      # S193: only when no covered spot exists: the S191 move away from red is the last resort
     return x, y, fh
+
+
+# AWACSREACH steps 2 and 3 (XO 2026-12-05, decision 1: "trade a little safety" for much more service). Judgment calls, to be checked in wars:
+AWACS_SCRAMBLE_NM = 150          # a red fighter field this close to a blue field, the carrier or a contested sector is a watch point (where the scramble comes from)
+AWACS_THIN_RAID_NM = 30          # the thin-margin class: raid lines 30 nm (not AWACS_RAID_NM 40)...
+AWACS_THIN_SWEEP_NM = 80         # ...sweep routes 80 nm (not AWACS_SWEEP_NM 100)...
+AWACS_THIN_RED_MIN_NM = 80       # ...red's nearest fighter field 80 nm (not AWACS_RED_MIN_NM 90)
+AWACS_THIN_GAIN = 0.2            # a thin-margin spot wins only when it sees this much more of the watch points (a fifth) than the best full-margin spot
+AWACS_SERVICE_ROUND = 1          # the service share is compared rounded to tenths, so a hair of extra reach does not move the AWACS
+
+
+def awacs_watch(state) -> tuple:
+    """AWACSREACH step 2: what the AWACS should see this turn -> (points [(x, y)], legs [(x1, y1, x2, y2)]). Read from the state as it stands once the raids are booked (red's AWACS dash is planned
+    then and aims at the station, so the turn's blue packages, planned later, cannot be in it): red's fighter fields with fighters ready within AWACS_SCRAMBLE_NM of a blue field, the carrier or a
+    contested sector (where red scrambles from), the contested ground sectors (where both sides fight), and the last 100 nm of each booked raid's way in (`detection._raid_way_in`)."""
+    from . import detection
+    points = []
+    legs = []
+    anchors = []
+    for base in state.bases.values():
+        if base.kind in (BaseKind.AIRFIELD, BaseKind.CARRIER):
+            anchors.append((base.x, base.y))
+    g = getattr(state, "ground", None) or {}
+    centers = g.get("centers") or []
+    reds = g.get("red") or []
+    blues = g.get("blue") or []
+    for index in range(min(len(centers), len(reds), len(blues))):
+        if reds[index] >= 15 and blues[index] >= 15:
+            center = (float(centers[index][0]), float(centers[index][1]))
+            points.append(center)
+            anchors.append(center)
+    for wing in state.enemy_air:
+        field = state.assets.get(wing.base_asset_id)
+        if field is None or field.destroyed or wing.fighters_available() <= 0:
+            continue
+        for anchor_x, anchor_y in anchors:
+            if math.hypot(field.x - anchor_x, field.y - anchor_y) / NM <= AWACS_SCRAMBLE_NM:
+                points.append((field.x, field.y))
+                break
+    booked = (getattr(state, "raids", None) or {}).get("booked") or {}
+    for objective_id in sorted(booked):
+        plan = booked[objective_id]
+        dest = plan.get("dest")
+        field = state.assets.get(plan.get("bomber_wing") or "")
+        if not dest or field is None:
+            continue
+        tx = float(dest[0])
+        ty = float(dest[1])
+        length = math.hypot(tx - field.x, ty - field.y)
+        stretch = detection.RAID_SEEN_WAY_IN_NM * NM
+        if length <= stretch:
+            legs.append((field.x, field.y, tx, ty))
+        else:
+            share = 1.0 - stretch / length
+            legs.append((field.x + (tx - field.x) * share, field.y + (ty - field.y) * share, tx, ty))
+    return points, legs
+
+
+def awacs_service(x, y, watch, reach_nm) -> float:
+    """AWACSREACH step 2: the share (0 to 1) of the watch points and raid legs (`awacs_watch`) inside `reach_nm` of the spot. Nothing to watch: 0 (every spot alike)."""
+    points, legs = watch
+    total = len(points) + len(legs)
+    if total == 0:
+        return 0.0
+    inside = 0
+    for point_x, point_y in points:
+        if math.hypot(point_x - x, point_y - y) / NM <= reach_nm:
+            inside += 1
+    for leg in legs:
+        if _seg_nm(x, y, *leg) <= reach_nm:
+            inside += 1
+    return inside / total
+
+
+def _awacs_margin_with(x, y, fh, lines, sweep_lines, raid_nm, sweep_nm) -> float:
+    """AWACSREACH: `_awacs_racetrack_margin_nm` with the raid and sweep distances given (the thin-margin class uses smaller ones)."""
+    side = math.radians(fh + 90)
+    points = [(x, y), (x + 20 * NM * math.cos(side), y + 20 * NM * math.sin(side)), (x - 20 * NM * math.cos(side), y - 20 * NM * math.sin(side))]
+    worst = 1e9
+    for point_x, point_y in points:
+        for line in lines:
+            worst = min(worst, _seg_nm(point_x, point_y, *line) - raid_nm)
+        for line in sweep_lines:
+            worst = min(worst, _seg_nm(point_x, point_y, *line) - sweep_nm)
+    return worst
+
+
+def _awacs_best_serving(state, x, y, fh):
+    """AWACSREACH step 3: the safe AWACS spot that sees most of this turn's fight -> (x, y), or None when no spot passes the full limits (the caller falls back to S193 / S191).
+    Spots: the first station (x, y), the S193 rings round every cover circle, and a full circle round the first station (every AWACS_FAN_STEP_DEG, out to AWACS_FAN_MAX_NM in AWACS_FAN_STEP_NM steps).
+    Full limits: inside the map (AWACS_MAP_MARGIN_NM), outside SAM rings and red fields (`spot_slack`), at least AWACS_RED_MIN_NM from red's nearest fighter field, the racetrack AWACS_RAID_NM /
+    AWACS_SWEEP_NM clear of this turn's raid / sweep lines, and under blue cover whenever a covered spot passes. (S191's "never nearer to red than the first station" is gone: the 90 nm floor stays,
+    but a spot may now move toward the fight to see it.) Best: the service share (`awacs_service`, rounded to tenths), then the margin capped at AWACS_COVER_MARGIN_CAP_NM, then the smallest move,
+    so the first station stays when nothing serves better. Thin-margin class (XO decision 1): AWACS_THIN_RAID_NM / AWACS_THIN_SWEEP_NM / AWACS_THIN_RED_MIN_NM; such a spot wins only when it sees
+    AWACS_THIN_GAIN more than the best full-margin spot, and it obeys the same cover rule. Reads the state only."""
+    from . import detection, theatres
+    watch = awacs_watch(state)
+    reach = detection.small_fighter_reach_nm(state, "bl_e3")
+    lines, sweep_lines = raid_lines_from_booked(state)
+    circles = blue_cover_circles(state)
+    top, bottom, left, right = theatres.map_edges()
+    edge = AWACS_MAP_MARGIN_NM * NM
+    red_fields = fighter_bases(state)
+    candidates = [(x, y)]
+    for circle_x, circle_y, circle_nm in circles:
+        for ring_nm in (0.0, circle_nm / 2.0, circle_nm - 5.0):
+            for bearing_deg in range(0, 360, 30):
+                if ring_nm == 0.0 and bearing_deg > 0:
+                    break
+                heading = math.radians(bearing_deg)
+                candidates.append((circle_x + ring_nm * NM * math.cos(heading), circle_y + ring_nm * NM * math.sin(heading)))
+    out_nm = AWACS_FAN_STEP_NM
+    while out_nm <= AWACS_FAN_MAX_NM:
+        bearing_deg = 0
+        while bearing_deg < 360:
+            heading = math.radians(bearing_deg)
+            candidates.append((x + out_nm * NM * math.cos(heading), y + out_nm * NM * math.sin(heading)))
+            bearing_deg += AWACS_FAN_STEP_DEG
+        out_nm += AWACS_FAN_STEP_NM
+    full = []          # (service, capped margin, -move, covered, x, y)
+    thin = []
+    for spot_x, spot_y in candidates:
+        move_nm = math.hypot(spot_x - x, spot_y - y) / NM
+        if move_nm > AWACS_FAN_MAX_NM:
+            continue
+        if not (bottom + edge <= spot_x <= top - edge and left + edge <= spot_y <= right - edge):
+            continue
+        red_nm = 1e9
+        for field_x, field_y in red_fields:
+            red_nm = min(red_nm, math.hypot(field_x - spot_x, field_y - spot_y) / NM)
+        if red_nm < AWACS_THIN_RED_MIN_NM:
+            continue
+        thin_margin = _awacs_margin_with(spot_x, spot_y, fh, lines, sweep_lines, AWACS_THIN_RAID_NM, AWACS_THIN_SWEEP_NM)
+        if thin_margin < 0:
+            continue
+        if spot_slack(state, spot_x, spot_y, (x, y)) < 0:
+            continue
+        service = round(awacs_service(spot_x, spot_y, watch, reach), AWACS_SERVICE_ROUND)
+        covered = in_blue_cover(circles, spot_x, spot_y)
+        margin = _awacs_margin_with(spot_x, spot_y, fh, lines, sweep_lines, AWACS_RAID_NM, AWACS_SWEEP_NM)
+        row = (service, min(margin, AWACS_COVER_MARGIN_CAP_NM), -move_nm, covered, spot_x, spot_y)
+        if margin >= 0 and red_nm >= AWACS_RED_MIN_NM:
+            full.append(row)
+        else:
+            thin.append(row)
+    if not full:
+        return None
+    any_covered = False
+    for row in full:
+        if row[3]:
+            any_covered = True
+    best_full = None
+    for row in full:
+        if any_covered and not row[3]:
+            continue
+        if best_full is None or row[:3] > best_full[:3]:
+            best_full = row
+    best_thin = None
+    for row in thin:
+        if any_covered and not row[3]:
+            continue
+        if row[0] < best_full[0] + AWACS_THIN_GAIN - 1e-9:
+            continue
+        if best_thin is None or row[:3] > best_thin[:3]:
+            best_thin = row
+    if best_thin is not None:
+        return best_thin[4], best_thin[5]
+    return best_full[4], best_full[5]
+
+
+HAWKEYE_UP_NM = 30      # AWACSREACH step 4 (XO decision 3, 2026-12-05): the E-2C orbits this far from the carrier toward red's nearest fighter field: 30 nm more reach for a radar of 150 to 178 nm,
+                        # still well inside the group's SM-2 cover (`raids.AWACS_DASH_SHIP_SAM_NM` 70); judgment call
+
+
+def hawkeye_station(state):
+    """AWACSREACH step 4: where the carrier's E-2C orbits in the war sim -> (x, y), or None without a carrier. HAWKEYE_UP_NM from the carrier toward red's nearest fighter field
+    (`fighter_bases`), when that spot passes the E-3's hard limits: inside the map (AWACS_MAP_MARGIN_NM), outside SAM rings and red fields (`spot_slack`), at least AWACS_RED_MIN_NM from
+    red's nearest fighter field, and its racetrack (across the threat axis) AWACS_RAID_NM / AWACS_SWEEP_NM clear of this turn's raid / sweep lines. Otherwise right over the carrier,
+    as before. Reads the state only."""
+    from . import theatres
+    carrier = None
+    for base in state.bases.values():
+        if base.kind == BaseKind.CARRIER:
+            carrier = base
+            break
+    if carrier is None:
+        return None
+    red_fields = fighter_bases(state)
+    if not red_fields:
+        return carrier.x, carrier.y
+    nearest = None
+    nearest_nm = 1e9
+    for field_x, field_y in red_fields:
+        field_nm = math.hypot(field_x - carrier.x, field_y - carrier.y) / NM
+        if field_nm < nearest_nm:
+            nearest_nm = field_nm
+            nearest = (field_x, field_y)
+    threat_heading = math.atan2(nearest[1] - carrier.y, nearest[0] - carrier.x)
+    spot_x = carrier.x + HAWKEYE_UP_NM * NM * math.cos(threat_heading)
+    spot_y = carrier.y + HAWKEYE_UP_NM * NM * math.sin(threat_heading)
+    top, bottom, left, right = theatres.map_edges()
+    edge = AWACS_MAP_MARGIN_NM * NM
+    if not (bottom + edge <= spot_x <= top - edge and left + edge <= spot_y <= right - edge):
+        return carrier.x, carrier.y
+    red_nm = 1e9
+    for field_x, field_y in red_fields:
+        red_nm = min(red_nm, math.hypot(field_x - spot_x, field_y - spot_y) / NM)
+    if red_nm < AWACS_RED_MIN_NM:
+        return carrier.x, carrier.y
+    if spot_slack(state, spot_x, spot_y, (carrier.x, carrier.y)) < 0:
+        return carrier.x, carrier.y
+    lines, sweep_lines = raid_lines_from_booked(state)
+    front_heading = math.degrees(threat_heading)
+    if _awacs_margin_with(spot_x, spot_y, front_heading, lines, sweep_lines, AWACS_RAID_NM, AWACS_SWEEP_NM) < 0:
+        return carrier.x, carrier.y
+    return spot_x, spot_y
 
 
 AWACS_RAID_NM = 40          # S188: the AWACS racetrack stays this far from the lines this turn's red raids fly (escort fighters' radar and missile reach plus the AWACS's turn-away time; judgment call, no source: S174 and S183 runs lost it to raid escorts)

@@ -188,7 +188,7 @@
     "red_repl_min": {"2": 720, "3": 720},
     "red_roster": {
         "2": {"MiG_31": 6, "MiG_29S": 28, "MiG_29A": 44, "MiG_23MLD": 26, "Su_25": 70, "Su_24M": 66},
-        "3": {"Su_30": 104, "MiG_29S": 76, "Su_25": 32, "Su_24M": 112}
+        "3": {"Su_30": 104, "MiG_29S": 76, "Su_25": 32, "Su_30_strike": 112}
     },
     "bomber_escort_type": {"3": "Su_30"},
     "red_fill": {
@@ -629,11 +629,34 @@
     "lose_supply": {
         "1": {"below": 0.60, "days": 3},
         "2": {"below": 0.60, "days": 3},
-        "3": {"below": 0.60, "days": 3}
+        "3": {"below": 0.50, "days": 3}
+    },
+    "win_supply": {
+        "2": {"below": 0.4, "days": 3},
+        "3": {"below": 0.4, "days": 3}
+    },
+    "works": {
+        "label": "Lutorin Works",
+        "damage": 1.0,
+        "levels": {
+            "2": {"push": 2.0, "hold_days": 11, "rebuild_days": 30, "teams": 2, "supply_total": 42},
+            "3": {"push": 0.5, "hold_days": 18, "rebuild_days": 30, "teams": 2, "supply_total": 42}
+        },
+        "sites": [
+            {"id": "wks_adler", "name": "Lutorin Works, Adler", "x": -161050, "y": 459550, "value": 10, "tier": 3},
+            {"id": "wks_tuapse_1", "name": "Lutorin Works, Tuapse Refinery", "x": -96930, "y": 388010, "value": 10, "tier": 4},
+            {"id": "wks_tuapse_2", "name": "Lutorin Works, Tuapse Port", "x": -96399, "y": 386300, "value": 10, "tier": 4},
+            {"id": "wks_gelendzhik", "name": "Lutorin Works, Gelendzhik", "x": -49018, "y": 304383, "value": 10, "tier": 4},
+            {"id": "wks_novoross", "name": "Lutorin Works, Novorossiysk", "x": -38389, "y": 278367, "value": 10, "tier": 4}
+        ]
     },
     "level_overrides": {
+        "2": {
+            "takeover_days": 2
+        },
         "3": {
             "red_reinf": 24.0,
+            "takeover_days": 6,
             "sam_sites_per_cluster": 5
         }
     },
@@ -643,10 +666,11 @@
             "enemy_long": "Russia",
             "background": [
                 "A long dispute on the Black Sea coast has turned into open war. Russia has moved a combined-arms army group and its southern air regiments up the coast road, from Krymsk and Gelendzhik through Sochi into Abkhazia, and its columns are pushing on toward the Georgian airbase at Senaki. The army group is covered by one of the densest air-defence networks in the region and by modern fighters. Russia has never been short of men for a ground war, and fresh brigades keep coming up the coast road behind the first.",
+                "Behind the army group stands Aleksandr Lutorin, a Russian oligarch whose money and arms bought it its modern fighters and missiles. His real business is on this coast. His chemists make a stabilizer that gives old Soviet-era arsenals new life: missile motors, radar tubes and the propellant of batteries that should have been scrapped years ago. It can only be made with water drawn from the deep Black Sea, which below about 150 metres holds no oxygen at all, so his plants stand on the shore from Adler to Novorossiysk, each with an intake pipe running down into the deep. Everyone who still holds a Cold War arsenal pays him whatever he asks. Moscow guards his plants, and his money pays for the war.",
                 "A US-led coalition has answered Georgia's request for help. The carrier USS Stennis and her air wing operate from the eastern Black Sea; U.S. Air Force squadrons fly from Senaki, Kutaisi and Kobuleti. You fly with the Navy's carrier air wing or with the Air Force, as part of a joint air campaign.",
                 "The mountains close the interior, so the coast road is the only way through. The war will be settled on that road, base by base. Each airfield taken pushes the front back, brings the next one into range and puts the enemy's air defences, fuel and depots in the way. Nobody on either side is trying to march on a capital."
             ],
-            "intent": "Coalition command's intent: break the enemy's air defences and supply along the coast, support the ground force as it takes the airfields one by one, and hold what we take until the next push is ready. Sukhumi first, then Gudauta and Sochi, then Gelendzhik and Krymsk. Every day the war is planned and the packages go out. Yours is the one you fly yourself.",
+            "intent": "Coalition command's intent: break the enemy's air defences and supply along the coast, support the ground force as it takes the airfields one by one, and hold what we take until the next push is ready. Sukhumi first, then Gudauta and Sochi, then Gelendzhik and Krymsk, and there we stop. Lutorin's shore plants are the other target: destroy them all and his arms stop coming. Break Russia's supply and its army group cannot go on. Every day the war is planned and the packages go out. Yours is the one you fly yourself.",
             "now": {
                 "Offensive": "The advance is moving. Our ground force at the front outweighs Russia's here, and the air campaign is keeping it that way.",
                 "Consolidating": "We hold what we took. The next push waits for the takeover to finish; use the time to hit supply and air defence.",
@@ -671,7 +695,10 @@
                 "fall_ab_sochi": "Sochi is ours. Russia's main base on the Abkhaz border is lost, and its columns along the road to the north-west are cut from their rear.",
                 "fall_ab_gelen": "Gelendzhik is ours. The Black Sea coast opens up ahead of the column.",
                 "fall_ab_krymsk": "Krymsk falls. The last Russian air base on the coast is in coalition hands.",
-                "counter": "A fresh Russian force has come down from the north and is counter-attacking {base}."
+                "counter": "A fresh Russian force has come down from the north and is counter-attacking {base}.",
+                "works_down": "The first of Lutorin's shore plants is burning. His customers are asking where their stabilizer is.",
+                "works_back": "Lutorin's engineers have a plant running again, far slower than we broke it.",
+                "works_win": "The last of Lutorin's shore plants is gone. With nothing left to sell, his money and his arms stop, and Moscow asks for talks. The war is won."
             }
         },
         "2": {
@@ -679,10 +706,11 @@
             "enemy_long": "Russia",
             "background": [
                 "A dispute on the Black Sea coast has turned into open war. Russia has committed a reinforced corps and older air regiments, and its columns are moving down the coast road from Sochi into Abkhazia, toward the Georgian airbase at Senaki. Its air defences are patchy but there are plenty of them, and its fighters are numerous rather than modern. Russia does not lack men for a ground war, and more columns follow the first down the coast road.",
+                "Behind the push stands Aleksandr Lutorin, a Russian billionaire whose money and arms keep the old regiments flying. His real business is on this coast. His chemists make a stabilizer that gives old Soviet-era arsenals new life: missile motors, radar tubes and the propellant of batteries that should have been scrapped years ago. It can only be made with water drawn from the deep Black Sea, which below about 150 metres holds no oxygen at all, so his plants stand on the shore from Adler to Novorossiysk, each with an intake pipe running down into the deep. Everyone who still holds a Cold War arsenal pays him whatever he asks. Moscow guards his plants, and his money pays for the war.",
                 "A US-led coalition has answered Georgia's request for help. The carrier USS Stennis and her air wing operate from the eastern Black Sea; U.S. Air Force squadrons fly from Senaki, Kutaisi and Kobuleti. You fly with the Navy's carrier air wing or with the Air Force, as part of a joint air campaign.",
                 "The mountains close the interior, so the coast road is the only way through. The war will be settled on that road, base by base. Each airfield taken pushes the front back, brings the next one into range and puts the enemy's air defences, fuel and depots in the way. Nobody on either side is trying to march on a capital."
             ],
-            "intent": "Coalition command's intent: break the enemy's air defences and supply along the coast, support the ground force as it takes the airfields one by one, and hold what we take until the next push is ready. Sukhumi first, then Gudauta, then Sochi. Every day the war is planned and the packages go out. Yours is the one you fly yourself.",
+            "intent": "Coalition command's intent: break the enemy's air defences and supply along the coast, support the ground force as it takes the airfields one by one, and hold what we take until the next push is ready. Sukhumi first, then Gudauta, then Sochi, and there we stop. Lutorin's shore plants are the other target: destroy them all and his arms stop coming. Break Russia's supply and its columns cannot go on. Every day the war is planned and the packages go out. Yours is the one you fly yourself.",
             "now": {
                 "Offensive": "The advance is moving. Our ground force at the front outweighs Russia's here, and the air campaign is keeping it that way.",
                 "Consolidating": "We hold what we took. The next push waits for the takeover to finish; use the time to hit supply and air defence.",
@@ -705,7 +733,10 @@
                 "fall_ab_sukhumi": "Sukhumi is ours. Georgian and coalition troops hold the airfield; the first step up the coast road is taken.",
                 "fall_ab_gudauta": "Gudauta falls. Abkhazia is behind us and the road to Sochi is open.",
                 "fall_ab_sochi": "Sochi is ours. Russia's main base on the Abkhaz border is in coalition hands.",
-                "counter": "A fresh Russian force has arrived and is counter-attacking {base}, a smaller one than the first."
+                "counter": "A fresh Russian force has arrived and is counter-attacking {base}, a smaller one than the first.",
+                "works_down": "The first of Lutorin's shore plants is burning. His customers are asking where their stabilizer is.",
+                "works_back": "Lutorin's engineers have a plant running again, far slower than we broke it.",
+                "works_win": "The last of Lutorin's shore plants is gone. With nothing left to sell, his money and his arms stop, and Russia pulls its columns back up the coast road. The war is won."
             }
         },
         "1": {

@@ -5,7 +5,9 @@ Scope (XO 2026-11-06, see .claude/smoke test plan.md): (1) loads, saves, campaig
 (4) every package carries its required flight; (5) the .miz structure loads in DCS without errors. Assert STRUCTURE, never values: no constant, no state.day value, no waypoint, job, role or kit name, no
 game or hook text. An assert that ends with us changing this file instead of fixing SQE is invalid: remove it, do not relax it.
 The soak (skip to the end of the war, three campaigns, no assert but "no exception") is part of the default run (XO 2026-11-11); `--only soak` runs it alone, `--seeds N` adds seeds.
-Five jets are built once (`builds()`, lazy) and read by the missions and .miz checks. 'SMOKE TEST PASSED' + exit code 0 = everything worked."""
+Five jets are built once (`builds()`, lazy) and read by the missions and .miz checks. 'SMOKE TEST PASSED' + exit code 0 = everything worked.
+One exception to "structure, never values" (SMOKETGT, XO 2026-12-05): `check_strike_targets` (`--only targets`) checks that every stationary strike's TGT points sit on the
+objects they name in the .miz, for every player strike jet; a correctness bound, not a tunable."""
 import json
 import os
 import shutil
@@ -499,6 +501,338 @@ def check_waypoint_locks():
     lock_report([lock_part(p) for p in [None] + list(range(len(LOCK_CASES)))])
 
 
+# ---- target placement (SMOKETGT, XO 2026-12-05: "strike missions with stationary targets ... will always be checked per plane that does them") -------------------
+# An exception to "structure, never values" (crew-chief-rules section 8): a strike's TGT points must sit on the objects they name in the built .miz. S272: a runway
+# strike's TGT sat on the field's garrison and both JDAMs killed it; nothing caught it.
+TGT_ON_OBJECT_M = 50.0          # a correctness bound, not a tunable: a TGT point farther than this from the building, radar or truck it names sends the pilot's bombs to empty ground
+TARGET_KINDS = ("RUNWAY", "DEPOT", "FUEL", "EWR", "C2", "ARTILLERY", "RAMP")      # the strikes on things that stay put (not CAS columns, not DEAD / SEAD sites)
+TARGET_TURNS = 12               # a loop bound: each campaign walks this many turns looking for strikes
+# (theatre, level, seed, SAMs zeroed): every player strike jet runs each case it has a squadron for. Found with a probe (2026-12-05) so that every pair the planner can
+# give comes up; zeroed SAMs bring out the runway and C2 strikes, Level 2 the EWR strikes, Syria the Hornet's stand-off fuel strike
+TARGET_CASES = [("caucasus", 1, 3, False), ("caucasus", 1, 3, True), ("caucasus", 2, 3, False), ("caucasus", 3, 3, True), ("syria", 1, 3, True)]
+TARGET_NEVER_KIND = {"RAMP": "counter-air strikes on the ramp are never planned now (the planner makes only Fighter Sweeps; S5 keeps that code on purpose)"}
+TARGET_NEVER_HOG = "an A-10 flies STRIKE only on a plain supply strike (aircraft.STRIKE_CONDITIONAL, packages._a10_supply_strike)"
+TARGET_NEVER_EWR = "EWR strikes are stand-off only (S60): a jet with no EWR kit (loadouts.EWR_KIT_ORDER) is never given one"
+
+
+def target_jets():
+    """Every player-flyable jet that flies strikes, read from the aircraft table."""
+    from sqe.aircraft import AIRCRAFT, Role
+    jets = []
+    for key, spec in AIRCRAFT.items():
+        if spec.player_flyable and Role.STRIKE in spec.roles:
+            jets.append(key)
+    return jets
+
+
+def target_never():
+    """{(jet, kind): reason} for every pair the planner can never give that jet. Listed, never skipped silently: the check prints them."""
+    from sqe.aircraft import STRIKE_CONDITIONAL
+    from sqe.loadouts import EWR_KIT_ORDER
+    ewr_jets = []
+    for jet, _kit in EWR_KIT_ORDER:
+        ewr_jets.append(jet)
+    never = {}
+    for jet in target_jets():
+        for kind, reason in TARGET_NEVER_KIND.items():
+            never[(jet, kind)] = reason
+        if jet in STRIKE_CONDITIONAL:
+            for kind in ("RUNWAY", "EWR", "C2", "ARTILLERY"):
+                never[(jet, kind)] = TARGET_NEVER_HOG
+        elif jet not in ewr_jets:
+            never[(jet, "EWR")] = TARGET_NEVER_EWR
+    return never
+
+
+def _target_kind(s, package):
+    """The kind of a stationary strike ("RUNWAY", "DEPOT", ...), or None for a package that is not one (CAS, DEAD, a sweep, a fleet job)."""
+    from sqe.models import ObjectiveType
+    objective = package.objective
+    if objective.type == ObjectiveType.COUNTER_AIR:
+        if objective.aim == "SWEEP":
+            return None
+        return "RAMP"
+    if objective.type != ObjectiveType.STRIKE:
+        return None
+    if objective.aim == "RUNWAY":
+        return "RUNWAY"
+    return s.state.assets[objective.target_id].kind.value
+
+
+def _player_group(M):
+    """The person's own plane group in a built mission (the one with the Player unit), or None."""
+    for group, _is_player in _air_groups(M):
+        for unit in group["units"].values():
+            if unit.get("skill") == "Player":
+                return group
+    return None
+
+
+def _is_target_name(name):
+    """A target point of the person's route: TGT, the F-14B(U)'s TGTXST / TGTXSTL, or a lettered TGT A, TGT B..."""
+    if name in ("TGT", "TGTXST", "TGTXSTL"):
+        return True
+    return len(name) == 5 and name.startswith("TGT ") and name[4].isupper()
+
+
+def _target_points(group):
+    """[(name, x, y, eta)] of the person's target points. The plain F-14B keeps a three-point route: its target is the ST Navigation Target Point instead."""
+    points = []
+    route = (group.get("route") or {}).get("points") or {}
+    for key in sorted(route):
+        point = route[key]
+        name = str(point.get("name", ""))
+        if _is_target_name(name):
+            points.append((name, point["x"], point["y"], point.get("ETA")))
+    if points:
+        return points, False
+    for nav_point in (group.get("NavTargetPoints") or {}).values():
+        if nav_point.get("text_comment") == "ST":
+            points.append(("ST", nav_point["x"], nav_point["y"], None))
+    return points, True
+
+
+def _site_objects(M, target_id):
+    """[(name, dcs type, x, y)] of every static and ground unit the mission placed for this target (unit names `<target id>|...`)."""
+    found = []
+    prefix = target_id + "|"
+    for coalition in M["coalition"].values():
+        for country in coalition["country"].values():
+            for kind in ("static", "vehicle"):
+                for group in ((country.get(kind) or {}).get("group") or {}).values():
+                    for unit in group["units"].values():
+                        if str(unit.get("name", "")).startswith(prefix):
+                            found.append((unit["name"], unit["type"], unit["x"], unit["y"]))
+    return found
+
+
+def _nearest(objects, x, y):
+    """(object, metres) of the object nearest (x, y); (None, None) when there are none."""
+    import math
+    best, best_m = None, None
+    for item in objects:
+        gap = math.hypot(item[2] - x, item[3] - y)
+        if best_m is None or gap < best_m:
+            best, best_m = item, gap
+    return best, best_m
+
+
+def _first_type(kind):
+    """The DCS type of the first vehicle of a soft site's list: the C2's command truck, the artillery's gun."""
+    from sqe.mission_builder import SOFT, _vt
+    from sqe.models import AssetKind
+    name = SOFT[AssetKind(kind)][0][0]
+    return _vt(name).id
+
+
+def _target_problems(M, s, package, kind, label):
+    """Where the person's target points sit against the objects placed in the same .miz. -> [problem]."""
+    from sqe import runways, theatres
+    from sqe.strike_tasks import SEARCH_RADARS
+    target_id = package.objective.target_id
+    group = _player_group(M)
+    if group is None:
+        return [f"{label}: no Player group in the mission"]
+    points, plain_f14 = _target_points(group)
+    if not points:
+        return [f"{label}: the person's route has no TGT point"]
+    bad = []
+    objects = _site_objects(M, target_id)
+    if kind == "RUNWAY":
+        field = None
+        for row in runways.fields_for_hook(s.state, theatres.terrain()):
+            if row["id"] == target_id:
+                field = row
+        if field is None:
+            return [f"{label}: the target field {target_id} has no runway data"]
+        for name, x, y, _eta in points:
+            on_strip = False
+            for heading in field["h"]:
+                if runways.inside(x - field["x"], y - field["z"], heading):
+                    on_strip = True
+            if not on_strip:
+                import math
+                bad.append(f"{label}: {name} is not on a runway of {target_id} ({math.hypot(x - field['x'], y - field['z']):.0f} m from the field point)")
+        return bad
+    if kind in ("DEPOT", "FUEL"):
+        buildings = []
+        for item in objects:
+            if "|b" in item[0]:
+                buildings.append(item)
+        if not buildings:
+            return [f"{label}: no building of {target_id} in the mission"]
+        taken = {}
+        for name, x, y, _eta in points:
+            building, gap = _nearest(buildings, x, y)
+            if gap > TGT_ON_OBJECT_M:
+                bad.append(f"{label}: {name} is {gap:.0f} m from the nearest building of {target_id} ({building[0]})")
+            elif building[0] in taken:
+                bad.append(f"{label}: {name} and {taken[building[0]]} are on the same building {building[0]}")
+            else:
+                taken[building[0]] = name
+        if len(buildings) >= 2:
+            if plain_f14:                                       # its lettered targets are the RIO Targets zones, one per building
+                zones = []
+                for zone in ((M.get("triggers") or {}).get("zones") or {}).values():
+                    if str(zone.get("name", "")).startswith("WaypointZone"):
+                        zones.append((zone["name"], "", zone["x"], zone["y"]))
+                for building in buildings:
+                    zone, gap = _nearest(zones, building[2], building[3])
+                    if zone is None or gap > TGT_ON_OBJECT_M:
+                        bad.append(f"{label}: no RIO Targets zone on building {building[0]}")
+            else:
+                if len(points) != len(buildings):
+                    bad.append(f"{label}: {len(points)} target points for the {len(buildings)} buildings of {target_id} (one lettered TGT per building)")
+                times = set()
+                for _name, _x, _y, eta in points:
+                    times.add(eta)
+                if len(times) > 1:
+                    bad.append(f"{label}: the lettered TGT points have different times {sorted(times)} (one TOT)")
+        return bad
+    if kind == "EWR":
+        aims = []
+        for item in objects:
+            if item[1] in SEARCH_RADARS:
+                aims.append(item)
+        what = "radar"
+    elif kind == "C2":
+        aims = []
+        for item in objects:
+            if item[1] == _first_type("C2"):
+                aims.append(item)
+        what = "command truck"
+    elif kind == "ARTILLERY":
+        aims = []
+        for item in objects:
+            if item[1] == _first_type("ARTILLERY"):
+                aims.append(item)
+        what = "gun"
+    else:
+        return [f"{label}: no placement rule for a {kind} strike: write one in tools/smoke_test.py `_target_problems`"]
+    if not aims:
+        return [f"{label}: no {what} of {target_id} in the mission"]
+    for name, x, y, _eta in points:
+        item, gap = _nearest(aims, x, y)
+        if gap > TGT_ON_OBJECT_M:
+            bad.append(f"{label}: {name} is {gap:.0f} m from the nearest {what} of {target_id} ({item[0]})")
+    return bad
+
+
+def target_part(case):
+    """One jet in one campaign (S124: one task per worker): walk the turns and build, as the person's own flight, the first strike of every kind and aim the
+    planner gives this jet, then measure its target points. -> (problems, [(jet, kind)] built, sorties built). RIO Enhancements is installed in the test's own saves
+    folder for these builds (the plain F-14B's lettered targets are its RIO Targets zones, made only with it) and removed after; the Caucasus is put back, as the soak does."""
+    from sqe import settings, theatres
+    saves = str(TMP / "saves")
+    Path(saves).mkdir(parents=True, exist_ok=True)
+    _fixed_ids(f"targets:{case}")                            # the campaign ids follow the case itself, not its place in the list or the run (serial or parallel)
+    try:
+        settings.install_rio(saves)
+        return _target_walk(*case)
+    finally:
+        settings.remove_rio(saves)
+        theatres.use("caucasus")
+
+
+def _target_walk(jet, theatre, level, seed, opened):
+    """The body of `target_part`."""
+    import random
+    from sqe.aircraft import Role
+    campaign = f"{jet} {theatre} L{level} s{seed}" + (" SAMs zeroed" if opened else "")
+    try:
+        s = fresh_session(level, seed, jet, theatre)
+    except ValueError:                                          # no squadron of this jet in that theatre: nothing to build here (the coverage rule still counts)
+        return [], [], 0
+    if opened:
+        for asset in s.state.assets.values():
+            if asset.kind.value == "SAM":
+                asset.health = 0.0
+        s.plan_day()
+    bad, built, seen, sorties = [], [], set(), 0
+    for _turn in range(TARGET_TURNS):
+        if s.state.status != "ACTIVE":
+            break
+        for package in s.packages():
+            kind = _target_kind(s, package)
+            if kind is None:
+                continue
+            objective = package.objective
+            variant = (kind, objective.aim, bool(objective.after))
+            if variant in seen:
+                continue
+            strike_flight = None
+            for flight in s.flyable(package):
+                if flight.role == Role.STRIKE and strike_flight is None:
+                    strike_flight = flight
+            if strike_flight is None:
+                continue
+            seen.add(variant)
+            label = f"{campaign} day {s.state.day} package {package.number} {kind}/{objective.aim or '-'}{' after SEAD' if objective.after else ''} {objective.target_id}"
+            s.ai_test = False
+            s.state.turn = s._turn_of(package)                  # the builder works from the package's own turn
+            random.seed(f"{jet}:{package.number}")
+            try:
+                s.fly(package.number, strike_flight.id)
+                miz = Path(s.state.pending["miz"]).read_bytes()
+            except NoPlayerSlot:
+                continue
+            except Exception as error:                          # a build that raises is a failure of its own
+                bad.append(f"{label}: the build raised {error!r}")
+                continue
+            sorties += 1
+            built.append((jet, kind))
+            bad += _target_problems(_mission(miz)[1], s, package, kind, label)
+        advance(s)
+    return bad, built, sorties
+
+
+def target_cases():
+    """Every (jet, theatre, level, seed, SAMs zeroed) task of the check, jets in the aircraft table's order."""
+    cases = []
+    for jet in target_jets():
+        for theatre, level, seed, opened in TARGET_CASES:
+            cases.append((jet, theatre, level, seed, opened))
+    return cases
+
+
+def target_report(parts):
+    """Assert and print for the merged results of `target_part`: every TGT on its target, and every (jet, kind) the planner can give was built (coverage is pass / fail)."""
+    bad, built, sorties = [], set(), 0
+    for part_bad, part_built, part_sorties in parts:
+        bad += part_bad
+        for pair in part_built:
+            built.add(pair)
+        sorties += part_sorties
+    never = target_never()
+    jets = target_jets()
+    for jet in jets:
+        for kind in TARGET_KINDS:
+            if (jet, kind) in never:
+                if (jet, kind) in built:
+                    bad.append(f"{jet} {kind}: listed in target_never ({never[(jet, kind)]}) but the planner gave it: drop it from the list")
+            elif (jet, kind) not in built:
+                bad.append(f"{jet} {kind}: never built (find a case in TARGET_CASES that brings it up, or list it in target_never with the reason)")
+    assert not bad, "; ".join(bad[:12]) + (f"; ... {len(bad) - 12} more" if len(bad) > 12 else "")
+    kinds_used = set()
+    for _jet, kind in built:
+        kinds_used.add(kind)
+    print(f"[targets] {len(jets)} jets x {len(kinds_used)} kinds, {sorties} sorties, every TGT on its target (within {TGT_ON_OBJECT_M:.0f} m; runways inside the strip)")
+    reasons = {}
+    for (jet, kind), reason in never.items():
+        reasons.setdefault(reason, []).append(f"{jet} {kind}")
+    for reason, pairs in reasons.items():
+        print(f"[targets] not given: {', '.join(pairs)}: {reason}")
+
+
+def check_strike_targets():
+    """SMOKETGT: every stationary strike (runway, depot, fuel, EWR, C2, artillery) the planner gives each player strike jet is built as the person's own flight, and
+    its TGT points (lettered TGTs, the F-14B(U)'s names, the plain F-14B's ST and RIO Targets zones) sit on the objects of the same .miz."""
+    parts = []
+    for case in target_cases():
+        parts.append(target_part(case))
+    target_report(parts)
+
+
 def check_hook_lua():
     """The real built hook compiles and survives hit / eject / dead events under the stub DCS (tools/hook_lua_sim.py). Catches a local declared after the
     code that reads it ("attempt to index global 'DMGL'"). Needs lupa (dev only)."""
@@ -637,6 +971,7 @@ CHECKS = [
     check_required_flights,
     check_miz_parses,
     check_waypoint_locks,
+    check_strike_targets,
     check_hook_lua,
     check_mission_lua,
     check_soak,
@@ -648,6 +983,7 @@ CHECKS = [
 GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_dialogs", "check_main_window"],
           ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_hook_lua", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
+SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
 
 
 def _timeout_for(name, override):
@@ -658,6 +994,8 @@ def _timeout_for(name, override):
         return 900
     if name == "check_waypoint_locks":
         return 300
+    if name == "check_strike_targets":
+        return 900
     return 120
 
 
@@ -671,7 +1009,7 @@ def _run_task(task):
     import traceback
     kind, names, args, timeout = task
     out = {}
-    jobs = [(n, None) for n in names] if kind == "checks" else [("check_soak" if kind == "soak" else "check_waypoint_locks", args)]
+    jobs = [(n, None) for n in names] if kind == "checks" else [({"soak": "check_soak", "lock": "check_waypoint_locks", "targets": "check_strike_targets"}[kind], args)]
     for name, soak in jobs:
         buf = io.StringIO()
         t0, err = time.time(), None
@@ -680,6 +1018,8 @@ def _run_task(task):
             faulthandler.dump_traceback_later(to, exit=True)
         payload = None
         key = name if soak is None else (f"{name}|{soak[0]}|{soak[1]}|{soak[2]}" if kind == "soak" else f"{name}|{-1 if soak[0] is None else soak[0]}")
+        if kind == "targets":
+            key = f"{name}|{target_cases().index(soak)}"           # the task's place in `target_cases()`: printed in that order
         try:
             with contextlib.redirect_stdout(buf):
                 _fixed_ids(key)
@@ -687,6 +1027,8 @@ def _run_task(task):
                     globals()[name]()
                 elif kind == "soak":
                     soak_case(*soak)
+                elif kind == "targets":
+                    payload = target_part(soak)
                 else:
                     payload = lock_part(soak[0])
         except BaseException:
@@ -724,6 +1066,11 @@ def run_parallel(selected, jobs, timeout):
         tasks += [("soak", [], (theatre, level, seed), timeout) for theatre, level, seed0 in SOAK_CASES for seed in range(seed0, seed0 + SOAK_SEEDS)]
     if "check_waypoint_locks" in names:
         tasks = [("lock", [], (p,), timeout) for p in LOCK_PARTS] + tasks              # the longest check first, so its parts start at once
+    if "check_strike_targets" in names:
+        target_tasks = []
+        for case in target_cases():
+            target_tasks.append(("targets", [], case, timeout))
+        tasks = target_tasks + tasks
     workers = max(1, min(jobs, len(tasks)))
     print(f"running {len(tasks)} tasks on {workers} worker(s)")
     t0 = time.time()
@@ -760,6 +1107,18 @@ def run_parallel(selected, jobs, timeout):
                 print(traceback.format_exc())
                 ok = False
             print(buf.getvalue(), end="")
+        if n == "check_strike_targets" and parts and len(parts) == len(target_cases()):      # the same for the target check
+            import contextlib
+            import io
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    target_report(parts)
+            except AssertionError:
+                import traceback
+                print(traceback.format_exc())
+                ok = False
+            print(buf.getvalue(), end="")
         if not keys:
             print(f"[{n}] not run: an earlier check of its group failed")
     if results.get("_lua_skipped", [False])[0]:
@@ -770,7 +1129,7 @@ def run_parallel(selected, jobs, timeout):
 
 def main(argv=None):
     """Run the checks in order. Options: `--list` (names only), `--only a,b` (the checks whose name contains a or b), `--timeout SECONDS` (a check that
-    runs longer dumps every thread's traceback and stops the run; default 120, 300 for the waypoint locks, 900 for the soak, 0 = off), `--seeds N` (soak: N seeds per level),
+    runs longer dumps every thread's traceback and stops the run; default 120, 300 for the waypoint locks, 900 for the soak and the strike targets, 0 = off), `--seeds N` (soak: N seeds per level),
     `--jobs N` (worker processes, default the cores minus two; 1 = everything in this process, the old serial run)."""
     import argparse
     import faulthandler
@@ -792,7 +1151,11 @@ def main(argv=None):
     want = [w for w in args.only.split(",") if w]
     run = [fn for fn in CHECKS + OPT_IN if (want and any(w in fn.__name__ for w in want)) or (not want and fn in CHECKS)]
     jobs = args.jobs if args.jobs is not None else max(1, (os.cpu_count() or 2) - 2)
-    if jobs > 1 and len(run) > 1:                                # S124: the default run goes over the cores
+    split = False
+    for fn in run:
+        if fn.__name__ in SPLIT_CHECKS:
+            split = True
+    if jobs > 1 and (len(run) > 1 or split):                     # S124: the default run goes over the cores; SMOKETGT: so does a check cut into parts
         ok = run_parallel(run, jobs, args.timeout)
         if not ok:
             sys.exit(1)

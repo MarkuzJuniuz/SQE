@@ -63,6 +63,7 @@ RAID_LAUNCH_OUT_NM = 20       # v0.41.248 (XO 2026-11-03: the Tu-22M3s flew thro
                               # the blue CAP station (on the raid's bearing), turns home at once and never goes nearer. Judgment call: the Kh-22's published range is up to 600 km (320 nm)
                               # for the M/MA variants (Wikipedia, Kh-22, medium firmness; no Tu-22M3-specific figure), so the launch ring is a game choice, set by where the fighters stand.
 RAID_LAUNCH_MIN_NM = 100      # ...and never closer to the carrier than this (judgment call: outside FLEET_RAID_AVOID_NM 70, the cruiser's SM-2 reach measured in XO's runs, plus margin)
+RAID_ALERT_STAY_S = 1800      # RAIDALERT: the red sea patrols orbit until this long after the raid reaches its launch point, then fly home (judgment call: the missiles' flight, the egress and the fight round it)
 RAID_LAUNCH_WINDOW_S = 120    # ...the attack task runs this long after the bombers reach the launch point, then they go home even if a missile is left (judgment call; the time a full salvo takes is NOT measured: 8 JSOWs took 106 s in XO's Hornet run)
 
 # v0.41.261 (XO 2026-11-03, the fleet-defence run: 24 Tu-22M3 fired their X-22s from 380 km, 87 s into the mission, and sank the carrier and all three escorts): a fleet raid ASSEMBLES
@@ -86,6 +87,13 @@ RAID_EDGE = True              # v0.41.282 (XO 2026-11-04: "I give up with proced
 RAID_EDGE_MARGIN_NM = 10      # ...the spawn is this far inside the map edge
 RAID_EDGE_MAX_NM = 330        # ...and at most this far from the carrier (judgment call: Tu-22M3 fuel for the way in plus the way home to the bomber base: Mozdok 255 nm from the carrier, Damascus 127; the table radius is 1,200 nm, so any pack's base fits)
 RAID_EDGE_MIN_ACT_S = 60      # ...the earliest activation; a spawn that would need to be earlier is moved in along the route instead
+# HANDOFF VISIBLE (XO 2026-12-05: "bring up handoff escorts for the TU22s so the low gas escorts could make it home somewhere. That way it will feel like these raids are actually planned"): when the
+# war booked a handover (`ex["first_leg"]`, bombers.pick_relief), the bomber fields' own escorts spawn with the bombers at the edge and turn off at the handover point to land at the nearest red field;
+# the relief escorts appear out of sight, back toward their own field, and fly in to join the bombers there. All judgment calls (XO's design), no source gives a handover geometry.
+HANDOFF_FUEL_SHARE = 0.85     # ...the own escorts' fuel: 2 x radius x this for the whole flight (their field -> the spawn -> along the route -> the field they land at); the share `escort_options` uses for reach
+HANDOFF_BEFORE_IP_NM = 90     # ...the handover is at least this far before blue's intercept point on the route, so the relief is with the bombers before blue's first shots (box run HANDOFF-c2s10, 30 nm: the F-14s fired Phoenixes from 77-79 nm and killed all 8 Tu-22M3 about 35 nm before the handover; XO 2026-12-06 chose 90)
+HANDOFF_MIN_LEG_NM = 15       # ...a first leg shorter than this is not flown: the relief starts with the bombers at the edge (as before)
+HANDOFF_RUN_IN_NM = 40        # ...the relief appears this far back from where it joins, toward its own field (never nearer the fight), and flies in at the raid's speed
 RAID_BOMBER_BATCH = 2         # bombers per runway batch (XO: 2 at a time for the big ones)
 RAID_FIGHTER_BATCH = 4        # fighters per runway batch (XO: 4 at a time)
 RAID_BOMBER_GAP_S = 120       # runway time one bomber batch takes before the next may go (not measured; the hook's alert stagger is 60 s)
@@ -366,15 +374,83 @@ class RaidSpawns:
         xy = edge_xy if d_sp >= d_ip else offset(ip[0], ip[1], bearing(ip[0], ip[1], edge_xy[0], edge_xy[1]), d_sp)
         return xy, max(float(RAID_EDGE_MIN_ACT_S), t_arr - d_sp / V)
 
-    def _late_edge(self, g, seconds, flag) -> None:
-        """Late activation for a setpiece group: the time has passed AND the SEAD flag is set (both conditions in one trigger)."""
+    def _late_edge(self, g, seconds, flag, set_flag=None) -> None:
+        """Late activation for a setpiece group: the time has passed AND the SEAD flag is set (both conditions in one trigger). HANDOFF VISIBLE: `set_flag` is set the moment it activates (the relief
+        escorts count their own activation from it)."""
         g.late_activation = True
         trig = triggers.TriggerOnce(comment=f"setpiece {g.name}")
         trig.add_condition(condition.TimeAfter(int(seconds)))
         if flag:
             trig.add_condition(condition.FlagIsTrue(int(flag)))
         trig.add_action(action.ActivateGroup(g.id))
+        if set_flag:
+            trig.add_action(action.SetFlag(int(set_flag)))
         self.m.triggerrules.triggers.append(trig)
+
+    def _late_after_flag(self, g, flag, seconds) -> None:
+        """HANDOFF VISIBLE: late activation `seconds` after `flag` was set (the bombers' activation)."""
+        g.late_activation = True
+        trig = triggers.TriggerOnce(comment=f"handoff {g.name}")
+        trig.add_condition(condition.TimeSinceFlag(int(flag), max(1, int(seconds))))
+        trig.add_action(action.ActivateGroup(g.id))
+        self.m.triggerrules.triggers.append(trig)
+
+    def _handoff_plan(self, package, path, L):
+        """HANDOFF VISIBLE: where the own escorts hand the bombers over, for an edge raid whose plan books a first leg (`ex["first_leg"]`). The handover is the last point along the route (sampled a nautical
+        mile apart, from its start) where the own escorts can still land at a red field on their fuel (2 x radius x HANDOFF_FUEL_SHARE for their field -> the spawn -> along the route -> the field) and at
+        least HANDOFF_BEFORE_IP_NM before blue's intercept point. -> {"s": metres along the route, "xy", "field": the asset they land at, "airport"}, or None (no first leg in the mission: shorter than
+        HANDOFF_MIN_LEG_NM, no red field, no fuel)."""
+        from .loadouts import ENEMY_RADIUS_NM
+        st, ex = self.state, package.extra or {}
+        legs = ex.get("first_leg") or []
+        if not legs or len(path) < 2 or L <= 0:
+            return None
+        own_field = st.assets.get(legs[0]["wing"])
+        radius_nm = ENEMY_RADIUS_NM.get(legs[0]["type"], 0)
+        if own_field is None or radius_nm <= 0:
+            return None
+        fuel_m = 2.0 * radius_nm * HANDOFF_FUEL_SHARE * NM
+        fields = []
+        for wing in st.enemy_air:
+            field = st.assets.get(wing.base_asset_id)
+            if field is None or field.destroyed or not getattr(field, "airport", None):
+                continue
+            if runways.is_closed(st, field.id):
+                continue                       # HANDOFF-LAND (box run HANDOFF90-c2s10): a cratered field takes no landing; the Su-27s aimed at Maykop and DCS sent them on to Krasnodar
+            airport = self.t.airports.get(field.airport)
+            if airport is not None:
+                fields.append((field, airport))
+        if not fields:
+            return None
+        s_end = L - HANDOFF_BEFORE_IP_NM * NM
+        ip = (((getattr(self, "_rsp", {}) or {}).get(package.id) or {}).get("ip") or {}).get("ip")
+        if ip is not None:
+            s_ip, best_m = L, None
+            s_ = 0.0
+            while s_ <= L:
+                p_, _si = tm.point_back_along(path, L - s_)
+                d_ = dist(p_[0], p_[1], ip[0], ip[1])
+                if best_m is None or d_ < best_m:
+                    s_ip, best_m = s_, d_
+                s_ += NM
+            s_end = min(s_end, s_ip - HANDOFF_BEFORE_IP_NM * NM)
+        to_spawn_m = dist(own_field.x, own_field.y, path[0][0], path[0][1])
+        found = None
+        s_ = 0.0
+        while s_ <= s_end:
+            p_, _si = tm.point_back_along(path, L - s_)
+            nearest = None
+            for field, airport in fields:
+                d_ = dist(p_[0], p_[1], field.x, field.y)
+                if nearest is None or d_ < nearest[0]:
+                    nearest = (d_, field, airport)
+            if to_spawn_m + s_ + nearest[0] > fuel_m:
+                break
+            found = {"s": s_, "xy": p_, "field": nearest[1], "airport": nearest[2]}
+            s_ += NM
+        if found is None or found["s"] < HANDOFF_MIN_LEG_NM * NM:
+            return None
+        return found
 
     @staticmethod
     def _seg_clear(a, b, circles) -> bool:
@@ -814,7 +890,9 @@ class RaidSpawns:
             from .mission_builder import cover_reach_nm          # lazy: the builder module imports this one
             self._commit_register("blue", g, cover_reach_nm(sq.aircraft), 0, tot_s + o.cap_minutes * 60)      # S160: a blue alert pair commits once airborne
             srcs = reactive.blue_sources(st, AIRCRAFT, fight, committed, *dpt)
-            self._intel.append(f"Alert fighters of {sq.name} ({self._short(base.name)}) are on cockpit alert and may launch to help.")
+            alert_line = f"Alert fighters of {sq.name} ({self._short(base.name)}) are on cockpit alert and may launch to help."
+            if alert_line not in self._intel:              # one line per squadron: two alert pairs of one squadron printed it twice
+                self._intel.append(alert_line)
 
     def _raid_cap_station(self, package, geom, wps) -> None:
         """v0.41.114 (XO 2026-10-22, the Kobuleti run): a raid scramble's CAP racetrack sat on the line from the PLAYER's base to the target (37 nm west of the
@@ -979,6 +1057,7 @@ class RaidSpawns:
             sg.units[0].name = nm
             names.append(nm)
             self._bld_xy.setdefault(aim, []).append((x, y))          # v0.41.309: where each building stands, for the SLAM-ER aim points
+            self._bld_kind.setdefault(aim, []).append(vt.id)         # TGTKIND: what each building is, same order (the kneeboard names the lettered ones)
         return names
 
     def _spawn_raid_target(self, package, base, aim, dx, dy, manifest):
@@ -1148,6 +1227,117 @@ class RaidSpawns:
             self._late(g, start_s)
         manifest.add("enemy_air", field.id, names, ac=dash["type"])          # charged to its own wing and type
 
+    def _raid_alert_points(self, package, launch) -> list:
+        """RAIDALERT: the red sea patrols' stations. On the raid's bearing, halfway between the bombers' launch point and blue's intercept point (`_rsp`; RAID_IP_NEAR_NM out when
+        there is none), one per booked station, RAID_ALERT_SPREAD_NM apart across the bearing. A station inside blue's cover (`blue_commit.blue_sam_circles`: SAM rings and the carrier
+        groups, with their margin; the fleet keep-out CAP_FLEET_KEEPOUT_NM) is walked out along the bearing, 2 nm at a time, up to 60 nm; still inside: None for that station.
+        -> [(x, y) or None] for stations 1, 2..."""
+        from . import redair
+        from .red_air_picture import CAP_FLEET_KEEPOUT_NM
+        from .support_caps import RAID_ALERT_SPREAD_NM
+        ex = package.extra or {}
+        cv = self.state.bases[package.objective.target_id]
+        dx, dy = ex.get("dest") or (cv.x, cv.y)
+        brg = float(ex["brg"])
+        launch_d = dist(dx, dy, launch[0], launch[1])
+        ip_d = RAID_IP_NEAR_NM * NM
+        ip_ = ((getattr(self, "_rsp", {}) or {}).get(package.id) or {}).get("ip") or {}
+        if ip_.get("ip") is not None:
+            ip_d = dist(dx, dy, ip_["ip"][0], ip_["ip"][1])
+        mid_d = (launch_d + max(ip_d, launch_d + 10 * NM)) / 2.0
+        circles = blue_commit.blue_sam_circles(self.state)
+        for kx, ky, knm in self._fleet_keepout():
+            circles.append((kx, ky, knm * NM))
+        n = len(redair.raid_alert_flights(self.state))
+        out = []
+        for k in range(n):
+            across = (k - (n - 1) / 2.0) * RAID_ALERT_SPREAD_NM * NM
+            found = None
+            for step in range(31):
+                cx, cy = offset(dx, dy, brg, mid_d + step * 2 * NM)
+                x, y = offset(cx, cy, brg + 90, across)
+                inside = False
+                for rx, ry, rm in circles:
+                    if dist(x, y, rx, ry) < rm:
+                        inside = True
+                if not inside:
+                    found = (x, y)
+                    break
+            out.append(found)
+        return out
+
+    def _spawn_raid_alert(self, package, launch, tot_s, manifest) -> None:
+        """RAIDALERT (XO 2026-12-05 player rule, "for fun"): the red pairs booked for the carrier raid's turn (`redair._raid_alert`) patrol over the sea on the raid's way in, airborne at their
+        stations from the mission start (`_raid_alert_points`), a CAP orbit and an engage circle round the station (the patrol's `a2a_zone_nm`), until the raid is over, then home. Built after
+        the SAMs and the raid; a pair the unit limit has no room for is left out (warned). Of a station's booked pairs the one up at the raid's time flies (the others are its reliefs)."""
+        from . import redair
+        from .mission_builder import AAM_WEAPONS          # lazy: the builder's module imports this one
+        st = self.state
+        stations = redair.raid_alert_flights(st)
+        if not stations:
+            if self._raid_alert_want() > 0:
+                self.warns.append(f"RAIDALERT: no red sea patrol pairs: none booked of the {self._raid_alert_want()} asked for (no ready fighters left in reach after the patrols and the escorts)")
+            return
+        points = self._raid_alert_points(package, launch)
+        skill = getattr(Skill, ai_skill(self.o, "red", self.d), Skill.High)
+        alt, spd = 22000 * FT, 400 * KPH
+        brg = float(package.extra["brg"])
+        raid_min = self._start_min + tot_s / 60.0
+        end_s = int(tot_s + RAID_ALERT_STAY_S)
+        def pt(x, y):
+            return mapping.Point(x, y, self.t)
+        built = 0
+        for k, entries in enumerate(stations):
+            pf = entries[-1]
+            for entry in entries:
+                if entry["start"] <= raid_min % 1440 <= entry["end"]:
+                    pf = entry
+                    break
+            w = st.enemy_air_at(pf["wing"])
+            a = st.assets.get(pf["wing"])
+            xy = points[k] if k < len(points) else None
+            if w is None or a is None or a.destroyed or xy is None:
+                self.warns.append(f"RAIDALERT: red sea patrol {k + 1} not built (" + ("no station clear of blue's SAMs and ships" if xy is None else "its field is gone") + ")")
+                continue
+            if self._units_room() < 2:
+                self.warns.append(f"RAIDALERT: red sea patrol {k + 1} left out to stay under the {self.o.max_units}-unit limit")
+                continue
+            tname = pf["type"]
+            sx, sy = xy
+            gx, gy, galt = self._sep(sx, sy, alt, (brg + 180) % 360)
+            g = self.m.flight_group(self.red, f"Raid Patrol {k + 1}", getattr(planes, tname), None, pt(gx, gy), altitude=galt, speed=spd, maintask=task.CAP, group_size=2)
+            ct = task.ControlledTask(task.OrbitAction(int(alt), int(spd)))
+            ct.stop_after_time(end_s)
+            g.add_waypoint(pt(sx, sy), alt, spd, "CAP").tasks.append(ct)
+            g.add_waypoint(pt(*offset(sx, sy, brg + 90, 15 * NM)), alt, spd, "CAP2")
+            self._land_home(g, self.t.airports.get(a.airport) if a.airport else None)
+            self._limit_engage(g, 0, None, (gx, gy, min(a2a_zone_nm(tname), self.o.enemy_cap_engage_nm or 999)))
+            rtb_ = task.OptRTBOnOutOfAmmo(); rtb_.params["action"]["params"]["value"] = AAM_WEAPONS
+            g.points[0].tasks.append(rtb_)
+            load = enemy_cap_loadout(tname)
+            names = []
+            for j, u in enumerate(g.units, 1):
+                u.name = self._red_unit_name(f"RAID-P-{k + 1}-{j}"); u.pylons = copy.deepcopy(load); names.append(u.name); self._note_jam(u)
+            g.set_skill(skill)
+            if self.o.enemy_unlimited_fuel:
+                g.points[0].tasks.append(task.SetUnlimitedFuelCommand(True))
+            manifest.add("enemy_air", pf["wing"], names, ac=tname, grp=g.name)
+            self._commit_register("red", g, blue_commit.red_reach_nm(tname), 0, end_s)
+            self._bandit_stations.append((sx, sy))
+            built += 1
+            cv = st.bases[package.objective.target_id]
+            self.raid_alert_report.append({"side": "red", "group": g.name, "type": tname, "wing": pf["wing"], "x": sx, "y": sy,
+                                           "carrier_nm": round(dist(sx, sy, cv.x, cv.y) / NM, 1), "launch_nm": round(dist(sx, sy, launch[0], launch[1]) / NM, 1)})
+        if built:
+            self._red_intel.append("Red fighters are expected on patrol over the sea on the raid's way in, between the bombers' launch point and our intercept point, airborne before the raid arrives.")
+        if built < len(stations) or len(stations) < self._raid_alert_want():
+            self.warns.append(f"RAIDALERT: {built} red sea patrol pairs flown of the {self._raid_alert_want()} asked for (fewer booked or built)")
+
+    def _raid_alert_want(self) -> int:
+        from . import bombers
+        level = max(1, min(3, int(getattr(self.d, "level", 1)))) if self.d is not None else 1
+        return bombers.RAID_ALERT_RED_PAIRS.get(level, 0)
+
     def _spawn_raid(self, package, sx_, sy_, tot_s, geom, manifest):
         st, d, r = self.state, self.d, self.vrng
         ex = package.extra
@@ -1282,6 +1472,13 @@ class RaidSpawns:
         if pk_path:
             pk_L = [sum(dist(*p_[i], *p_[i + 1]) for i in range(len(p_) - 1)) for p_ in pk_path]
             L, Lcap = max(pk_L), min(pk_L)
+        handoff = None
+        if edge and standoff and ex.get("first_leg"):
+            handoff = self._handoff_plan(package, path, L)              # HANDOFF VISIBLE: None = no first leg in the mission (the relief starts with the bombers, as before)
+        handoff_flag = None
+        if handoff is not None:
+            self._flag_n += 1
+            handoff_flag = self._flag_n                                 # set when the bombers activate
         stg = self._raid_stage(ex, ba, path, arrive, V, dx, dy, L) if (staged_ok and standoff) else None
         t_leave = stg["T_push"] if stg else t_tgt - L / V      # v0.41.261: a staged raid pushes when it has assembled (and blue's CAP is up), see _raid_stage
         hold_until, act_ = None, 0.0
@@ -1352,9 +1549,26 @@ class RaidSpawns:
 
         mshl_lvl = [0]                                         # S26: the next free marshal level for an unstaged group
 
-        def build_group(name, cls, count, task_cls, bomber=False, shift=0.0, behind_nm=0.0, lateral_nm=0.0, home=None, path_=None, L_=None, stop_short=False, aim_at=None):
+        def build_group(name, cls, count, task_cls, bomber=False, shift=0.0, behind_nm=0.0, lateral_nm=0.0, home=None, path_=None, L_=None, stop_short=False, aim_at=None,
+                        leave_at=None, run_in=None, level_m=0.0, set_flag=None):
+            """HANDOFF VISIBLE: `leave_at` (the `_handoff_plan`): the group flies the route only to the handover point, then lands at the plan's field (the own escorts' first leg). `run_in` (field xy,
+            activation delay s): the group appears HANDOFF_RUN_IN_NM back from its start toward that field, flies in to it and activates that long after the bombers (the relief). `level_m`: flown this
+            much above the raid's level. `set_flag`: set when it activates (the lead bomber group)."""
             pos, rem, hold, act = start_at(shift, path_, L_)
             fin = fin_
+            if leave_at is not None and edge:
+                # the route as far as the handover point (measured from the route's start; the group starts on or behind it)
+                cut_rem, along_m, prev = [], 0.0, path[0]
+                for q in path[1:]:
+                    leg_m = dist(prev[0], prev[1], q[0], q[1])
+                    if along_m + leg_m < leave_at["s"]:
+                        cut_rem.append(q)
+                        along_m += leg_m
+                        prev = q
+                    else:
+                        cut_rem.append(leave_at["xy"])
+                        break
+                rem, fin = cut_rem, "HANDOFF"
             if stop_short and launch_ is not None and len(path) > 2 and rem and rem[-1] == launch_:          # S66: a SEAD raid's sweep never flies the last leg (same route and clock as the SEAD flights, `shift` s ahead): the launch point is ARM_LAUNCH_NM from the site, on the edge of a Patriot's low 40 nm ring (raids.PATRIOT_NM; S171, XO 2026-11-23: INSIDE its 63 nm ring against a 30,000 ft jet, accepted: the Kh-31P reaches about 50 nm, T3c-T3e lost no Su-24M); its last point is SEAD_SWEEP_STOP_NM out, on the line site - last way-in point (the launch point lies on it), and it turns home from there
                 stop_ = offset(dx, dy, bearing(dx, dy, *path[-2]), SEAD_SWEEP_STOP_NM * NM) if dist(*path[-2], dx, dy) > (SEAD_SWEEP_STOP_NM + 1) * NM else None
                 rem, fin = rem[:-1] + ([stop_] if stop_ is not None else []), "ING"
@@ -1369,6 +1583,16 @@ class RaidSpawns:
                     _rem2.append(offset(q[0], q[1], bearing(_prev[0], _prev[1], q[0], q[1]) + 90, lateral_nm * NM)); _prev = q
                 pos = offset(pos[0], pos[1], bearing(pos[0], pos[1], rem[0][0], rem[0][1]) + 90, lateral_nm * NM)
                 rem = _rem2
+            act_after_flag = None
+            if run_in is not None and edge and rem:
+                # the relief: it appears back toward its own field, out of the fight's sight, and flies in to the point where it joins the bombers (never farther than its field, never before the bombers)
+                (field_x, field_y), delay_s = run_in
+                back_m = min(HANDOFF_RUN_IN_NM * NM, max(0.0, dist(pos[0], pos[1], field_x, field_y) - 5 * NM), max(0.0, (delay_s - 1.0) * V))
+                join = pos
+                if back_m > 0:
+                    pos = offset(join[0], join[1], bearing(join[0], join[1], field_x, field_y), back_m)
+                    rem = [join] + rem
+                act_after_flag = delay_s - back_m / V
             nm_ = (["PUSH"] + ["ING"] * (len(rem) - 2) + [fin]) if hold is not None else (["ING"] * (len(rem) - 1) + [fin])
             sl = stg["plan"].get(name) if (stg and hold is not None) else None          # v0.41.261: a staged raid's group: on the marshal from the start, or off the runway
             m_alt = alt - (sl["mk"] * RAID_MSHL_STEP_M if sl else 0.0)
@@ -1389,6 +1613,7 @@ class RaidSpawns:
                 m_alt = alt - mshl_lvl[0] * RAID_MSHL_STEP_M
                 mshl_slot = mshl_lvl[0]
                 mshl_lvl[0] += 1
+            m_alt += level_m
             r_alt = m_alt if (sl or m_alt != alt) else alt     # v0.41.263: a staged group keeps its own level the whole way (they used to climb to one common level and meet)
             g = None
             if sl is not None and sl["rwy"]:
@@ -1464,10 +1689,12 @@ class RaidSpawns:
                                else task.Bombing(mapping.Vector2(aim_x, aim_y), expend=task.Expend.All, group_attack=True))
                         ca_ = task.ControlledTask(tk_)
                         ca_.stop_after_time(int(hit_s + shift + KH59_WINDOW_S)); wp.tasks.append(ca_)
+                    # S275: every jet drops its whole load (Expend All, group attack). With DCS's defaults only the leader attacked: one bomb on a point, his own
+                    # load on a runway, the wingmen nothing (S250 box probes 2026-12-05, Su-24M and Su-30 alike), while the war sim counts every jet that gets through
                     elif land and apt is not None:
-                        wp.tasks.append(task.BombingRunway(airport_id=apt.id))
+                        wp.tasks.append(task.BombingRunway(airport_id=apt.id, expend=task.Expend.All, group_attack=True))
                     elif land and aim:
-                        wp.tasks.append(task.Bombing(mapping.Vector2(dx, dy)))
+                        wp.tasks.append(task.Bombing(mapping.Vector2(dx, dy), expend=task.Expend.All, group_attack=True))
                     elif cvg is not None and cls is planes.Tu_22M3:
                         ca_ = task.ControlledTask(task.AttackGroup(cvg.id, group_attack=True, expend=task.Expend.All) if standoff else task.AttackGroup(cvg.id))      # v0.41.248: the whole group fires everything at once (XO: saturate, then home)
                         if standoff:                           # v0.41.248: fire from the launch point, then leave; the task ends after the window whatever is left
@@ -1489,14 +1716,25 @@ class RaidSpawns:
                         pi_ = 2 if (sl is not None and sl["rwy"]) else 1
                     for t_ in reversed(eng_):
                         g.points[pi_].tasks.insert(0, t_)
-            g.add_waypoint(pt(*egr_), r_alt, 450 * KPH, "EGR")
-            for k, q in enumerate(home):
-                g.add_waypoint(pt(*q), r_alt, 450 * KPH, "RTB" if k == len(home) - 1 else "AVD")
-            home_n[g.name] = len(home)
+            if leave_at is not None and edge:
+                # HANDOFF VISIBLE: from the handover point to the field it lands at, round blue's Patriot fields, and down there
+                land_field = leave_at["field"]
+                way_ = self._raid_bend([leave_at["xy"], (land_field.x, land_field.y)], cvb, bend_alt_ft)[1:-1]
+                for q in way_:
+                    g.add_waypoint(pt(*q), r_alt, 450 * KPH, "AVD")
+                g.land_at(leave_at["airport"])
+                home_n[g.name] = len(way_) + 1
+            else:
+                g.add_waypoint(pt(*egr_), r_alt, 450 * KPH, "EGR")
+                for k, q in enumerate(home):
+                    g.add_waypoint(pt(*q), r_alt, 450 * KPH, "RTB" if k == len(home) - 1 else "AVD")
+                home_n[g.name] = len(home)
             g.points[0].tasks.append(task.OptRTBOnBingoFuel(True))
             g.set_skill(skill)
-            if edge:
-                self._late_edge(g, act, edge_flag)
+            if edge and act_after_flag is not None and handoff_flag:
+                self._late_after_flag(g, handoff_flag, act_after_flag)
+            elif edge:
+                self._late_edge(g, act, edge_flag, set_flag=set_flag)
             elif act >= 30 and not g.late_activation:
                 self._late(g, act)
             return g
@@ -1567,7 +1805,11 @@ class RaidSpawns:
             aim_at = None
             if runway_points:
                 aim_at = runway_points[gi % len(runway_points)]
-            g = build_group(f"Raid Bomber {rn_['bg'] + 1}", cls_b, n_, task_b, bomber=True, shift=bsh_[gi], lateral_nm=lat_[gi], home=home_of(aid_), path_=bpa_[gi], L_=bLk_[gi], aim_at=aim_at)
+            lead_flag = None
+            if gi == 0:
+                lead_flag = handoff_flag                    # HANDOFF VISIBLE: the bombers' activation starts the relief's clock (every bomber group activates on the same trigger conditions)
+            g = build_group(f"Raid Bomber {rn_['bg'] + 1}", cls_b, n_, task_b, bomber=True, shift=bsh_[gi], lateral_nm=lat_[gi], home=home_of(aid_), path_=bpa_[gi], L_=bLk_[gi], aim_at=aim_at,
+                            set_flag=lead_flag)
             rn_["bg"] += 1
             # S215a: how long its weapons fly after it launches or bombs, so the debrief knows when the target can show the damage
             weapons_fly_s = 0.0
@@ -1593,17 +1835,48 @@ class RaidSpawns:
                 swe_ = [(aid_, t_, k_) for aid_, t_, n_ in sweep_members(ex) for k_ in sizes(n_, RAID_FIGHTER_BATCH)]
                 eent_, n_sweep = swe_ + eent_, len(swe_)
             from .mission_builder import AAM_WEAPONS            # lazy: the builder's module imports this one
-            for ei, (eaid_, et_, n_) in enumerate(eent_):
+            n_relief = len(eent_)
+            leg_ = []
+            if handoff is not None:                             # HANDOFF VISIBLE: the own escorts' first leg, groups of at most RAID_FIGHTER_BATCH, after the relief's groups
+                for leg in ex.get("first_leg") or []:
+                    for k_ in sizes(int(leg["n"]), RAID_FIGHTER_BATCH):
+                        leg_.append((leg["wing"], leg["type"], k_))
+            handoff_s = handoff["s"] / V if handoff is not None else 0.0      # when the lead bombers reach the handover, counted from their activation
+            for ei, (eaid_, et_, n_) in enumerate(eent_ + leg_):
                 eload = enemy_cap_loadout(et_)
                 esc_nm_ = a2a_zone_nm(et_)
-                ehome_ = home_of(eaid_) if (pooled_ or (sead_r and ei < n_sweep)) else None        # S46: a pooled raid's escorts go home to their own field; a one-wing raid keeps the old way (the raid's field)
-                if ei < n_sweep:
-                    eg = build_group(f"Raid Sweep {rn_['sw'] + 1}", getattr(planes, et_), n_, task.FighterSweep, shift=-(SEAD_SWEEP_LEAD_S if sead_r else RAID_SWEEP_LEAD_S) - 15 * ei, home=ehome_, stop_short=sead_r)
+                ehome_ = home_of(eaid_) if (pooled_ or (sead_r and ei < n_sweep) or ex.get("first_leg")) else None        # S46: a pooled raid's escorts go home to their own field; a one-wing raid keeps the old way (the raid's field). HANDOVER: the relief escorts go home to theirs
+                relief_kw = {}
+                if handoff is not None and ei < n_relief:
+                    # the relief: with the group's place in the raid `nominal_s` (a sweep ahead, an escort with its bomber group), it activates when that place reaches the handover (the sweep's place is
+                    # then ahead of it) and starts there; `build_group` moves its start back toward its own field for the run-in
+                    if ei < n_sweep:
+                        nominal_s = -RAID_SWEEP_LEAD_S - 15 * ei
+                    else:
+                        nominal_s = bsh_[bomber_gs.index(bomber_gs[(ei - n_sweep) * len(bomber_gs) // max(1, n_relief - n_sweep)])]
+                    delay_s = handoff_s + max(nominal_s, 0.0)
+                    relief_field = st.assets.get(eaid_) or ba
+                    relief_kw = {"shift": nominal_s - delay_s, "run_in": ((relief_field.x, relief_field.y), delay_s), "level_m": 2 * RAID_MSHL_STEP_M}
+                if ei >= n_relief:
+                    # HANDOFF VISIBLE: an own escort group of the first leg: with its bomber group from the edge to the handover point, then down at the nearest red field
+                    bg = bomber_gs[(ei - n_relief) * len(bomber_gs) // max(1, len(leg_))]
+                    bi_ = bomber_gs.index(bg)
+                    eg = build_group(f"Raid Escort {rn_['es'] + 1}", getattr(planes, et_), n_, task.Escort, shift=bsh_[bi_], behind_nm=-RAID_ESCORT_AHEAD_NM, lateral_nm=lat_[bi_], leave_at=handoff)
+                    rn_["es"] += 1
+                    eg.points[0].tasks = [t_ for t_ in eg.points[0].tasks if getattr(t_, "Id", "") != "Escort"]
+                    for pt_ in eg.points[:len(eg.points) - home_n[eg.name]]:
+                        pt_.tasks.append(task.EngageTargetsInZone(mapping.Vector2(pt_.position.x, pt_.position.y), int(esc_nm_ * NM), [task.Targets.All.Air]))
+                elif ei < n_sweep:
+                    sweep_kw = {"shift": -(SEAD_SWEEP_LEAD_S if sead_r else RAID_SWEEP_LEAD_S) - 15 * ei}
+                    sweep_kw.update(relief_kw)
+                    eg = build_group(f"Raid Sweep {rn_['sw'] + 1}", getattr(planes, et_), n_, task.FighterSweep, home=ehome_, stop_short=sead_r, **sweep_kw)
                     rn_["sw"] += 1
                 else:
                     ci = ei - n_sweep
-                    bg = bomber_gs[ci * len(bomber_gs) // max(1, len(eent_) - n_sweep)]
-                    eg = build_group(f"Raid Escort {rn_['es'] + 1}", getattr(planes, et_), n_, task.Escort, shift=bsh_[bomber_gs.index(bg)], behind_nm=(-RAID_ESCORT_AHEAD_NM if edge else 3), lateral_nm=lat_[bomber_gs.index(bg)], home=ehome_, path_=bpa_[bomber_gs.index(bg)], L_=bLk_[bomber_gs.index(bg)])
+                    bg = bomber_gs[ci * len(bomber_gs) // max(1, n_relief - n_sweep)]
+                    escort_kw = {"shift": bsh_[bomber_gs.index(bg)]}
+                    escort_kw.update(relief_kw)
+                    eg = build_group(f"Raid Escort {rn_['es'] + 1}", getattr(planes, et_), n_, task.Escort, behind_nm=(-RAID_ESCORT_AHEAD_NM if edge else 3), lateral_nm=lat_[bomber_gs.index(bg)], home=ehome_, path_=bpa_[bomber_gs.index(bg)], L_=bLk_[bomber_gs.index(bg)], **escort_kw)
                     rn_["es"] += 1
                     # v0.41.29: the escorts stay with the bombers and fight only what comes within their class's reach of them (Su-27 25 nm, the rest
                     # 15 nm), up to the bombers' egress point; home once their air-to-air missiles are gone. No chasing.      # S69: lastWptIndex counts waypoints from 1, so len - home_n is the EGR point; it was len - 1 - home_n, the target / ARM point, and the escorts left as the bombers began their attack (run 2026-11-12_23-29-27)
@@ -1631,3 +1904,5 @@ class RaidSpawns:
                     u.name = self._red_unit_name(f"RAID-E-{rn_['eu']}"); u.pylons = copy.deepcopy(eload); en.append(u.name); self._note_jam(u)
                 manifest.add("enemy_air", eaid_, en, ac=et_)                    # S46: charged to the escort member's own wing and type
         self._raid_asm_triggers(asm, path, pt)
+        if ex.get("setpiece") and standoff and launch is not None:
+            self._spawn_raid_alert(package, launch, tot_s, manifest)          # RAIDALERT: after the SAMs and the raid itself

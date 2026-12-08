@@ -61,8 +61,8 @@ RETREAT_SHARE = 0.6           # what a routed force saves by falling back
 FALL_LOSS = 0.3               # aircraft lost when a field falls and its squadrons leave
 FALL_MOVE_NEAR_KM = 100       # v0.41.243: a squadron that changes field is out of the line for the time below (judgment call, XO: "1 to 2 days"; v0.41.337: 12 / 24 hours): the ground crews move too
 FALL_MOVE_TURNS = (3, 6)      # S25: was (6, 12), the same 12 and 24 hours at 4-hour turns; v0.41.337 (XO 2026-11-09, plan OPEN 10): turns out of the line for a squadron that changes field: 12 hours to a near field, 24 hours to a far one (was FALL_MOVE_NIGHTS (1, 2))
-TAKEN_STAGES = (("aaa", 3), ("hawk", 6), ("pat", 9))      # v0.41.244 (XO 2026-11-03): a field we take grows its air defence in this order, on these days after the fall, alongside the 9-day takeover clock (judgment calls)
-TAKEN_NEW_DAY = 16            # v0.41.247 (XO 2026-11-03): one week after the Patriots, a NEW squadron is formed at the taken field (`new_squadrons.py`; judgment call)
+TAKEN_STAGES = (("aaa", 1), ("hawk", 1), ("pat", 2))      # a field we take grows its air defence in this order, on these days after the fall: AAA and HAWK the first night, Patriot the second (XO 2026-12-05, judgment call). A game shortcut: a Patriot battery emplaces in about an hour once there, but the move takes days (from memory)
+TAKEN_NEW_DAY = 3             # the day after the Patriots, a NEW squadron is formed at the taken field (`new_squadrons.py`; XO 2026-12-05, judgment call; Tallil 2003 took about two weeks to jets: from memory, unverified, so a game shortcut)
 TAKEN_NEW_SQUADRONS = 1       # per taken field (judgment call: each is up to 18 more jets for blue; raise it if blue is thin at the front)
 SHORT_DAYS = 7                # how long a day's unfilled-slot record is kept
 SHORT_MAX = 600               # v0.41.338: at most this many entries are kept in all (6 turns a day each add their own, S25; judgment call, about a week of the old one-list-a-day)
@@ -84,7 +84,7 @@ L1_RED_SUPPLY_FLOOR = 0.70    # v0.41.141 (XO 2026-10-27, Campaign Revamp): on L
 
 
 GROUND_V = 3                  # state.ground["v"]: 2 = the Campaign Revamp ground war (red bases fall); a campaign with v 1 cannot be loaded
-CLOCK_DAYS = 9                # takeover clock: days after a base falls before our next attack (toy-model base case; judgment call)
+CLOCK_DAYS = 3                # takeover clock: days after a base falls before our next attack: the push waits until the taken field is defended and its new squadron is in (TAKEN_NEW_DAY; XO 2026-12-05, judgment call)
 REAR_FRAC = 0.7               # red strength in the sectors behind its first line, as a share of its first sector's start strength (judgment call)
 BLUE_ATTACK_MIN = 30.0        # our force in a sector must be at least this before we attack (toy model "THR"; judgment call)
 BLUE_ATTACK_RATIO = 0.9       # ...and not weaker than this share of the enemy's strength there (supply-weighted)
@@ -109,7 +109,22 @@ RED_CAS_COVER_KM = 150.0
 RED_CAS_LOSS = 0.25                      # chance a strike costs red one attack jet
 RED_CAS_ESCORT_LOSS = 0.15               # ...and an escorted strike one fighter (a fight with blue's patrols)
 BLUE_CAS_LOSS = 0.10                     # S82: chance a blue air strike costs one jet of the squadron that flew it (judgment call: red's is 0.25, blue's cover is better)
-RED_ATTACK_TYPES = ("Su_25", "Su_24M", "Su_17M4")      # v0.41.361 (Phase 10d) added the L3 Su-34; S106 (XO 2026-11-18) took it out again: the Su-24M flies for red at every level
+RED_ATTACK_TYPES = ("Su_25", "Su_24M", "Su_17M4")      # v0.41.361 (Phase 10d) added the L3 Su-34; S106 (XO 2026-11-18) took it out again. S250: at Levels 1 and 2 the Su-24M; at Level 3 the strikers-first Su-30 squadrons fly it (`_red_attacker`)
+
+
+def _red_attacker(squadron) -> bool:
+    """S250: does this red squadron fly red's front-line strike? An attack type, or a strikers-first Su-30 squadron (the Level 3 jets that replaced the Su-24Ms)."""
+    from .loadouts import STRIKE_FIRST
+    return squadron.aircraft in RED_ATTACK_TYPES or squadron.role == STRIKE_FIRST
+
+
+def _red_attack_jets(wing) -> int:
+    """S250: the wing's serviceable jets that fly red's front-line strike (`_red_attacker`)."""
+    total = 0
+    for squadron in wing.sqns:
+        if _red_attacker(squadron):
+            total += squadron.available
+    return total
 COUNTER_DELAY_DAYS = 3        # the enemy's last counter-force arrives this many days after the final base falls
 COUNTER_FORCED_DAYS = 6       # ...and attacks every day for this long
 COUNTER_FRAC = {1: 0.0, 2: 0.35, 3: 0.60}      # counter-force strength as a share of a full 100-point sector (toy model; judgment call)
@@ -725,7 +740,7 @@ def _blue_strike_squadron(state, i: int):
 def _red_cas(state, d, rng, red, blue, n, sg) -> list:
     """v0.41.172: red's abstract close air support on the blue sector facing it (see RED_AI_CAS). Escort or cover as described there. -> log lines."""
     from . import redair, tempo
-    from .loadouts import ENEMY_FIGHTERS
+    from .loadouts import ENEMY_FIGHTERS, red_fighter
     out = []
     def face():
         return [i for i in range(n) if blue[i] >= MIN_FORCE and (red[i] >= MIN_FORCE or (i > 0 and red[i - 1] >= MIN_FORCE))]
@@ -741,15 +756,15 @@ def _red_cas(state, d, rng, red, blue, n, sg) -> list:
         cx, cy = state.ground["centers"][i]
         def dist(w, cx=cx, cy=cy):
             return ((state.assets[w.base_asset_id].x - cx) ** 2 + (state.assets[w.base_asset_id].y - cy) ** 2) ** 0.5
-        at = [w for w in sorted(wings, key=dist) if w.available_of(RED_ATTACK_TYPES) >= 2 and redair.can(state, w.base_asset_id, 2)]
+        at = [w for w in sorted(wings, key=dist) if _red_attack_jets(w) >= 2 and redair.can(state, w.base_asset_id, 2)]
         if not at:
             continue
         w = at[0]
         redair.spend(state, w.base_asset_id, 2)
-        cover = [x for x in wings if dist(x) <= RED_CAS_COVER_KM * 1000.0 and x.available_of(ENEMY_FIGHTERS) >= 2]
+        cover = [x for x in wings if dist(x) <= RED_CAS_COVER_KM * 1000.0 and x.fighters_available() >= 2]
         esc = None
         if not cover:
-            fw = [x for x in sorted(wings, key=dist) if x.available_of(ENEMY_FIGHTERS) >= 2 and redair.can(state, x.base_asset_id, 2, fighters=True)]      # v0.41.340: the escort must also be free of this turn's patrols and the reserve
+            fw = [x for x in sorted(wings, key=dist) if x.fighters_available() >= 2 and redair.can(state, x.base_asset_id, 2, fighters=True)]      # v0.41.340: the escort must also be free of this turn's patrols and the reserve
             if fw:
                 esc = fw[0]
                 redair.spend(state, esc.base_asset_id, 2, fighters=True)
@@ -757,15 +772,15 @@ def _red_cas(state, d, rng, red, blue, n, sg) -> list:
         if rng.random() < min(0.95, max(0.05, p)):
             blue[i] = max(0.0, blue[i] * (1.0 - RED_CAS_CUT))
             out.append(f"   Red air strike on the friendly troops in {state.ground['names'][i]}" + (" (escorted)" if esc is not None else "") + f": friendly strength down to {blue[i]:.0f}")
-        atype_ = next((q.aircraft for q in w.sqns if q.aircraft in RED_ATTACK_TYPES and q.available > 0), None)
+        atype_ = next((q.aircraft for q in w.sqns if _red_attacker(q) and q.available > 0), None)
         efw_ = esc if esc is not None else (min(cover, key=dist) if cover else None)
         _record_strike(state, {"side": "red", "sector": i, "wing": w.base_asset_id, "type": atype_, "n": 2,
                                "esc": efw_.base_asset_id if efw_ is not None else None,
-                               "esc_type": next((q.aircraft for q in efw_.sqns if q.aircraft in ENEMY_FIGHTERS and q.available > 0), None) if efw_ is not None else None})
+                               "esc_type": next((q.aircraft for q in efw_.sqns if red_fighter(q) and q.available > 0), None) if efw_ is not None else None})
         if rng.random() < RED_CAS_LOSS:
             w.lose(atype_, 1)
         if esc is not None and rng.random() < RED_CAS_ESCORT_LOSS:
-            esc.lose(next((q.aircraft for q in esc.sqns if q.aircraft in ENEMY_FIGHTERS and q.available > 0), None), 1)
+            esc.lose(next((q.aircraft for q in esc.sqns if red_fighter(q) and q.available > 0), None), 1)
     return out
 
 
@@ -1098,7 +1113,7 @@ def taken_field_lose(state, rid: str) -> list:
 
 
 def _takeover_days(state) -> int:
-    """S172: the takeover clock after a base falls, for this campaign's level (`Difficulty.takeover_days`, default `CLOCK_DAYS` 9; a pack's `level_overrides` can shorten it for one level)."""
+    """S172: the takeover clock after a base falls, for this campaign's level (`Difficulty.takeover_days`, default `CLOCK_DAYS` 3; a pack's `level_overrides` can shorten it for one level)."""
     from . import difficulty
     value = getattr(difficulty.get(int(getattr(state, "level", 2))), "takeover_days", CLOCK_DAYS)
     return max(1, int(value))
@@ -1168,7 +1183,7 @@ def victory(state) -> bool:
 
 
 def supply_win_rule(state):
-    """S90 (the Force Index win): the active pack's `win_supply` rule for this level, {"below": 0..1, "days": n}, or None (the Caucasus: no such win)."""
+    """S90 (the Force Index win): the active pack's `win_supply` rule for this level, {"below": 0..1, "days": n}, or None (no such win: Level 1, or a pack without the rule; Syria and the Caucasus have it at Levels 2 and 3, S253)."""
     from . import theatres
     return (theatres.active().get("win_supply") or {}).get(str(getattr(state, "level", 2))) or None
 
@@ -1263,6 +1278,12 @@ def apply_red_fall(state, rb) -> list:
         elif a.kind == AssetKind.ARMOR and a.variant == "GARRISON" and a.id.startswith(f"gar_{key}_"):
             a.health = 0.0
     lines += capture_sites(state, rid, [a.id for a in state.assets.values() if a.kind in SUPPLY_KINDS and a.id.endswith("_" + key)])      # v0.41.144: depots and fuel change sides with their stock
+    # S253: a works in the city we take is destroyed for good (measured from the field itself, or the base's point on the line where the level has no field there)
+    from . import works
+    if fa is not None:
+        lines += works.take_near(state, fa.x, fa.y)
+    else:
+        lines += works.take_near(state, rb["x"], rb["y"])
     w = state.enemy_air_at(rid)
     if w is not None and w.sqns:
         dests = [x for x in state.enemy_air if x is not w and not state.assets[x.base_asset_id].destroyed]
