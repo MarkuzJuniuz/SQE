@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QRadioButton, QButtonGroup, QSpinBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
                                QGroupBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
                                QTextBrowser, QVBoxLayout, QHeaderView, QTabWidget, QWidget, QScrollArea, QAbstractItemView)
+from .. import player_start
 from .. import settings as S
 from ..aircraft import AIRCRAFT, A10_VARIANTS, F14_VARIANTS
 from ..difficulty import LEVELS
@@ -194,10 +195,19 @@ class SettingsDialog(QDialog):
 
         # ---- General: how a sortie runs for you ------------------------------------------------------------------------------
         v = page("General")
+        self.start = QComboBox()
+        for value, words in player_start.CHOICES:
+            self.start.addItem(words, value)
+        self.start.setCurrentIndex(max(0, self.start.findData(player_start.choice(getattr(settings, "player_start", player_start.RUNWAY)))))
+        row(v, "Your Start", self.start)
+        start_hint = "A ramp start puts your takeoff time later: 5 minutes to taxi, and 4 to 12 more (by jet) for a cold start. The whole plan moves with it."
+        if not player_start.CARRIER_RAMP_START:
+            start_hint += " On the carrier you always start on the catapult for now."
+        hint(v, start_hint)
         self.tob = StepSpin(); self.tob.setRange(-600, 900); self.tob.setSuffix(" s"); self.tob.setValue(int(settings.takeoff_buffer_s))
         row(v, "Takeoff Buffer", self.tob)
-        hint(v, "Time between mission start and the takeoff time on your kneeboard (you start on the runway or cat, engines running). "
-                "Default 60 s. Negative means the plan expects you to be rolling before the clock starts, so you must make the time up in the air.")
+        hint(v, "Extra time before the takeoff time on your kneeboard, on top of what your start takes. "
+                "Default 60 s. Negative means the plan expects you to be quicker than that, so you must make the time up.")
         self.hold = StepSpin(); self.hold.setRange(-10, 30); self.hold.setSuffix(" min"); self.hold.setValue(int(settings.marshal_slack_min))
         row(v, "Marshal Slack", self.hold)
         hint(v, "Time between reaching the marshal point and the PUSH. Smaller = less waiting. Negative means you must beat the "
@@ -475,6 +485,7 @@ class SettingsDialog(QDialog):
     def _save(self):
         self.s.dcs_install, self.s.dcs_saves = S.native(self.inst.text()), S.native(self.saves.text())
         self.s.marshal_slack_min = int(self.hold.value())
+        self.s.player_start = self.start.currentData()
         self.s.takeoff_buffer_s = int(self.tob.value())
         self.s.ai_unlimited_fuel = self.fuel.isChecked()
         self.s.hot_ramp_scrambles = self.hotramp.isChecked()

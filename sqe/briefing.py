@@ -194,7 +194,10 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     for r in x["pkg_table"]:
         f = next(ff for ff in pkg.flights if ff.callsign == r["callsign"])
         exe.append(f"  {f.callsign:<14} {f.count}x {AIRCRAFT[f.aircraft].display:<16} {r['role']:<8} push {r['push']}   TOT {r['tot']}" + ("   <- YOU" if f.is_player else ""))
-    exe += ["", "Your timeline (local):", f"  Launch    {tl['launch']}", f"  Marshal   {tl['marshal']}   hold at MSHL, flights stacked 1,000 ft apart",
+    launch_line = f"  Launch    {tl['launch']}"
+    if tl.get("start"):
+        launch_line += f"   (you start on the {tl['start']}: start up and taxi first)"
+    exe += ["", "Your timeline (local):", launch_line, f"  Marshal   {tl['marshal']}   hold at MSHL, flights stacked 1,000 ft apart",
             f"  PUSH      {tl['push']}   +/- 30 s", f"  TOT       {tl['tot']}   +/- 1 min", f"  Egress    {tl['egress']}", f"  RTB       {tl['rtb']}", "",
             "The rest of the package is airborne and holding at MSHL. Each flight pushes on its own time; be there."]
     if pkg.joint:
