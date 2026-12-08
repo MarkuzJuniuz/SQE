@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.824, start on the ramp
+Settings > General > **Your Start**: Runway (as before), Ramp with engines running, or Ramp cold. A ramp start puts your takeoff later (5 minutes to taxi, plus 4 to 12 by jet for a cold start) and your mission's times move with it; Takeoff Buffer corrects the estimate.
+Airfields only for now: on the carrier you still start on the catapult.
+
 ## v0.41.823, README screenshots
 The kneeboard picture now shows the current wingman call: just before the IP. No change in play.
 
