@@ -207,7 +207,8 @@ class SettingsDialog(QDialog):
             self.carrier_start.addItem(words, value)
         self.carrier_start.setCurrentIndex(max(0, self.carrier_start.findData(player_start.carrier_choice(getattr(settings, "carrier_start", player_start.RUNWAY)))))
         row(v, "Carrier Start", self.carrier_start)
-        hint(v, "Where your flight starts when you launch from the carrier. From the deck you taxi to the catapult yourself: 5 minutes, and the plan moves with it.")
+        hint(v, "Where your flight starts when you launch from the carrier. From the deck you taxi to the catapult yourself: 5 minutes, and 10 to 12 more (by jet) "
+                "for a cold start. The plan moves with it.")
         self.tob = StepSpin(); self.tob.setRange(-600, 900); self.tob.setSuffix(" s"); self.tob.setValue(int(settings.takeoff_buffer_s))
         row(v, "Takeoff Buffer", self.tob)
         hint(v, "Extra time before the takeoff time on your kneeboard, on top of what your start takes. "

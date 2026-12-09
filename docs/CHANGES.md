@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.826, cold start on the carrier deck
+Carrier Start has a third choice, **Deck, Cold**, the way carrier jets normally start: you start up and align on the deck, then taxi to the catapult. Your takeoff moves 15 minutes later in the F/A-18C and 17 in the F-14 (Takeoff Buffer on top), and the mission's times move with it. In the F-14, Jester takes the nav 2 minutes before your takeoff time, or once you are airborne.
+
 ## v0.41.825, start on the carrier deck
 Settings > General now has **Field Start** and **Carrier Start**, separate. Carrier Start: Catapult (as before) or **Deck, Engines Running**: you taxi to the catapult yourself, which puts your takeoff 5 minutes later (Takeoff Buffer is added on top) and moves the mission's times with it. The kneeboard's TAKEOFF row and the briefing say "deck". There is no cold start on the boat, and your carrier flight stays two jets at most.
 
