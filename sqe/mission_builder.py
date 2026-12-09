@@ -355,7 +355,7 @@ def stagger(package, role) -> int:
     return STAGGER.get(role, 0)
 from .packages import Package, folded_n_def
 from .options import MissionOptions
-from .radio import RADIO_NAMES, RadioCfg, RadioPlan, apply_player_presets, build_radio_plan, layout_for
+from .radio import RADIO_NAMES, SWAPPED_RADIO_JETS, RadioCfg, RadioPlan, apply_player_presets, build_radio_plan, layout_for
 from .routes import _seg_hits as routes_seg_hits, FUEL_ROUTE_FACTOR, route_nm, trim_margin, cap2_point, out_of_rings, jsow_launch_xy, SLAM_LAUNCH_NM, JSOW_KEEP_HIGH_NM, SA10_AVOID_NM, SA10_STATION_NM, AVOID_NM, AVOID_MARGIN_NM, avoid_circles, safe_path_edge, AGM88_LAUNCH_NM, OBJECTIVE_ACTIONS, NM, FT, Wpt, assign_times, bearing, dist, hold_leave_s, hold_leg_s, hold_next, in_progress, leg_seconds, make_geometry, objective_wp, offset, plan_route, terrain_clear, home_leg_ft
 from .state import CampaignState
 
@@ -1173,15 +1173,22 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         wingmen's calls too, so a script on your PC turns the knob. The mission only writes the request (aircraft type, both frequencies in Hz)."""
         if not self.o.radio_tower or pf is None or not pf.is_player or self.o.player_is_ai:
             return
-        if self._start_kind != player_start.HOT and self._start_kind != player_start.COLD:
-            return
         if pf.aircraft not in TOWER_CH2_JETS:
+            return
+        ramp = self._start_kind == player_start.HOT or self._start_kind == player_start.COLD
+        # A10PRST-RUNWAY (XO 2026-12-09): the A-10C's ARC-210 starts in MAN even on a runway start, so there the request asks for CH1 (both frequencies the
+        # flight's): the script only turns it to PRST. Other jets already start on CH1 on the runway: no request.
+        runway_prst = self._start_kind == player_start.RUNWAY and pf.aircraft in SWAPPED_RADIO_JETS
+        if not ramp and not runway_prst:
             return
         flight = plan.comm2.get(1)
         tower = plan.comm2.get(2)
         if flight is None or tower is None:
             return
-        line = "SQERADIO|%s|%d|%d" % (pspec.dcs_type.id, round(flight.mhz * 1e6), round(tower.mhz * 1e6))
+        target = tower
+        if runway_prst:
+            target = flight
+        line = "SQERADIO|%s|%d|%d" % (pspec.dcs_type.id, round(flight.mhz * 1e6), round(target.mhz * 1e6))
         script = ("-- SQE COMM2 Tower Channel (TOWERCH2): the request for Scripts\\sqe_radio_export.lua on this PC\n"
                   "if io and lfs then\n"
                   "  local file = io.open(lfs.writedir() .. [[Logs\\SQE_radio.req]], \"w\")\n"

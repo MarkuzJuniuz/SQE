@@ -13,6 +13,7 @@
 --   F-16C:        the ICP: COM2, 2, ENTR (preset 2 on the VHF page), then RTN; only while the DED shows its main (CNI) page, so a page you are typing on is never touched.
 --   A-10C II:     the ARC-210 (A10COMM2): it always starts in MAN on 133.000, not on CH1, so once its master switch is on: the secondary switch from MAN to PRST (CH1,
 --                 the flight), then the channel knob one step up (CH2). It is touched only while it is still on that untouched 133.000 (or on CH1).
+--                 On a runway start (A10PRST-RUNWAY) the request asks for CH1 (both frequencies the same): only the switch to PRST, no channel step.
 --
 -- HOW TO INSTALL: SQE does it for you (Settings > DCS integration > COMM2 Tower Channel). By hand: copy THIS file to Saved Games\DCS\Scripts\sqe_radio_export.lua and add
 -- at the END of Saved Games\DCS\Scripts\Export.lua (create it if it does not exist; this file chains the previous export functions instead of replacing them):
@@ -27,6 +28,7 @@ local lfs = require("lfs")
 -- power_arg: a cockpit argument that must be on (>= 0.05) before the radio counts as powered (the A-10C's ARC-210 answers a frequency even when it is off)
 -- start_hz: the frequency the radio starts on when nobody has touched it, if that is not CH1 (it counts as untouched, like CH1)
 -- settle: seconds to wait after power instead of POWER_SETTLE_S; wait (on a press): seconds before the next press instead of PRESS_GAP_S
+-- ch1_presses: when the request asks for CH1 (its two frequencies are the same), only this many of the presses are made (a jet without it: nothing to do)
 local JETS = {
   ["FA-18C_hornet"] = { radio = 39, presses = { { device = 25, command = 3034, value = 1.0 } } },                  -- UHF2 (COMM 2); UFC Comm2Ch, clockwise
   ["F-14B"] = { radio = 4, presses = { { device = 4, command = 3416, value = 1.0, release = 0.0 } } },            -- ARC-182; RADIO_VHF_CHAN_STEP_RIO, up
@@ -38,7 +40,7 @@ local JETS = {
     { device = 17, command = 3032, value = -1.0, release = 0.0 },    -- RTN
   } },
   -- ARC-210 (device 55); rig probe 2026-12-09: master switch arg 551, MAN = 0.3 and PRST = 0.2 on the secondary switch (Button_44), the channel knob (Button_27) +0.1 = one up
-  ["A-10C_2"] = { radio = 55, power_arg = 551, start_hz = 133000000, settle = 12, presses = {
+  ["A-10C_2"] = { radio = 55, power_arg = 551, start_hz = 133000000, settle = 12, ch1_presses = 1, presses = {
     { device = 55, command = 3044, value = 0.2, wait = 3 },         -- secondary switch to PRST: CH1
     { device = 55, command = 3027, value = 0.1 },                   -- channel knob one step up: CH2
   } },
@@ -61,7 +63,7 @@ local previous_after_frame = LuaExportAfterNextFrame
 
 local function reset()
   state = { next_poll = 0, done = false, powered_at = nil, presses = nil, step = 0, due = 0, held = nil, check_at = nil, request = nil, log_started = false,
-            tries = 0, retry_at = nil, wait_note_at = 0 }
+            tries = 0, retry_at = nil, wait_note_at = 0, press_limit = 0 }
 end
 reset()
 
@@ -153,6 +155,12 @@ local function untouched(hz, jet)
   return false
 end
 
+-- the channel the request asks for: CH1 when its two frequencies are the same (a runway start), else CH2
+local function asked_channel()
+  if same(state.request.tower_hz, state.request.flight_hz) then return "CH1" end
+  return "CH2"
+end
+
 local function finish(text)
   log(text)
   state.done = true
@@ -173,7 +181,8 @@ local function run_presses(now, jet)
     return
   end
   state.step = state.step + 1
-  local item = jet.presses[state.step]
+  local item = nil
+  if state.step <= state.press_limit then item = jet.presses[state.step] end
   if not item then
     state.presses = nil
     state.check_at = now + CHECK_AFTER_S
@@ -210,7 +219,7 @@ local function tick()
     state.check_at = nil
     local hz = radio_hz(jet) or 0
     if same(hz, state.request.tower_hz) then
-      finish(string.format("COMM2 on CH2: %.3f MHz", hz / 1e6))
+      finish(string.format("COMM2 on %s: %.3f MHz", asked_channel(), hz / 1e6))
       return
     end
     -- nothing moved: the panel may not work yet (a cold start); the radio is still on CH1, so trying again cannot undo a choice of yours
@@ -219,7 +228,7 @@ local function tick()
       state.retry_at = now + RETRY_S
       return
     end
-    finish(string.format("COMM2 NOT on CH2: %.3f MHz (CH2 is %.3f)", hz / 1e6, state.request.tower_hz / 1e6))
+    finish(string.format("COMM2 NOT on %s: %.3f MHz (%s is %.3f)", asked_channel(), hz / 1e6, asked_channel(), state.request.tower_hz / 1e6))
     return
   end
   if state.retry_at and now < state.retry_at then return end
@@ -228,6 +237,15 @@ local function tick()
     state.request = find_request(tostring(me.Name))
     if not state.request then return end
     log(string.format("request: %s, flight %.3f, tower %.3f", tostring(me.Name), state.request.flight_hz / 1e6, state.request.tower_hz / 1e6))
+    -- how many presses: all of them for CH2; for CH1 only the jet's ch1_presses
+    state.press_limit = #jet.presses
+    if asked_channel() == "CH1" then
+      state.press_limit = jet.ch1_presses or 0
+      if state.press_limit == 0 then
+        finish("CH1 asked: nothing to do in this jet")
+        return
+      end
+    end
   end
   local hz = radio_hz(jet)
   if not hz then
@@ -245,8 +263,10 @@ local function tick()
   local settle = POWER_SETTLE_S
   if jet.settle then settle = jet.settle end
   if now - state.powered_at < settle then return end
-  if same(hz, state.request.tower_hz) then
-    finish("COMM2 already on CH2")
+  -- on the jet's own start frequency the radio is not on a preset yet (the A-10C's MAN 133.000), even if the asked channel has the same number
+  local on_start = jet.start_hz and same(hz, jet.start_hz)
+  if same(hz, state.request.tower_hz) and not on_start then
+    finish("COMM2 already on " .. asked_channel())
     return
   end
   if not untouched(hz, jet) then
