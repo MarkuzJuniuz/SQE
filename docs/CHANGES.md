@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.830, fuel counted from the field
+An AI flight that is already airborne when the mission starts now needs the fuel for its whole route from its field, not just from where it appears. A long-range escort that only fitted because of its head start now stays home, and a start setting (ramp or deck, cold or hot) no longer decides whether it flies.
+
 ## v0.41.829, A-10C on the runway: ARC-210 to PRST
 With the COMM2 Tower Channel script installed, an A-10C runway start now has its ARC-210 turned from MAN to PRST once it is powered, so COMM2 sits on CH1, your flight. Ramp starts still go to CH2. Other jets are unchanged.
 
