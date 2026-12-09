@@ -70,7 +70,12 @@ def ground_notes(state) -> list:
 
 def history(state, limit: int = 12) -> list:
     """The war log lines that moved the front, newest first."""
-    ev = [ln for ln in state.log if EVENT_RE.search(ln)]
+    from .state import log_text
+    ev = []
+    for entry in state.log:
+        line = log_text(entry)                          # WARLOGLOOK: without its tag
+        if EVENT_RE.search(line):
+            ev.append(line)
     return list(reversed(ev))[:limit]
 
 

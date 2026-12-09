@@ -122,7 +122,10 @@ keeps skipping for you: *Stand-Down Turns* (turns with nothing you can fly), *Ni
 sortie, skip until the chosen number of hours has passed). The options add up, and one after-action report lists everything
 that was skipped. The report opens in the same drawer as the sortie; **Continue** puts it away (after a flown sortie, it takes you to the Overview).
 
-The **War Log** page keeps every line of the war. Above it, **Last debrief** and **Last report** open the last debrief and the last
+The **War Log** page keeps every line of the war, laid out like the after-action report: one heading per turn, newest first, your own
+sortie's lines under *Your sortie*, each package's result in colour (green succeeded, amber scrubbed or turned back, red failed) with its
+details as bullets, then *Overnight* and *Also this turn* (replacements, runways, moves). A campaign saved before v0.41.835 shows its older
+lines without the colours. Above the log, **Last debrief** and **Last report** open the last debrief and the last
 after-action report again in the drawer, to read; they are kept until SQE closes or another campaign is opened.
 
 The war behind the turns (what is planned, how red fights, how the campaign is won or lost) is in `docs/CAMPAIGN.md`.

@@ -26,7 +26,7 @@ from .packages import AI_ONLY, ai_only, carrier_raid, Ledger, NoPlayerSlot, Pack
 from .scenario import new_campaign
 from . import theatres
 from .settings import AppSettings
-from .state import CampaignState, SaveIncompatible
+from .state import CampaignState, SaveIncompatible, log_parts
 from .war import ObjectivePlanner, SUPPRESS_TURNS, WarSimulator, after_sites, update_status
 
 
@@ -1273,7 +1273,9 @@ class Session(Merging, SeadTiming):
             pkg = Package.from_dict(pd)
             from . import cover_learn
             share = cover_learn.fighter_share(sim, st, pkg)                 # S234: before the roll, how much of its defence is red's fighters
+            first_log_line = len(st.log)
             r = sim.resolve_abstract(st, pkg, force=(forces or {}).get(str(pd["number"])))
+            self._tag_result(first_log_line, r)
             results.append(r)
             done.append((pd, r["roll"]))
             if not r.get("scrubbed"):
@@ -1284,6 +1286,34 @@ class Session(Merging, SeadTiming):
                     red_cover_learn.note(st, pkg, r)                          # S234b: a red raid stopped by blue's fighters: more escort on that target next time
         self._retire(done)
         return results, book
+
+    def _tag_result(self, first_index: int, result: dict) -> None:
+        """WARLOGLOOK: the war-log lines a package's resolution just wrote (from `first_index` on): its result line gets the outcome tag (good / bad / held, from the
+        resolver's own success / scrubbed / held), the lines after it the detail tag "d". Done here once, not in every resolver. A scrubbed package writes its own line
+        ("Package #N ... was scrubbed"), not its result line: that first line is tagged. No line found: nothing is tagged (the line reads as an old one)."""
+        st = self.state
+        lines = result.get("lines") or []
+        if not lines:
+            return
+        headline = str(lines[0]).strip()
+        outcome = "bad"
+        if result.get("success"):
+            outcome = "good"
+        elif result.get("scrubbed") or result.get("held"):
+            outcome = "held"
+        start = None
+        for index in range(first_index, len(st.log)):
+            _stamp, tag, text = log_parts(st.log[index])
+            if tag == "" and text == headline:
+                start = index
+                break
+        if start is None and result.get("scrubbed") and first_index < len(st.log):
+            start = first_index
+        if start is None:
+            return
+        st.tag_log(start, outcome)
+        for index in range(start + 1, len(st.log)):
+            st.tag_log(index, "d")
 
     def _flown_book(self, out: dict, flown: set, book: dict) -> None:
         """The sorties of a flown mission: the flights the manifest really built (`out["flights"]`, from apply_debrief) of the package that was flown and the merged ones really flown."""
