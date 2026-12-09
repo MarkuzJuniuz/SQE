@@ -60,7 +60,8 @@ class StatCard(QFrame):
 
 class TaskingCard(QFrame):
     """OVERVIEW-CLEAN (Reddit critique via Ops O 2026-12-09, "I don't know where to even look"): this turn's tasking as the Overview's first card on the right,
-    larger than the rest, with one button that opens the Missions page (XO: "Choose Your Mission", not "Plan missions": SQE does not plan them by itself)."""
+    larger than the rest, with one button that opens the Missions page (ATOBUTTON, XO 2026-12-09: "Open the Tasking Order", the ATO the Missions page really is;
+    not "Plan missions", SQE does not plan them by itself, nor "Choose Your Mission", it sounded corny)."""
     def __init__(self):
         super().__init__(); self.setObjectName("hero")
         lay = QHBoxLayout(self); lay.setContentsMargins(22, 16, 22, 16); lay.setSpacing(18)
@@ -69,7 +70,7 @@ class TaskingCard(QFrame):
         self.v = QLabel("-"); self.v.setObjectName("heroline"); self.v.setWordWrap(True)
         self.s = QLabel(""); self.s.setWordWrap(True); self.s.setStyleSheet("color:#b9c6d6;")
         text.addWidget(head); text.addWidget(self.v); text.addWidget(self.s)
-        self.button = QPushButton("Choose Your Mission  \u2192"); self.button.setObjectName("primary"); self.button.setCursor(Qt.PointingHandCursor)
+        self.button = QPushButton("Open the Tasking Order  \u2192"); self.button.setObjectName("primary"); self.button.setCursor(Qt.PointingHandCursor)
         lay.addWidget(self.button, 0, Qt.AlignVCenter)
 
     def set(self, value: str, sub: str = ""):
