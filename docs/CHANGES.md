@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.833, the sortie in a drawer
+The sortie, its debrief and the night's after-action report no longer open separate windows: they slide in from the right of the main window, over the page. **Fold away** (or Esc) tucks the drawer into a narrow tab on the right edge that shows how the sortie stands (Waiting for DCS, In Flight with the airborne count, Results Ready), so you can read the Overview or the War Log while you fly and open it again with one click. After the debrief's last Continue you land on the Overview. The "Resume sortie in progress" button and the "Sortie pending" pill are gone: the tab does their job, and a campaign saved with a sortie built opens with the tab already there.
+
 ## v0.41.832, Open the Tasking Order
 The Overview's tasking button now reads **Open the Tasking Order**. It still just opens the Missions page.
 

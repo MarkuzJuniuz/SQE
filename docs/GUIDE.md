@@ -90,7 +90,7 @@ packages for both sides; whatever you do not fly is settled by the war simulatio
 apart, so the start times on the Missions tab are spread over the turn's four hours (about four clusters).
 
 1. **Missions** tab (or **Open the Tasking Order** on the Overview, whose top card says how many packages this turn has and how many you can fly): pick a tasking, then press **FLY** on the row of the flight you want to fly (green rows). SQE writes
-   `SQE_Sortie.miz` and opens the **waiting window**. Base, carrier, tanker and AWACS cover patrols are planned each turn and
+   `SQE_Sortie.miz` and opens the **sortie drawer** on the right of the window. Base, carrier, tanker and AWACS cover patrols are planned each turn and
    are AI-only. Red raids on your fields, supply sites and troops are listed as "Intercept" jobs with a red border.
    What a raid carries follows its target (runway-piercing bombs on a runway, cluster bombs on troops, anti-radiation missiles
    fired from about 50 nm on a SAM site); the list is in CAMPAIGN.md, section 5.
@@ -106,13 +106,16 @@ apart, so the start times on the Missions tab are spread over the turn's four ho
    target. The plain F-14B holds only three waypoints, so every other point of its route (WP column "-", the turnpoints too) has its
    position on the line under its row on page 1, as degrees and decimal minutes (enter the minutes and tenths). When they do
    not fit, they are on an extra page after page 1, **ROUTE POINTS (enter by hand)**, in route order with altitude.
-3. The waiting window updates live (aircraft lost, ground units destroyed, landings). When DCS reports the mission ended it
-   turns green.
-   * **Accept results** applies exactly what you see.
-   * **Manually Submit...** lets you point at an `SQE_state.json` yourself.
-   * **Abort mission** discards the sortie.
-   * Closing the window keeps the sortie pending; press **Resume pending sortie** on the Missions tab.
-4. After Accept you get the **Debrief**, then the clock moves on and the next turn is planned.
+3. The sortie drawer updates live: each package's phase and result, how many of your aircraft are airborne. Its colour says where the
+   sortie stands: blue *Waiting for DCS*, green *In Flight*, amber *Results Ready* (DCS reported the mission ended, or you loaded a file).
+   * **Accept Results** applies exactly what you see.
+   * **Load Results File...** lets you point at an `SQE_state.json` yourself.
+   * **Abort Sortie** discards the sortie (after a confirm).
+   * **Fold away** (or Esc) tucks the drawer into a narrow tab on the right edge, so you can read the Overview, the Forces or the War Log
+     while you fly; the tab shows the state and the airborne count, a click opens the drawer again. It never opens by itself while you fly.
+     A campaign saved with a sortie built opens with the tab already there.
+4. After Accept the drawer shows the **Debrief**; the clock has moved on and the next turn is planned. When the flown turn was the last of
+   the day, **Continue** shows the night's after-action report in the drawer too; the last **Continue** empties the drawer and takes you to the Overview.
 
 **Skip Turn** stands down for the turn: its packages are resolved by the war simulation. The **Auto-Skip** box in the sidebar
 keeps skipping for you: *Stand-Down Turns* (turns with nothing you can fly), *Night Turns*, and *Crew Rest* (after a flown
@@ -162,7 +165,7 @@ a screen, so it may carry bigger missions than the game on its own, and you join
 `DCS_Server` profile folder (start the dedicated server once by hand so DCS creates it), a free port 10308 and real time only: no time acceleration. SQE keeps your own
 `serverSettings.lua` in a backup, and puts it back when the server stops. With the option on, your flight lead gets a client slot (a mission built that way can be flown on a
 server only, not in single player), and **Fly starts the server with the sortie**. The mission waits, paused, until you join: start DCS, Multiplayer, connect to
-127.0.0.1:10308 and take the only client slot. The waiting window reads the results from the server; Accept or Abort stops the server. If the server cannot start, SQE says why
+127.0.0.1:10308 and take the only client slot. The sortie drawer reads the results from the server; Accept or Abort stops the server. If the server cannot start, SQE says why
 and the sortie stays built: fix the cause, Abort, and Fly again (or turn the option off). Still to be proven by a flown sortie: the radio calls and menus for a client, and the
 debrief after a full flight.
 
@@ -221,7 +224,7 @@ SQE ships its own map data for the Caucasus and for Syria (a Syria campaign need
 | `ModuleNotFoundError: sqe` | run from the project root (the folder that contains `sqe`). In VS Code open that folder, not its parent. |
 | Settings says folders are invalid | DCS Saves must already exist (start DCS once). The `Missions` and `SQE` subfolders are created for you. |
 | Waiting window stays on "Waiting for DCS results" | MissionScripting not patched (DCS updates revert it); or you flew a different mission than `SQE_Sortie.miz`; or you rebuilt with FLY after starting (stale results are ignored). |
-| "Found a results file, but it belongs to a different sortie" | an old file or another campaign. Press FLY again for a fresh one, or use Manually Submit. |
+| "Found a results file, but it belongs to a different sortie" | an old file or another campaign. Press FLY again for a fresh one, or use Load Results File... in the sortie drawer. |
 | A flight is missing from a package | not enough serviceable aircraft or out of range this turn; jets that flew are in refit for a few hours. |
 | Everything flies but the debrief says nothing changed | results were from the first 30 s checkpoint only; fly longer, or check the mission end event fired (exit via the DCS "Mission > Quit" menu). |
 | "Saved campaign is from an older version" | campaign formats change between versions; SQE offers to back it up and start a new campaign. |
