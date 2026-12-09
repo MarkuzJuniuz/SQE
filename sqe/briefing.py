@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from . import narrative, credit_line
 from .aircraft import AIRCRAFT
+from .radio import RADIO_NAMES
 from .words import chance_word
 from .models import AssetKind
 from .routes import dist, NM, ring_nm
@@ -212,8 +213,16 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     if spec.fc3:
         com = ["Frequencies: " + " | ".join(f"{e.label} {e.mhz:.3f}" for e in list(plan.comm1.values()) + list(plan.comm2.values()))]
     else:
-        com = ["COMM1 (UHF): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm1.items()),
-               "COMM2 (VHF" + ("/UHF" if spec.service == "Navy" else "") + "): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm2.items())]
+        comm1_name = "UHF"
+        comm2_name = "VHF"
+        if spec.service == "Navy":
+            comm2_name = "VHF/UHF"
+        # A10COMM2: the A-10C's radios by name (COMM1 on the UHF ARC-164, COMM2 on the ARC-210, which starts in MAN: turn it to PRST)
+        if pf.aircraft in RADIO_NAMES:
+            comm1_name = RADIO_NAMES[pf.aircraft][0]
+            comm2_name = RADIO_NAMES[pf.aircraft][1]
+        com = ["COMM1 (" + comm1_name + "): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm1.items()),
+               "COMM2 (" + comm2_name + "): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm2.items())]
     com += [f"IFF Mode 3: {x['mode3']}    Laser code: {x['laser']}", f"Bullseye: {x['bullseye']}"]
     if x.get("tkr_line"):
         com.append(x["tkr_line"])

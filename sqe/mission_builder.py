@@ -40,7 +40,7 @@ TUNE_PARAMS = {"F-16C": ("COMM1_FREQ",), "A-10C": ("UHF_FREQ",), "A-10C2": ("UHF
 # S261: jets whose radio that holds the flight frequency (COMM2, the VHF band) SQE can read. The F-16C and A-10C carry it on the VHF radio, which reads nothing: no check, always tuned
 FLIGHT_TUNE_READABLE = ("FA-18C", "F-14B", "F-14BU")
 # TOWERCH2: jets whose COMM2 `data/sqe_radio_export.lua` can turn to CH2 (the A-10C II's COMM2 is its UHF radio, which cannot tune the VHF tower; FC3 jets have no cockpit to click)
-TOWER_CH2_JETS = ("FA-18C", "F-14B", "F-14BU", "F-16C")
+TOWER_CH2_JETS = ("FA-18C", "F-14B", "F-14BU", "F-16C", "A-10C", "A-10C2")
 AWACS_PICTURE_MIN_NM = 10      # AWACSREACH step 6a: the briefing says where the AWACS picture ends only when it ends at least this far short of the target (judgment call)
 TUNE_BAND_MHZ = 0.05           # v0.41.215: tuned = within this much of the AWACS frequency (judgment call; the probe used 0.1)
 from .debrief import Manifest, install_hook, site_targets
@@ -355,7 +355,7 @@ def stagger(package, role) -> int:
     return STAGGER.get(role, 0)
 from .packages import Package, folded_n_def
 from .options import MissionOptions
-from .radio import RadioCfg, RadioPlan, apply_player_presets, build_radio_plan
+from .radio import RADIO_NAMES, RadioCfg, RadioPlan, apply_player_presets, build_radio_plan, layout_for
 from .routes import _seg_hits as routes_seg_hits, FUEL_ROUTE_FACTOR, route_nm, trim_margin, cap2_point, out_of_rings, jsow_launch_xy, SLAM_LAUNCH_NM, JSOW_KEEP_HIGH_NM, SA10_AVOID_NM, SA10_STATION_NM, AVOID_NM, AVOID_MARGIN_NM, avoid_circles, safe_path_edge, AGM88_LAUNCH_NM, OBJECTIVE_ACTIONS, NM, FT, Wpt, assign_times, bearing, dist, hold_leave_s, hold_leg_s, hold_next, in_progress, leg_seconds, make_geometry, objective_wp, offset, plan_route, terrain_clear, home_leg_ft
 from .state import CampaignState
 
@@ -1406,7 +1406,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if nav_row:
                 nav.append(nav_row)
         return {"date": x["date"], "callsign": f"{pf.callsign}-1", "role": task_label(pf, package.objective), "objective": package.objective.description,
-                "comm1": plan.comm1, "comm2": plan.comm2, "fc3": pspec.fc3, "waypoints": route["table"], "jet": pspec.display,
+                "comm1": plan.comm1, "comm2": plan.comm2, "radio_names": RADIO_NAMES.get(pf.aircraft), "fc3": pspec.fc3, "waypoints": route["table"], "jet": pspec.display,
                 "numbering": self._numbering_note(pspec),
                 "bingo": x["bingo"], "joker": x["joker"], "weather": x["weather_short"], "mode3": x["mode3"], "laser": x["laser"],
                 "tkr_line": x.get("tkr_line", ""), "awacs_line": x.get("awacs_line", ""), "link4_line": x.get("link4_line", ""), "bullseye": x["bullseye"],
@@ -3599,12 +3599,14 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             u0 = g.units[0]
             if not o.player_is_ai:                              # test mode: the slot stays an AI aircraft, so nothing has to be changed in the editor
                 u0.set_client() if o.player_is_client else u0.set_player()
+            # A10COMM2: the A-10C keys hold COMM1 on mission radio 2 (ARC-164) and COMM2 on radio 1 (ARC-210)
+            layout = layout_for(f.aircraft, o.layout)
             if spec.fc3:
                 pass                                           # FC3 radios have no presets or channels: frequencies are on the kneeboard
-            elif not (hasattr(spec.dcs_type, "panel_radio") and spec.dcs_type.panel_radio and apply_player_presets(u0, plan, o.layout)):
+            elif not (hasattr(spec.dcs_type, "panel_radio") and spec.dcs_type.panel_radio and apply_player_presets(u0, plan, layout)):
                 self.warns.append(f"{spec.display}: COMM1 presets can't be set automatically; set them from the kneeboard comms page.")
             try:
-                g.set_frequency(plan.freq("FLIGHT"), radio_id=o.layout.comm2_radio_id)
+                g.set_frequency(plan.freq("FLIGHT"), radio_id=layout.comm2_radio_id)
             except Exception:
                 g.set_frequency(plan.freq("FLIGHT"))
             manifest.player_unit = u0.name
