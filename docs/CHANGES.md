@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.825, start on the carrier deck
+Settings > General now has **Field Start** and **Carrier Start**, separate. Carrier Start: Catapult (as before) or **Deck, Engines Running**: you taxi to the catapult yourself, which puts your takeoff 5 minutes later (Takeoff Buffer is added on top) and moves the mission's times with it. The kneeboard's TAKEOFF row and the briefing say "deck". There is no cold start on the boat, and your carrier flight stays two jets at most.
+
 ## v0.41.824, start on the ramp
 Settings > General > **Your Start**: Runway (as before), Ramp with engines running, or Ramp cold. A ramp start puts your takeoff later (5 minutes to taxi, plus 4 to 12 by jet for a cold start) and your mission's times move with it; Takeoff Buffer corrects the estimate.
 Airfields only for now: on the carrier you still start on the catapult.
