@@ -80,6 +80,8 @@ First launch:
    or edit the file by hand. **DCS updates revert it**: patch again after an update.
 3. **File > New Campaign**: name it, pick the map, your jet, your squadron, a difficulty level (1 Insurgent, 2 Regional power,
    3 Near-peer) and the start month/day (the year goes with the map: Caucasus 2006, Syria 2001), then OK.
+   **Era Equipment** picks the A-10 and F-14 variants, Link 16 and the **Carrier**: the free CVN-74 Stennis, or the DCS Supercarrier
+   (only if you own the module: without it DCS cannot load the mission). These are fixed for the campaign's life.
 
 ---------------------------------------------------------------------------------------------------
 

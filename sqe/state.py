@@ -157,6 +157,7 @@ class CampaignState:
     a10_variant: str = "A-10C"                     # S103a (Era Equipment): chosen when the campaign is created and never changed; an old save loads as the A-10C / F-14B(U) / Link 16 on it always was (no format change: the loader defaults the three)
     f14_variant: str = "F-14BU"
     link16: bool = True                            # False: no jet is a Link 16 member or donor (no STN codes, no package net, no briefing text)
+    supercarrier: bool = False                     # SUPERCARRIER (XO 2026-12-09): the carrier is the DCS Supercarrier (needs the module), chosen at creation and never changed; an old save is the free Stennis
     campaign_id: str = field(default_factory=_new_campaign_id)
     day: int = 1
     start_hour: int = 8                            # S90 J5b: the hour Day 1 / turn 0 starts (the theatre pack's `start_hour`, fixed when the campaign is created; an old save has none = 8, the Caucasus clock). `clock.use` makes it the current one
@@ -228,7 +229,7 @@ class CampaignState:
         return {
             "format": FORMAT_VERSION, "compat": COMPAT_ERA, "app_version": __version__, "saved": datetime.now().isoformat(timespec="seconds"),
             "name": self.name, "theatre": self.theatre, "level": self.level, "campaign_id": self.campaign_id,
-            "a10_variant": self.a10_variant, "f14_variant": self.f14_variant, "link16": self.link16,
+            "a10_variant": self.a10_variant, "f14_variant": self.f14_variant, "link16": self.link16, "supercarrier": self.supercarrier,
             "day": self.day, "turn": self.turn, "start_hour": self.start_hour, "turn_min": clock.TURN_MIN, "sortie_counter": self.sortie_counter, "status": self.status,
             "start_date": self.start_date, "night_ops": self.night_ops, "pilot": self.pilot,
             "front": self.front, "front_days": self.front_days, "ground": self.ground,
@@ -266,7 +267,7 @@ class CampaignState:
                 campaign_id=d.get("campaign_id", uuid.uuid4().hex[:10]), day=d.get("day", 1), turn=int(d.get("turn", 0)), start_hour=int(d.get("start_hour", 8)),
                 sortie_counter=d.get("sortie_counter", 0), status=d.get("status", "ACTIVE"),
                 start_date=d.get("start_date", "2004-06-12"), night_ops=True, pilot=d.get("pilot", {}),
-                a10_variant=d.get("a10_variant", "A-10C"), f14_variant=d.get("f14_variant", "F-14BU"), link16=bool(d.get("link16", True)),
+                a10_variant=d.get("a10_variant", "A-10C"), f14_variant=d.get("f14_variant", "F-14BU"), link16=bool(d.get("link16", True)), supercarrier=bool(d.get("supercarrier", False)),
                 front=d.get("front", 0), front_days=d.get("front_days", 0))
         s.player = PlayerProfile(**d["player"]) if d.get("player") else None
         s.bases = {k: Base(**{**v, "kind": BaseKind(v["kind"])}) for k, v in d["bases"].items()}

@@ -21,6 +21,9 @@ from .raid_spawns import supply_parts
 from .routes import FT, NM, bearing, dist, offset
 from .strike_tasks import KPH
 
+# SUPERCARRIER (XO 2026-12-09): a campaign that chose the Supercarrier gets the CVN-75 Truman hull. The carrier keeps the campaign's name (Stennis, Eisenhower):
+# only the painted deck number differs. pydcs gives it the same deck as the free CVN-74 (4 spots, 72 planes, 6 helicopters).
+SUPERCARRIER_HULL = ships.CVN_75
 
 # S216: [(pydcs vehicle name, how many)] of one blue Patriot or HAWK: the parts standing by the site's record; without a record, the full set when the old rule
 # (`wanted`, from sams.blue_battery) says one stands, a Patriot with the launchers it says.
@@ -254,14 +257,15 @@ class SiteSpawns:
                                                                                    spacing=sams.BLUE_SPACING_M)
 
     def _place_carrier_group(self, base, tx, ty):
-        """The carrier (legacy free CVN-74: no deck crew) under way with its beacon, ICLS, Link 4 and ACLS, and the cruiser and two escorts station-keeping on it."""
+        """The carrier (the free CVN-74, or the Supercarrier when the campaign chose it) under way with its beacon, ICLS, Link 4 and ACLS, and the cruiser and two escorts station-keeping on it."""
         from . import fleet as _fleet
         o = self.o
         hdg = getattr(self, '_cv_hdg', {}).get(base.id)
         if hdg is None:
             hdg = (bearing(base.x, base.y, tx, ty) + 180) % 360
         pos = mapping.Point(base.x, base.y, self.t)
-        cv = self.m.ship_group(self.usa, base.name, ships.Stennis, pos, heading=hdg)      # legacy free CVN-74: no deck crew
+        hull = SUPERCARRIER_HULL if getattr(self.state, "supercarrier", False) else ships.Stennis      # SUPERCARRIER: the campaign's choice at creation
+        cv = self.m.ship_group(self.usa, base.name, hull, pos, heading=hdg)
         cv.add_waypoint(pos.point_from_heading(hdg, 120 * NM), speed=o.carrier_speed_kts * KPH)
         uid = cv.units[0].id
         p0 = cv.points[0]

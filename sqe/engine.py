@@ -116,10 +116,10 @@ class Session(Merging, SeadTiming):
 
     def new(self, name: str, aircraft: str, level: int, seed: int | None = None, start_date: str | None = None, night_ops: bool = True,
             squadron: str | None = None, theatre: str = "caucasus", tactical_edge: bool = False, tactical_edge_decay: bool = False,
-            a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None) -> None:
+            a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None, supercarrier: bool = False) -> None:
         theatres.use(theatre)
         self.state = new_campaign(name, aircraft, level, theatre=theatre, seed=seed, start_date=start_date, night_ops=night_ops, player_squadron=squadron,
-                                  a10_variant=a10_variant, f14_variant=f14_variant, link16=link16)                  # S103a: Era Equipment (None = the theatre's era values)
+                                  a10_variant=a10_variant, f14_variant=f14_variant, link16=link16, supercarrier=supercarrier)                  # S103a: Era Equipment (None = the theatre's era values)
         self.state.ground["tactical_edge"] = bool(tactical_edge)                                          # S88 R3: the two Tactical Edge switches belong to the campaign (they were app settings copied in on every open)
         self.state.ground["tactical_edge_decay"] = bool(tactical_edge and tactical_edge_decay)            # v0.41.208: the decay needs the edge
         clock.use(self.state.start_hour)
