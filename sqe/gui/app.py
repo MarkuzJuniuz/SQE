@@ -24,6 +24,7 @@ from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
 from .dialogs import NewCampaignDialog, SettingsDialog
 from . import drawer as D
+from .warlog_view import war_log_html
 from .widgets import FrontStrip, MapView, StatCard, StepSpin, TaskingCard, card
 from . import overview_view as V
 
@@ -884,7 +885,7 @@ class LogPage(QWidget):
         self.b_last_report.setVisible(has_report)
 
     def refresh(self, st):
-        self.log.setHtml("<br>".join(reversed(st.log[-300:])))
+        self.log.setHtml(war_log_html(st.log[-300:]))            # WARLOGLOOK: laid out like the after-action report (the same 300-line window)
 
 
 WIN_MAX = (1700, 960)         # v0.41.151 (XO 2026-10-27): the window opens at 90% of the usable screen, at most this big, centered (1080p: about 1700 x 936)

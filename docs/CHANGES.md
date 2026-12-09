@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.835, the War Log reads like the after-action report
+The War Log now has one heading per turn, newest first, with the turn's lines in the order they happened: your own sortie under "Your sortie", each package's result in the report's colours with its details as bullets, then "Overnight" and "Also this turn". Older saves keep their lines; those written before this version show without colours.
+
 ## v0.41.834, after-action reports in the drawer, War Log links
 Skip Turn and the end of an Auto-Skip run now show their after-action report in the sortie drawer instead of a separate window. The War Log page has two links above the log, **Last debrief** and **Last report**, that open them again to read (kept until SQE closes). An Auto-Skip run that follows a flown sortie now ends on the Overview, like a sortie without one.
 

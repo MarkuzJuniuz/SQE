@@ -893,7 +893,7 @@ def apply_debrief(state: CampaignState, manifest: Manifest, data: dict) -> dict:
     out["lines"] += _fleet.apply_debrief(state, manifest, data)             # v0.41.257: ships sunk in the mission (the carrier, its escorts)
     out["kill_log"] = kill_log(manifest, data)
     for ln in out["lines"]:
-        state.note(ln)
+        state.note(ln, "you")                           # WARLOGLOOK: the War Log groups your sortie's lines under "Your sortie"
     if not out["lines"]:
         out["lines"].append("No changes to the campaign.")
     return out

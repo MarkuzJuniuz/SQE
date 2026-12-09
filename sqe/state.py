@@ -123,6 +123,32 @@ def _new_campaign_id() -> str:
     return uuid.uuid4().hex[:10]
 
 
+# WARLOGLOOK (XO 2026-12-09: "make the war log look similar to the theater wide reports"): a war-log line may carry ONE tag right after its stamp, so the War Log can colour
+# a package's result like the after-action report. "{good}" / "{bad}" / "{held}" = a package's result line (succeeded / failed / scrubbed or turned back), "{d}" = a detail
+# line of that package, "{you}" = a line of your own sortie. Example: "[Day 2, 04:00] {good} Strike: destroy X: objective achieved". The save stays a list of strings;
+# every reader goes through `log_parts` / `log_text`. Old saves have no tags (their lines read as before).
+LOG_TAGS = ("good", "bad", "held", "d", "you")
+_LOG_LINE_RE = re.compile(r"^(\[[^\]]*\]) (?:\{(good|bad|held|d|you)\} )?(.*)$", re.S)
+
+
+def log_parts(entry) -> tuple:
+    """A war-log entry -> (stamp, tag, text): "[Day 2, 04:00]", "good" or "", the line itself. An entry with no stamp (or not text) -> ("", "", its text)."""
+    if not isinstance(entry, str):
+        return "", "", str(entry)
+    match = _LOG_LINE_RE.match(entry)
+    if match is None:
+        return "", "", entry
+    return match.group(1), match.group(2) or "", match.group(3)
+
+
+def log_text(entry) -> str:
+    """A war-log entry as plain text, the tag taken out: "[Day 2, 04:00] Strike: destroy X: objective achieved"."""
+    stamp, _tag, text = log_parts(entry)
+    if not stamp:
+        return text
+    return f"{stamp} {text}"
+
+
 @dataclass
 class CampaignState:
     name: str
@@ -171,10 +197,25 @@ class CampaignState:
         from datetime import date, timedelta
         return date.fromisoformat(self.start_date) + timedelta(days=self.day - 1)
 
-    def note(self, text: str) -> None:
+    def note(self, text: str, tag: str = "") -> None:
+        """A war-log line. `tag` (WARLOGLOOK): "good" / "bad" / "held" on a package's result line, "d" on its detail lines, "you" on your sortie's lines; see `log_parts`."""
         from . import clock
         m = clock.minute(self.turn) % clock.DAY_MIN                    # v0.41.337: [day N HHMM] (the clock's day, so a note written as the clock crosses midnight belongs to the new day)
-        self.log.append(f"[Day {clock.day_of(self.turn)}, {m // 60:02d}:{m % 60:02d}] {text}")          # S129: "[Day 1, 12:00]", the header's form (an old save's "[day 1 1200]" is mapped on load)
+        stamp = f"[Day {clock.day_of(self.turn)}, {m // 60:02d}:{m % 60:02d}]"          # S129: "[Day 1, 12:00]", the header's form (an old save's "[day 1 1200]" is mapped on load)
+        if tag in LOG_TAGS:
+            self.log.append(f"{stamp} {{{tag}}} {text}")
+        else:
+            self.log.append(f"{stamp} {text}")
+
+    def tag_log(self, index: int, tag: str) -> None:
+        """WARLOGLOOK: give the war-log line at `index` its tag, after the fact (a line that already has one, or is not a stamped text line, is left as it is)."""
+        entry = self.log[index]
+        if not isinstance(entry, str) or tag not in LOG_TAGS:
+            return
+        stamp, old_tag, text = log_parts(entry)
+        if old_tag or not stamp:
+            return
+        self.log[index] = f"{stamp} {{{tag}}} {text}"
 
     def enemy_air_at(self, asset_id: str):
         return next((w for w in self.enemy_air if w.base_asset_id == asset_id), None)
