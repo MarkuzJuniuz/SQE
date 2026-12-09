@@ -89,7 +89,7 @@ The campaign runs in **4-hour turns**, six a day, starting on Day 1 at 08:00 (Ca
 packages for both sides; whatever you do not fly is settled by the war simulation. The packages launch in four waves, an hour
 apart, so the start times on the Missions tab are spread over the turn's four hours (about four clusters).
 
-1. **Missions** tab (or **Choose your missions** on the Overview, whose top card says how many packages this turn has and how many you can fly): pick a tasking, then press **FLY** on the row of the flight you want to fly (green rows). SQE writes
+1. **Missions** tab (or **Choose Your Mission** on the Overview, whose top card says how many packages this turn has and how many you can fly): pick a tasking, then press **FLY** on the row of the flight you want to fly (green rows). SQE writes
    `SQE_Sortie.miz` and opens the **waiting window**. Base, carrier, tanker and AWACS cover patrols are planned each turn and
    are AI-only. Red raids on your fields, supply sites and troops are listed as "Intercept" jobs with a red border.
    What a raid carries follows its target (runway-piercing bombs on a runway, cluster bombs on troops, anti-radiation missiles

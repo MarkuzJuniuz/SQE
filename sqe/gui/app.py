@@ -913,7 +913,7 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(page); b.clicked.connect(show_this_page)
             if i == 1:
                 self.nav_missions = b
-        # OVERVIEW-CLEAN: the tasking card's "Choose your missions" button does what the left nav's Missions button does, nothing more
+        # OVERVIEW-CLEAN: the tasking card's "Choose Your Mission" button does what the left nav's Missions button does, nothing more
         def show_missions_page():
             self.stack.setCurrentIndex(1)
             self.nav_missions.setChecked(True)
