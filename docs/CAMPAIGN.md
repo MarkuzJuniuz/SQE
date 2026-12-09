@@ -448,7 +448,7 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   scripted. The mission is otherwise the same whether the AI or a person flies it: job, package, loadout, timing, route
   shape.
 * The mission hook writes an `SQE_state.json` of what happened: aircraft lost and landed, ground units destroyed, where bombs
-  fell, runway hits. **Accept results** applies exactly that to the war; **Abort** discards the sortie.
+  fell, runway hits. **Accept Results** applies exactly that to the war; **Abort Sortie** discards the sortie.
 * **A red raid in your mission** is scored from what its target lost (your air-defence units, the buildings of a supply site, a garrison's or your
   troops' vehicles, the hits on a runway), not from how many attackers survived: bombers shot down after their missiles left can still have cost you,
   and a raid that got through and hit nothing costs you nothing there. Only what the mission cannot count (aircraft parked on a raided field, hits on

@@ -22,7 +22,8 @@ from ..packages import PackageBuilder, folded_n_def
 from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
-from .dialogs import DayResolvedDialog, DebriefDialog, NewCampaignDialog, SettingsDialog, WaitingDialog
+from .dialogs import DayResolvedDialog, NewCampaignDialog, SettingsDialog
+from . import drawer as D
 from .widgets import FrontStrip, MapView, StatCard, StepSpin, TaskingCard, card
 from . import overview_view as V
 
@@ -408,8 +409,6 @@ class MissionsPage(QWidget):
         self.body = QWidget(); self.bl = QVBoxLayout(self.body); self.bl.setContentsMargins(0, 0, 6, 0); self.bl.setSpacing(8)
         self.scroll.setWidget(self.body); L.addWidget(self.scroll, 1)
         self.note = QLabel("Press FLY on your flight. Push time, TOT and the briefing are built when you do."); self.note.setObjectName("small"); L.addWidget(self.note)
-        self.resume = QPushButton("Resume sortie in progress"); self.resume.setObjectName("fly"); self.resume.hide(); L.addWidget(self.resume)
-        self.resume.clicked.connect(win.wait_for_results)
         self.skip = QPushButton("Skip Turn"); self.skip.setToolTip(f"Stand down for this turn ({clock.TURN_MIN // 60} hours): this turn's packages are resolved by the war simulation and the clock moves on {clock.TURN_MIN // 60} hours. A night with no night flying is resolved for you.")
         self.skip.clicked.connect(win.skip_turn)
         L.addWidget(self.skip, 0, Qt.AlignRight)                      # S23 (XO 2026-11-11): the Skip Turn button stands alone again (v0.41.364 look)
@@ -472,7 +471,7 @@ class MissionsPage(QWidget):
             self.lst.blockSignals(True); self.lst.clear(); self.lst.blockSignals(False)
             self.pkgs = []; self.members = {}
             self.day.setText(f"{st.campaign_date().strftime('%d %b %Y').upper()}  -  Day {st.day}  -  the war is over")
-            self.resume.setVisible(False); self.skip.setEnabled(False); self.note.hide(); self.auto_box.hide()
+            self.skip.setEnabled(False); self.note.hide(); self.auto_box.hide()
             self._clear_body()
             lab, text = posture.posture(st)
             self.bl.addWidget(self._label(lab, "title"))
@@ -511,7 +510,6 @@ class MissionsPage(QWidget):
                 it.setForeground(QColor(theme.DIM))
             self.lst.addItem(it)
         self.lst.blockSignals(False)
-        self.resume.setVisible(bool(st.pending))
         self.skip.setEnabled(st.status == "ACTIVE" and not getattr(self.win, "_auto_busy", False))
         if self.pkgs and any(sess.flyable(p) for p in self.pkgs):
             row = next((i for i, p in enumerate(self.pkgs) if p.number == keep), 0) if keep is not None else 0
@@ -911,6 +909,8 @@ class MainWindow(QMainWindow):
                 self.stack.setCurrentIndex(k)
 
             self.stack.addWidget(page); b.clicked.connect(show_this_page)
+            if i == 0:
+                self.nav_overview = b
             if i == 1:
                 self.nav_missions = b
         # OVERVIEW-CLEAN: the tasking card's "Open the Tasking Order" button does what the left nav's Missions button does, nothing more
@@ -923,6 +923,7 @@ class MainWindow(QMainWindow):
         st_btn = QPushButton("Settings"); st_btn.clicked.connect(self.settings); sl.addWidget(st_btn)
         vl = QLabel(f"v{__version__}"); vl.setObjectName("small"); sl.addWidget(vl)
         main = QVBoxLayout(); main.setContentsMargins(22, 18, 22, 18); main.setSpacing(14); lay.addLayout(main, 1)
+        self.main_layout = main
         hdr = QHBoxLayout(); main.addLayout(hdr)
         self.h_title = QLabel(); self.h_title.setObjectName("title"); hdr.addWidget(self.h_title)
         self.pills = [QLabel() for _ in range(5)]
@@ -948,6 +949,10 @@ class MainWindow(QMainWindow):
             p.setObjectName("pill"); ir.addWidget(p, 0, Qt.AlignRight)
         main.addWidget(self.intel); self.intel.hide()
         main.addWidget(self.stack, 1)
+        # SORTIEDRAWER (XO 2026-12-09): the sortie, its debrief and the sortie's after-action report live in a fold-away drawer over the right of the window
+        self.drawer = D.SortieDrawer(root)
+        self.drawer.tab_shown.connect(self._drawer_tab_shown)
+        self._drawer_state = None
         self._menus()
         QApplication.instance().installEventFilter(self)                                    # v0.41.151: developer secret Ctrl+Space (see eventFilter)
 
@@ -1147,7 +1152,7 @@ class MainWindow(QMainWindow):
             server_up = ok
             if not ok:
                 QMessageBox.warning(self, "DCS server", "The sortie is built, but the local DCS server did not start:\n\n" + text
-                                    + "\n\nThe sortie has a client slot, so it cannot be flown in single player. Fix the problem above and press Abort mission, then Fly again; "
+                                    + "\n\nThe sortie has a client slot, so it cannot be flown in single player. Fix the problem above and press Abort Sortie in the sortie drawer, then Fly again; "
                                     + "or turn the server option off in Settings and Fly again.")
         # S255 (experimental): start DCS into the sortie (single player straight to the briefing, or joined to the local server)
         if getattr(sess.settings, "dcs_auto_launch", False) and server_up:
@@ -1159,7 +1164,8 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "Launch DCS", text)
             elif warning:
                 QMessageBox.information(self, "Launch DCS", text + "\n\n" + warning)
-        self.refresh_all(); self.wait_for_results()
+        self.refresh_all()
+        self.drawer.open_drawer()                                 # SORTIEDRAWER: FLY opens the drawer on the new sortie (refresh_all put it there)
 
     def eventFilter(self, obj, ev):
         """Developer secret (XO 2026-10-27): Ctrl+Space skips a turn (v0.41.337; it skipped the day), in AI-Test only (v0.41.154). Done here and not as a QShortcut because a list or text box that has the focus (the Missions
@@ -1272,6 +1278,9 @@ class MainWindow(QMainWindow):
                 msg += "\n\nThe sortie you built and have not finished will be discarded."
             if QMessageBox.question(self, "Skip Turn", msg) != QMessageBox.Yes:
                 return
+        # SORTIEDRAWER: a pending sortie is discarded by the skip (refresh_all empties its panel); an unread debrief or report goes too (its lines are in the War Log)
+        self._after_sortie = None
+        self.drawer.clear()
         before = sess.state.status
         stand_ok, night_ok, hours = self.p_miss.auto_options()
         if not (stand_ok or night_ok):                           # S23: Crew Rest follows a FLOWN sortie only, so on its own the button is a plain one-turn skip
@@ -1295,28 +1304,121 @@ class MainWindow(QMainWindow):
         self._auto_target = t0 + AUTOSKIP_MAX_TURNS
         QTimer.singleShot(0, self._auto_tick)
 
-    def wait_for_results(self):
-        dlg = WaitingDialog(self.session, self); r = dlg.exec()
-        if r == QDialog.Accepted and dlg.data is not None:
-            before = self.session.state.status
-            t0 = self.session.state.turn                          # S23: the turn the sortie was flown in (Crew Rest counts from it)
-            stand_ok, night_ok, hours = self.p_miss.auto_options()
-            out = self.session.apply(dlg.data); self.refresh_all(); DebriefDialog(out, self.session.state, self).exec(); self.refresh_all()
-            if stand_ok or night_ok or hours is not None:         # S23: an auto-skip run follows the sortie: ONE report (the night `apply` resolved + every skipped turn + the stop reason)
-                self._auto_start(before, out.get("night") or [], t0, t0 + hours * 60 // clock.TURN_MIN if hours is not None else None, stand_ok, night_ok, goto_missions=True)
-                return
-            if out.get("night"):                                  # v0.41.337: the flown turn was the last of the day: the night after it was resolved for you
-                DayResolvedDialog(out["night"], self).exec()
-            self._ending_popup(before)
-            self.stack.setCurrentIndex(1); self.nav_missions.setChecked(True)
-        elif r == 2:
-            self.session.abort(); self.refresh_all()
-        else:
+    # ---- the sortie drawer (SORTIEDRAWER, XO 2026-12-09) ---------------------------------------------------------------------------
+    _after_sortie = None                      # what the debrief's Continue needs: the status before, the flown turn, the Auto-Skip options read at Accept, the applied results
+    _report_before = "ACTIVE"                 # the status before the sortie, for the night report's Continue
+
+    def _drawer_tab_shown(self, on: bool):
+        """While the folded tab shows, the page column keeps a right margin as wide as the tab, so the tab never covers a card."""
+        right = 22
+        if on:
+            right = D.TAB_WIDTH + D.TAB_GAP + 12
+        self.main_layout.setContentsMargins(22, 18, right, 18)
+
+    def _sync_drawer(self):
+        """refresh_all calls this, so the drawer follows the campaign. Another campaign loaded (or a new one): the drawer empties. A pending sortie with no panel of its own
+        (SQE started or a campaign opened with a sortie built): a sortie panel, folded. No pending sortie but a sortie panel still there (skipped, aborted): empty.
+        A debrief or a report stays until its Continue."""
+        st = self.session.state
+        if st is not self._drawer_state:
+            self._drawer_state = st
+            self._after_sortie = None
+            self.drawer.clear()
+        if st is None:
+            return
+        pending = st.pending
+        if pending:
+            same_sortie = self.drawer.has(D.SortiePanel) and self.drawer.panel.built_at == pending.get("built_at")
+            if not same_sortie:
+                self._new_sortie_panel()
+                self.drawer.fold()
+        elif self.drawer.has(D.SortiePanel):
+            self.drawer.clear()
+
+    def _new_sortie_panel(self):
+        """The pending sortie into the drawer (it replaces an unread debrief: its lines are in the War Log). The drawer keeps its open / folded look."""
+        self._after_sortie = None
+        panel = D.SortiePanel(self.session)
+        panel.accepted.connect(self._sortie_accepted)
+        panel.aborted.connect(self._sortie_aborted)
+
+        # the panel's state (waiting, in flight, results ready) and its airborne figure go to the drawer's header and folded tab
+        def follow_panel_state():
+            self.drawer.set_state(panel.state, panel.figure)
+
+        panel.changed.connect(follow_panel_state)
+        self.drawer.set_panel(panel, panel.state)
+        self.drawer.set_state(panel.state, panel.figure)
+
+    def _sortie_accepted(self, data):
+        """Accept Results: apply the sortie, then the debrief in the drawer (open). Its Continue goes on in _debrief_continued."""
+        sess = self.session
+        if sess.state is None or sess.state.pending is None:
+            return
+        before = sess.state.status
+        t0 = sess.state.turn                                       # S23: the turn the sortie was flown in (Crew Rest counts from it)
+        stand_ok, night_ok, hours = self.p_miss.auto_options()
+        try:
+            out = sess.apply(data)
+        except Exception:
+            QMessageBox.critical(self, "Could not apply the results", traceback.format_exc())
+            self.drawer.clear()
             self.refresh_all()
+            return
+        self._after_sortie = {"before": before, "t0": t0, "stand_ok": stand_ok, "night_ok": night_ok, "hours": hours, "out": out}
+        panel = D.DebriefPanel(out, sess.state)
+        panel.continued.connect(self._debrief_continued)
+        self.drawer.set_panel(panel, D.STATE_DEBRIEF, unread=True)
+        self.drawer.open_drawer()
+        self.refresh_all()
+
+    def _debrief_continued(self):
+        after = self._after_sortie
+        self._after_sortie = None
+        if after is None:
+            self.drawer.clear()
+            return
+        out = after["out"]
+        before = after["before"]
+        t0 = after["t0"]
+        hours = after["hours"]
+        if after["stand_ok"] or after["night_ok"] or hours is not None:
+            # S23: an auto-skip run follows the sortie: ONE report (the night `apply` resolved + every skipped turn + the stop reason)
+            self.drawer.clear()
+            rest_until = None
+            if hours is not None:
+                rest_until = t0 + hours * 60 // clock.TURN_MIN
+            self._auto_start(before, out.get("night") or [], t0, rest_until, after["stand_ok"], after["night_ok"], goto_missions=True)
+            return
+        if out.get("night"):
+            # v0.41.337: the flown turn was the last of the day: the night after it was resolved for you; its report in the drawer
+            self._report_before = before
+            panel = D.ReportPanel(out["night"])
+            panel.continued.connect(self._night_report_continued)
+            self.drawer.set_panel(panel, D.STATE_REPORT, unread=True)
+            self.drawer.open_drawer()
+            return
+        self._sortie_done(before)
+
+    def _night_report_continued(self):
+        self._sortie_done(self._report_before)
+
+    def _sortie_done(self, before: str):
+        """The end of a flown sortie: the drawer empties, the war's ending box if this sortie ended it, then the Overview (the new tasking card)."""
+        self.drawer.clear()
+        self._ending_popup(before)
+        self.stack.setCurrentIndex(0)
+        self.nav_overview.setChecked(True)
+
+    def _sortie_aborted(self):
+        self.session.abort()
+        self.drawer.clear()
+        self.refresh_all()
 
     # ---- refresh ----------------------------------------------------------------------------------------------------------
     def refresh_all(self):
         st = self.session.state
+        self._sync_drawer()
         if not st:
             self.h_title.setText("No campaign loaded"); return
         for p in (self.p_over, self.p_forces, self.p_pilot, self.p_log):
@@ -1326,7 +1428,7 @@ class MainWindow(QMainWindow):
         self.h_title.setText(st.name)
         for pill, txt in zip(self.pills, (st.campaign_date().strftime("%d %b %Y").upper(), self.session.turn_label(), LEVELS[st.level].name, name, st.player.aircraft)):
             pill.setText(txt)
-        self.banner.setText({"ACTIVE": "Sortie pending" if st.pending else "", "VICTORY": "VICTORY", "DEFEAT": "DEFEAT"}[st.status])
+        self.banner.setText({"ACTIVE": "", "VICTORY": "VICTORY", "DEFEAT": "DEFEAT"}[st.status])          # SORTIEDRAWER: no "Sortie pending" pill, the drawer's tab shows it
         self.banner.setVisible(bool(self.banner.text()))
         from .. import bombers as _bombers
         it = _bombers.intel(st) if st.status == "ACTIVE" else None          # S115: the staged carrier raid's intelligence pickup (None: no banner, no space)

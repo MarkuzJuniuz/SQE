@@ -17,6 +17,7 @@ from . import theme
 from ..textcase import title_case as _tc          # S128
 from .. import debrief as DB
 from .widgets import StepSpin, card
+from .drawer import ReportPanel
 
 
 def _browse(parent, line: QLineEdit, title: str):
@@ -260,7 +261,7 @@ class SettingsDialog(QDialog):
         hint(v, "Packages that start inside the time windows below fly in the same mission (AI-flown, one shared ground world and support), wherever their target is, "
                 "nearest to your target first. The unit limit counts the whole mission: over it, the furthest packages are left out first (a Fighter Sweep stays while a package it "
                 "covers stays). Your own package and the ground war round your target get the unit budget before the others, so a crowded mission is built up to three times and "
-                "takes longer. The waiting window shows the unit count so you can compare performance.")
+                "takes longer. The sortie drawer shows the unit count so you can compare performance.")
         self.mrad = StepSpin(); self.mrad.setRange(10, 150); self.mrad.setSingleStep(5); self.mrad.setSuffix(" nm"); self.mrad.setValue(int(getattr(settings, "target_area_radius_nm", 15)))
         row(v, "Target Area Radius", self.mrad)
         hint(v, "The area round your target where the supply sites and the ground war are built, where earlier strikes show as ruins, and whose packages are listed "
@@ -574,196 +575,15 @@ class SettingsDialog(QDialog):
         self.s.save(); self.accept()
 
 
-class WaitingDialog(QDialog):
-    """FLY opens this. It polls SQE_state.json and shows live casualties for both sides."""
-    def __init__(self, session, parent=None):
-        super().__init__(parent); self.sess = session; self.data = None; self.manual = None
-        self.setWindowTitle("Sortie In Progress"); self.setMinimumSize(760, 400)
-        p = session.state.pending; tl = p["timeline"]
-        lay = QVBoxLayout(self); lay.setSpacing(12)
-        t = QLabel("Sortie In Progress"); t.setObjectName("title"); lay.addWidget(t)
-        self.overall = QLabel(""); self.overall.setObjectName("h2"); self.overall.setVisible(False)         # S77: IN FLIGHT / ALL RECOVERED (set by _poll); S98b: sits above "Last update", hidden while empty
-        info = card(); lay.addWidget(info)
-        il = info.layout()
-        if p.get("server"):                                     # S161b: the sortie runs on the local DCS dedicated server
-            how_to_join = QLabel("The sortie runs on your <b>local DCS server</b> and waits for you. Start DCS, <b>Multiplayer</b>, connect to <b>127.0.0.1:10308</b> "
-                                 "(no password) and take the only client slot (your flight lead).")
-        else:
-            how_to_join = QLabel(f"Mission file: <b>SQE_Sortie.miz</b> in your DCS Missions folder. Start DCS, open it from the Missions list, and fly.")
-        how_to_join.setWordWrap(True)                          # a label is one line unless told to wrap: the long text was cut at the card edge
-        il.addWidget(how_to_join)
-        pd = p.get("package_dict", {}); cn = p.get("counts") or {}
-        il.addWidget(QLabel(f"Mission start <b>{pd.get('start', '')}</b> local   |   {cn.get('groups', '?')} groups, {cn.get('units', '?')} units"))
-        il.addWidget(QLabel(f"Launch {tl['launch']}   |   Marshal {tl['marshal']}   |   <b>PUSH {tl['push']}</b>   |   <b>TOT {tl['tot']}</b>   |   Egress {tl['egress']}"))
-        self._notes = list(p.get("warnings") or [])             # XO 2026-11-15: the build notes sit behind a Notes button (a popup), not in the card
-        if self._notes:
-            self.b_notes = QPushButton(f"Notes ({len(self._notes)})"); self.b_notes.setStyleSheet(f"color:{theme.AMBER};")
-            self.b_notes.clicked.connect(self._show_notes); il.addWidget(self.b_notes, 0, Qt.AlignLeft)
-        self.status = QLabel("Waiting for DCS results..."); self.status.setObjectName("h2")        # S98b: placed above "Last update" below
-        self.ptbl = QTableWidget(0, 2); self.ptbl.setHorizontalHeaderLabels(["Package", "Status"])         # S87: one row per package, its phase and result (set by _status_lines)
-        self.ptbl.verticalHeader().setVisible(False); self.ptbl.setEditTriggers(QTableWidget.NoEditTriggers); self.ptbl.setSelectionMode(QTableWidget.NoSelection)
-        self.ptbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch); self.ptbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.ptbl.setWordWrap(True); self.ptbl.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded); self.ptbl.setVerticalScrollMode(QTableWidget.ScrollPerPixel); self._fill_packages([]); lay.addWidget(self.ptbl, 100)       # S98b: blank until DCS answers; the package table sits right after the info card and takes its rows, a spacer takes the spare height so everything below stays anchored to the bottom (a short window squeezes the table to PKG_MIN_H and it scrolls)
-        lay.addWidget(self.status); lay.addWidget(self.overall)          # S98b: mission status stacked just above "Last update"
-        self.last = QLabel(""); self.last.setObjectName("small"); lay.addWidget(self.last)
-        row = QHBoxLayout()
-        self.b_man = QPushButton("Manually Submit..."); self.b_abort = QPushButton("Abort mission"); self.b_abort.setObjectName("danger")
-        self.b_ok = QPushButton("Accept results"); self.b_ok.setObjectName("good"); self.b_ok.setEnabled(False)
-        row.addWidget(self.b_man); row.addWidget(self.b_abort); row.addStretch(1); row.addWidget(self.b_ok); lay.addLayout(row)
-        self.b_man.clicked.connect(self._manual); self.b_abort.clicked.connect(self._abort); self.b_ok.clicked.connect(self.accept)
-        self.timer = QTimer(self); self.timer.timeout.connect(self._poll); self.timer.start(1000); self._dots = 0
-        self._poll(); self._fitted = True; self.layout().activate(); self.resize(self.width(), self.sizeHint().height())
-
-    PKG_ROWS = 5                    # the table is as tall as this many objectives; more scroll
-
-    def _show_notes(self):
-        """The build notes in a popup under the Notes button; a click outside closes it. No layout change."""
-        pop = QFrame(self, Qt.Popup); pop.setObjectName("card"); pl = QVBoxLayout(pop)
-        for n in self._notes:
-            lb = QLabel(n); lb.setWordWrap(True); lb.setStyleSheet(f"color:{theme.AMBER};"); lb.setMaximumWidth(self.width() - 80); pl.addWidget(lb)
-        pop.adjustSize(); pop.move(self.b_notes.mapToGlobal(self.b_notes.rect().bottomLeft())); pop.show()
-        self._pop = pop
-
-    def _fill_packages(self, rows):
-        self.ptbl.setRowCount(len(rows))
-        for i, r in enumerate(rows):
-            for j, v in enumerate((r["name"], r["text"])):
-                it = QTableWidgetItem(v); it.setTextAlignment(Qt.AlignLeft | Qt.AlignTop); self.ptbl.setItem(i, j, it)       # XO 2026-11-15: text at the top of its cell when a row wraps
-        self.ptbl.resizeRowsToContents()
-        hh = self.ptbl.horizontalHeader().height(); rh = [self.ptbl.rowHeight(i) for i in range(len(rows))]
-        need = hh + sum(rh[: self.PKG_ROWS]) + max(0, self.PKG_ROWS - len(rows)) * self.ptbl.verticalHeader().defaultSectionSize() + (4 if len(rows) > self.PKG_ROWS else 20)    # exactly five rows when there are more (the rest scroll, bar only when needed); room for five while fewer are listed
-        if self.ptbl.height() != need:
-            self.ptbl.setFixedHeight(need)
-            if self.isVisible() or getattr(self, "_fitted", False):
-                self.layout().activate(); self.resize(self.width(), self.sizeHint().height())          # the window is as tall as its content needs, no taller
-
-    def _status_lines(self, data):
-        """S77: the objective lines and the overall line, read-only from the hook's state file (nothing in the campaign changes; Accept stays the authority).
-        The hook rewrites the file every 30 s and on every kill / loss / landing, so these change at most that often."""
-        st = self.sess.state; man = self.sess.manifest(); pend = st.pending or {}
-        start = (pend.get("package_dict") or {}).get("start", "00:00")
-        self._fill_packages(DB.package_rows(st, man, data, pend))
-        fs = DB.flight_status(st, man, data, pend)
-        if fs["total"] and fs["airborne"] == 0:
-            self.overall.setText("ALL RECOVERED, safe to exit"); self.overall.setStyleSheet(f"color:{theme.GREEN}; font-weight:bold;")
-        elif fs["total"] and not data.get("mission_ended"):
-            nxt = f", next event TOT {DB._clock_hm(start, fs['next_tot_s'])}" if fs["next_tot_s"] is not None else ""
-            self.overall.setText(f"IN FLIGHT: {fs['airborne']} of {fs['total']} friendly aircraft airborne{nxt}"); self.overall.setStyleSheet("font-weight:bold;")
-        else:
-            self.overall.setText("")
-        self.overall.setVisible(bool(self.overall.text()))
-
-    def _poll(self):
-        status, data, t = self.sess.poll(self.manual)
-        self._dots = (self._dots + 1) % 4
-        if status == "ok":
-            self.data = data; self.b_ok.setEnabled(True)
-            try:
-                self._status_lines(data)
-            except Exception:                                   # a status line must never break the waiting window
-                pass
-            if data.get("mission_ended"):
-                self.status.setText("Mission ended. Review the numbers, then Accept."); self.status.setStyleSheet(f"color:{theme.GREEN};")
-            else:
-                self.status.setText("Sortie underway" + "." * self._dots)
-            self.last.setText(f"Last update from DCS: {time.strftime('%H:%M:%S')}  (mission time {int(data.get('time', 0)) // 60} min)")
-        elif status == "mismatch":
-            self.status.setText("Found a results file, but it belongs to a different sortie or campaign. Waiting...")
-        else:
-            self.status.setText("Waiting for DCS results" + "." * self._dots)
-
-    def _manual(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Select SQE_state.json", str(self.sess.settings.sqe_dir), "State (*.json)")
-        if not f:
-            return
-        status, data, t = self.sess.load_manual(f)
-        if status == "mismatch" and QMessageBox.question(self, "Different sortie",
-                "That file is for a different sortie or campaign. Use it anyway?") != QMessageBox.Yes:
-            return
-        if status in ("none", "busy"):
-            QMessageBox.warning(self, "Cannot read file", "That file could not be read."); return
-        if status == "mismatch":
-            self.data = data
-        else:
-            self.manual = f
-        self.timer.stop(); self.data = data; self.b_ok.setEnabled(True)
-        self.status.setText("Using the file you selected. Press Accept.")
-        if t:
-            self._fill(t)
-
-    def _abort(self):
-        if QMessageBox.question(self, "Abort mission", "Discard this sortie? The campaign stays unchanged.") == QMessageBox.Yes:
-            self.timer.stop(); self.done(2)
-
-    def reject(self):          # closing the window keeps the sortie pending; Debrief via the Missions page
-        self.timer.stop(); super().reject()
-
-
-def _hm(s: str) -> int:
-    h, m = str(s).split(":")[:2]
-    return int(h) * 60 + int(m)
-
-
 class DayResolvedDialog(QDialog):
-    """v0.41.208 (XO): what Skip Turn did, fully described: one block per package (the war simulation's own result lines), scrollable.
-    v0.41.337 (Phase 3): it is labelled by turn and takes several turns: `turns` is [{"label": "Day 1, 20:00", "results": [...]}, ...].
-    S21 (XO 2026-11-11): the AFTER-ACTION REPORT of every skip, one dialog per run. `reason` (why an auto-skip stopped) is its header line.
-    The report is a plain list of every simulated event, all shown at once in one QTextBrowser (it scrolls by itself, starts at the top; the animation was dropped)."""
+    """The after-action report in a window of its own (Skip Turn, the end of an Auto-Skip run). SORTIEDRAWER: its content is `drawer.ReportPanel`; the sortie's own
+    reports are shown in the drawer instead."""
     def __init__(self, turns: list, parent=None, reason: str = ""):
-        super().__init__(parent); self.setWindowTitle("After-Action Report"); self.setMinimumSize(980, 480)       # S133 (XO 2026-11-20): wide enough that a result line does not wrap
-        lay = QVBoxLayout(self); lay.setSpacing(12)
-        results = [r for t_ in turns for r in t_.get("results", [])]
-        t = QLabel(f"{turns[0]['label']} resolved" if len(turns) == 1 else f"{turns[0]['label']} to {turns[-1]['label']}: {len(turns)} turns resolved"); t.setObjectName("title"); lay.addWidget(t)
-        if reason:
-            rl = QLabel(html.escape(reason)); rl.setObjectName("h2"); rl.setWordWrap(True); lay.addWidget(rl)
-        ok = sum(1 for r in results if r.get("success")); scr = sum(1 for r in results if r.get("scrubbed")); held = sum(1 for r in results if r.get("held"))
-        bits = [f"{ok} succeeded", f"{len(results) - ok - scr - held} failed"] + ([f"{held} turned back at the SAM gate"] if held else []) + ([f"{scr} scrubbed for weather"] if scr else [])
-        sub = QLabel(f"The war simulation resolved {len(results)} package{'s' if len(results) != 1 else ''}: " + ", ".join(bits) + "."); sub.setWordWrap(True); sub.setObjectName("dim"); lay.addWidget(sub)
-        self.body = QTextBrowser(); lay.addWidget(self.body, 1)
-        h = []
-        for t_ in turns:
-            if len(turns) > 1:                                            # a run or a night: one header per turn, so the long log reads turn by turn
-                h.append(f"<h3 style='margin-bottom:2px'>{html.escape(t_['label'])}</h3>")
-            if not t_.get("results"):
-                h.append(f"<p style='color:{theme.DIM}'>Nothing was tasked this turn.</p>")
-            for r in t_.get("results", []):
-                ln = r.get("lines") or [r.get("objective", "?")]
-                col = theme.GREEN if r.get("success") else theme.AMBER if (r.get("scrubbed") or r.get("held")) else theme.RED
-                detail = ("<ul style='margin-top:2px;margin-bottom:0'>" + "".join(f"<li style='margin:0 0 0 -30px;'>{html.escape(x.strip())}</li>" for x in ln[1:]) + "</ul>") if ln[1:] else ""     # S133: a bullet per detail line (the bullet carries the indent, a wrapped line stays under its own bullet); nothing when a result has no detail lines
-                h.append(f"<p style='margin-bottom:0'><b style='color:{col}'>{html.escape(ln[0])}</b></p>{detail}<p style='margin:0'></p>")
-        self.body.setHtml("".join(h) or "<p>Nothing was tasked.</p>")
-        bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(self.reject)
-        btn = bb.button(QDialogButtonBox.Close); btn.setText("Continue"); btn.setObjectName("primary"); btn.clicked.connect(self.accept); lay.addWidget(bb)
-
-
-class DebriefDialog(QDialog):
-    def __init__(self, out: dict, state, parent=None):
-        super().__init__(parent); self.setWindowTitle("Debrief"); self.setMinimumSize(820, 680)
-        lay = QVBoxLayout(self); lay.setSpacing(12)
-        t = QLabel("Debrief"); t.setObjectName("title"); lay.addWidget(t)
-        if out["status"] != "ACTIVE":
-            b = QLabel("CAMPAIGN VICTORY" if out["status"] == "VICTORY" else "CAMPAIGN LOST"); b.setObjectName("h2")
-            b.setStyleSheet(f"color:{theme.GREEN if out['status'] == 'VICTORY' else theme.RED}; font-size:15pt;"); lay.addWidget(b)
-        c = card(); lay.addWidget(c)
-        story = QLabel(out["story"].replace("\n", "<br>")); story.setWordWrap(True); story.setStyleSheet("font-size:10.5pt;")
-        c.layout().addWidget(story)
-        pi = out.get("pilot") or {}
-        if pi:
-            pl = QLabel(f"Your log: {pi['flight_s'] // 60} min airborne, {pi['ka']} air / {pi['kg']} ground / {pi['ks']} ship kills credited to you.")
-            pl.setObjectName("dim"); lay.addWidget(pl)
-        h = QLabel("Results of Your Sortie"); h.setObjectName("h2"); lay.addWidget(h)
-        tb = QTextBrowser(); tb.setMaximumHeight(130)
-        tb.setHtml("<br>".join(out["lines"]) + (f"<br><span style='color:{theme.DIM}'>(Mission end event not seen: results are from the last checkpoint.)</span>" if not out["ended"] else ""))
-        lay.addWidget(tb)
-        if out.get("kill_log"):
-            h = QLabel("Kill Log"); h.setObjectName("h2"); lay.addWidget(h)
-            kb = QTextBrowser(); kb.setMaximumHeight(130)
-            kb.setHtml("<br>".join(k.replace("&", "&amp;").replace("<", "&lt;") for k in out["kill_log"])); lay.addWidget(kb)
-        h = QLabel("Meanwhile, Elsewhere in the Theatre"); h.setObjectName("h2"); lay.addWidget(h)
-        mw = QTextBrowser()
-        mw.setHtml("<br>".join(("<b>" + ln + "</b>") if i == 0 else ln for r in out["meanwhile"] for i, ln in enumerate(r["lines"])) or "Nothing else was tasked.")
-        lay.addWidget(mw, 1)
-        d = QLabel(f"Day {state.day} begins. A new tasking order is ready."); d.setObjectName("dim"); lay.addWidget(d)
-        bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(self.reject); bb.accepted.connect(self.accept)
-        btn = bb.button(QDialogButtonBox.Close); btn.setText("Continue"); btn.setObjectName("primary")
-        btn.clicked.connect(self.accept); lay.addWidget(bb)
+        super().__init__(parent)
+        self.setWindowTitle("After-Action Report")
+        # S133 (XO 2026-11-20): wide enough that a result line does not wrap
+        self.setMinimumSize(980, 480)
+        lay = QVBoxLayout(self)
+        self.panel = ReportPanel(turns, self, reason=reason)
+        self.panel.continued.connect(self.accept)
+        lay.addWidget(self.panel)

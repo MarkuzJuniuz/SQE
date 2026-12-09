@@ -348,8 +348,27 @@ def check_main_window():
     for i in range(w.stack.count()):
         w.stack.setCurrentIndex(i)
         app.processEvents()
+    # SORTIEDRAWER: a built sortie sits in the drawer; Accept Results applies it once and shows the debrief there; Continue empties the drawer
+    from sqe.gui import drawer as D
+    s = w.session
+    pk = first_flyable(s)
+    assert pk is not None, "nothing to fly"
+    s.fly(pk.number, s.flyable(pk)[0].id)
+    w.refresh_all()
+    assert w.drawer.has(D.SortiePanel), "a built sortie is in the drawer"
+    sorties0 = (s.state.pilot or {}).get("sorties", 0)
+    status, _got = fake_debrief(s)
+    assert status == "ok", status
+    w.drawer.panel._poll()
+    w.drawer.panel.b_ok.click()
+    assert s.state.pending is None and s.state.pilot["sorties"] == sorties0 + 1, "Accept Results applied the sortie once"
+    assert w.drawer.has(D.DebriefPanel), "the debrief is in the drawer"
+    w.drawer.panel.b_continue.click()
+    if w.drawer.has(D.ReportPanel):
+        w.drawer.panel.b_continue.click()
+    assert w.drawer.panel is None, "Continue empties the drawer"
     w.hide()                                                  # not close(): a save prompt would wait for a click
-    print(f"[gui] the main window refreshes and shows its {w.stack.count()} pages")
+    print(f"[gui] the main window refreshes and shows its {w.stack.count()} pages; a sortie goes through the drawer (accept, debrief, continue)")
 
 
 # ---- 3. missions are generated ----------------------------------------------------------------------------------------------------------------
