@@ -2908,6 +2908,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         spec = AIRCRAFT[f.aircraft]
         base = self.state.bases[f.base_id]
         past_push, act_s = False, 0
+        # FUELFIELD: the whole route of a flight that starts already airborne, for the fuel rule; set again on every build of this flight
+        self.__dict__.setdefault("_fuel_full", {}).pop(id(f), None)
         sp = None
         if not f.is_player:
             sp = self._spawn_point(f, base, geom)
@@ -2983,6 +2985,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     for w in wps[si_ + 1:]:
                         w.eta_s += dw_
                     leave_[si_] = lv_
+                # FUELFIELD (XO 2026-12-09: "Count fuel from the field always"): the fuel rule counts the route from its first point, the part flown
+                # before 0:00 included; the mission still starts the flight where it is at 0:00
+                self._fuel_full[id(f)] = list(wps)
                 wps = in_progress(wps, (base.x, base.y), leave_)
                 if wps is None:                          # already back on the ground
                     return None
@@ -4034,6 +4039,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """S140d1: the route nm of a built flight (`_flight_route`'s result): every leg of its route, the straight way home to its field, the minutes held at the marshal point (until it leaves for PUSH) and
         on its station (until `_hold_end`, or the stop time of a CAP) at that point's speed."""
         wps, stop = r_[0], r_[3]
+        # FUELFIELD: a flight already airborne at 0:00 is counted on its whole route (holds and station once), not from where it appears
+        full = self.__dict__.get("_fuel_full", {}).get(id(f))
+        if full is not None:
+            wps = full
         nm = route_nm(wps) + dist(wps[-1].x, wps[-1].y, base.x, base.y) / NM
         for a_, b_ in zip(wps, wps[1:]):
             if a_.name == "UIN" and b_.name == "UOUT":              # S140d2: a leg flown low under a ring burns more (`LOW_NM_FUEL` route nm per nm)
