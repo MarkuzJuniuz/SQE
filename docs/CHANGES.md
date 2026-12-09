@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.829, A-10C on the runway: ARC-210 to PRST
+With the COMM2 Tower Channel script installed, an A-10C runway start now has its ARC-210 turned from MAN to PRST once it is powered, so COMM2 sits on CH1, your flight. Ramp starts still go to CH2. Other jets are unchanged.
+
 ## v0.41.828, A-10C radios
 In the A-10C, COMM1 (AWACS, tankers, JTAC) is now on the UHF ARC-164 and COMM2 (your flight, the tower, the divert) on the ARC-210, which can tune them. Until now the VHF channels sat on the UHF radio, which could not use them. The ARC-210 starts in MAN: turn it to PRST for your presets. The card names both radios. The COMM2 Tower Channel script now works in the A-10C too: on a ramp start it sets PRST and turns to CH2.
 
