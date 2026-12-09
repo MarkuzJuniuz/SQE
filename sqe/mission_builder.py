@@ -1,6 +1,6 @@
 """Package -> SQE_Sortie.miz (terrain, date and airfields come from the campaign's theatre pack).
 
-* Your flight (and wingmen) sit hot on the catapult/runway, or on the ramp if you choose it (player_start.py); the F-14B(U) INS is pre-aligned.
+* Your flight (and wingmen) sit hot on the catapult/runway, or on the ramp / deck if you choose it (player_start.py); the F-14B(U) INS is pre-aligned.
 * Every other friendly flight is already airborne and holds at MARSHAL until PUSH (a clock time; nobody waits for anybody).
 * Enemy defenders are late-activated and arrive at the target at TOT +/- 1-2 minutes, from the ENEMY side.
 * Tanker/AWACS sit well back from enemy bases with an HVAACAP; carriers always have escorts; coalition bases always have SAM/AAA.
@@ -192,7 +192,7 @@ function SQE_RELIEF_ON(name, x, z, radius)
   return false
 end
 """
-# S276: the DCS start type behind each choice of Your Start
+# S276 / S277: the DCS start type behind each choice of Field Start and Carrier Start
 PLAYER_START_TYPES = {player_start.RUNWAY: StartType.Runway, player_start.HOT: StartType.Warm, player_start.COLD: StartType.Cold}
 # The hook keeps AI groups off your runway until you have taken off, but not for ever: PRWY_HOLD_S into the mission, or PRWY_HOLD_AFTER_S past your
 # planned take-off when that is later (S276: a cold start can run past 15 minutes). Both are judgment calls.
@@ -652,7 +652,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         # ---- timeline: YOUR times. Roles are staggered around the strikers' push (sweep, SEAD, escorts go first) ---------
         # S276: a ramp start puts your take-off later; every time below hangs on it, so the whole plan moves with it
         self._start_kind = self._player_start_kind(pf, pbase, pspec)
-        launch_s = float(player_start.allowance_s(self._start_kind, pf.aircraft) + o.takeoff_buffer_s)
+        self._start_on_carrier = pbase.kind == BaseKind.CARRIER
+        launch_s = float(player_start.allowance_s(self._start_kind, pf.aircraft, self._start_on_carrier) + o.takeoff_buffer_s)
         skip1 = {tgt_asset.id} if (tgt_asset is not None and package.objective.type == ObjectiveType.DEAD) else ()
         geom.tier = self._pick_tier(geom, pf.role, pspec.profile, tx, ty, skip1)
         self._flight_plans(geom, package, tx, ty, skip1)
@@ -702,7 +703,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._p_times = (float(launch_s), float(rtb_s))                 # v0.41.97: your takeoff and landing, for the hot starts at your own field
         tl = {"launch": clock(launch_s), "marshal": clock(mshl.eta_s), "push": clock(player_push), "tot": clock(tgt.eta_s),
               "egress": clock(egr.eta_s), "rtb": clock(rtb_s), "push_s": player_push, "tot_s": tgt.eta_s, "rtb_s": rtb_s,
-              "start": player_start.CARD_WORDS.get(self._start_kind, "")}
+              "start": player_start.words(self._start_kind, self._start_on_carrier), "start_do": player_start.do_first(self._start_kind, self._start_on_carrier)}
 
         # ---- friendly flights --------------------------------------------------------------------------------------------
         despawn, pkg_table = [], []
@@ -1055,7 +1056,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if pbase.kind == BaseKind.CARRIER:                       # Case III wording: the leg to DEP is the departure radial
             to_note += f", depart radial {int(bearing(pbase.x, pbase.y, *geom_p.dep)):03d}"
         if self._start_kind != player_start.RUNWAY:
-            to_note += ", " + player_start.CARD_WORDS[self._start_kind]
+            to_note += ", " + player_start.words(self._start_kind, self._start_on_carrier)
         rows = [("TAKEOFF", pbase.x, pbase.y, launch_s, "", "", to_note)]
         for w in pw:
             if self._f14ab and w.name == "DEP":                 # S103e: the plain F-14B player skips the climb-out and goes straight to MSHL: no DEP row on the card
@@ -3073,15 +3074,16 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return len(slots) >= f.count
 
     def _player_start_kind(self, f, base, spec) -> str:
-        """S276: how your own flight starts in this mission: the setting, or the runway / catapult when the ramp cannot be used."""
-        kind = player_start.choice(self.o.player_start)
+        """S276 / S277: how your own flight starts in this mission: the setting for a field or for the carrier, or the runway / catapult when the ramp cannot be used."""
+        on_carrier = base.kind == BaseKind.CARRIER
+        if on_carrier:
+            kind = player_start.carrier_choice(self.o.carrier_start)
+        else:
+            kind = player_start.choice(self.o.player_start)
         if kind == player_start.RUNWAY or not f.is_player or self.o.player_is_ai:
             return player_start.RUNWAY
-        if base.kind == BaseKind.CARRIER:
-            if player_start.CARRIER_RAMP_START:
-                return kind
-            self.warns.append("Your start: on the carrier you start on the catapult for now (the start from the deck is not tested yet).")
-            return player_start.RUNWAY
+        if on_carrier:
+            return kind
         if not self._parking_for(f, spec, base):
             self.warns.append(f"Your start: {base.name} has no free parking for your flight, so you start on the runway.")
             return player_start.RUNWAY
@@ -3098,7 +3100,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             g = self.m.flight_group(self.usa, f.callsign, spec.dcs_type, None, pt(s0.x, s0.y), altitude=s0.alt_ft * FT,
                                     speed=s0.speed_kts * KPH, maintask=MAIN_TASK[f.role], group_size=f.count)
             first = 0
-        elif f.is_player:       # on the runway / catapult, or on the ramp (S276)
+        elif f.is_player:       # on the runway / catapult, or on the ramp / deck (S276, S277)
             start_type = PLAYER_START_TYPES[self._start_kind]
             if base.kind == BaseKind.CARRIER:
                 g = self.m.flight_group_from_unit(self.usa, f.callsign, spec.dcs_type, self.ship[base.id], maintask=MAIN_TASK[f.role],

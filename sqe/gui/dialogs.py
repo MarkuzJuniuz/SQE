@@ -199,11 +199,15 @@ class SettingsDialog(QDialog):
         for value, words in player_start.CHOICES:
             self.start.addItem(words, value)
         self.start.setCurrentIndex(max(0, self.start.findData(player_start.choice(getattr(settings, "player_start", player_start.RUNWAY)))))
-        row(v, "Your Start", self.start)
-        start_hint = "A ramp start puts your takeoff time later: 5 minutes to taxi, and 4 to 12 more (by jet) for a cold start. The whole plan moves with it."
-        if not player_start.CARRIER_RAMP_START:
-            start_hint += " On the carrier you always start on the catapult for now."
-        hint(v, start_hint)
+        row(v, "Field Start", self.start)
+        hint(v, "Where your flight starts when you launch from an airfield. A ramp start puts your takeoff time later: 5 minutes to taxi, and 4 to 12 more (by jet) "
+                "for a cold start. The whole plan moves with it.")
+        self.carrier_start = QComboBox()
+        for value, words in player_start.CARRIER_CHOICES:
+            self.carrier_start.addItem(words, value)
+        self.carrier_start.setCurrentIndex(max(0, self.carrier_start.findData(player_start.carrier_choice(getattr(settings, "carrier_start", player_start.RUNWAY)))))
+        row(v, "Carrier Start", self.carrier_start)
+        hint(v, "Where your flight starts when you launch from the carrier. From the deck you taxi to the catapult yourself: 5 minutes, and the plan moves with it.")
         self.tob = StepSpin(); self.tob.setRange(-600, 900); self.tob.setSuffix(" s"); self.tob.setValue(int(settings.takeoff_buffer_s))
         row(v, "Takeoff Buffer", self.tob)
         hint(v, "Extra time before the takeoff time on your kneeboard, on top of what your start takes. "
@@ -486,6 +490,7 @@ class SettingsDialog(QDialog):
         self.s.dcs_install, self.s.dcs_saves = S.native(self.inst.text()), S.native(self.saves.text())
         self.s.marshal_slack_min = int(self.hold.value())
         self.s.player_start = self.start.currentData()
+        self.s.carrier_start = self.carrier_start.currentData()
         self.s.takeoff_buffer_s = int(self.tob.value())
         self.s.ai_unlimited_fuel = self.fuel.isChecked()
         self.s.hot_ramp_scrambles = self.hotramp.isChecked()

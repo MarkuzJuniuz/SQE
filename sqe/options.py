@@ -13,7 +13,8 @@ from .settings import f14_radar_installed, f14_radar_state, f14_turnpoints_insta
 @dataclass
 class MissionOptions:
     takeoff_buffer_s: int = 60          # takeoff buffer: the briefed takeoff is this many SECONDS in, on top of what a ramp start takes (negative = hurry)
-    player_start: str = "runway"        # S276: "runway" | "hot" | "cold" (player_start.py)
+    player_start: str = "runway"        # S276: "runway" | "hot" | "cold" (player_start.py), at a field
+    carrier_start: str = "runway"       # S277: "runway" (catapult) | "hot" (deck), on the carrier
     marshal_slack_min: int = 1          # (S77: was 2) slack at MARSHAL before PUSH, minutes. Negative = you must be quicker than the natural pace
     cap_minutes: int = 40               # time on station for CAP flights
     hot_ramp_scrambles: bool = False    # v0.41.80: alert / scramble pairs at land fields start hot on the ramp (see _alert_group)
@@ -71,6 +72,7 @@ _PLAIN = (
     ("marshal_slack_min", "marshal_slack_min", int, _REQUIRED),
     ("takeoff_buffer_s", "takeoff_buffer_s", int, _REQUIRED),
     ("player_start", "player_start", str, "runway"),
+    ("carrier_start", "carrier_start", str, "runway"),
     ("ai_unlimited_fuel", "ai_unlimited_fuel", bool, _REQUIRED),
     ("hot_ramp_scrambles", "hot_ramp_scrambles", bool, False),
     ("hot_runway_starts", "hot_runway_starts", bool, False),
