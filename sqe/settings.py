@@ -218,6 +218,7 @@ class _ExportScript:
 _ECM = _ExportScript("--[[SQE ECM EXPORT]]", "sqe_ecm_export.lua", "SQE_ecm.flag")
 _F14_TURNPOINTS = _ExportScript("--[[SQE F14 TURNPOINTS EXPORT]]", "sqe_f14_turnpoints_export.lua", "SQE_turnpoints.req")
 _F14_RADAR = _ExportScript("--[[SQE F14 RADAR EXPORT]]", "sqe_f14_radar_export.lua", "SQE_radar.req")      # S219: RIO Radar ("Hunt Bandit")
+_RADIO = _ExportScript("--[[SQE RADIO EXPORT]]", "sqe_radio_export.lua", "SQE_radio.req")      # TOWERCH2: COMM2 to the tower channel on a ramp or deck start
 ECM_LINE = _ECM.line
 
 
@@ -344,6 +345,27 @@ def install_f14_radar(saves: str) -> tuple[bool, str]:
 
 def remove_f14_radar(saves: str) -> tuple[bool, str]:
     return _remove_script(_F14_RADAR, saves)
+
+
+def radio_tower_state(saves: str) -> str:
+    return _script_state(_RADIO, saves)
+
+
+def radio_tower_status(saves: str) -> str:
+    return _script_status(radio_tower_state(saves))
+
+
+def radio_tower_installed(saves: str) -> bool:
+    """An older copy still counts: the mission only has to know that something on this PC will read its request."""
+    return radio_tower_state(saves) in ("ok", "old")
+
+
+def install_radio_tower(saves: str) -> tuple[bool, str]:
+    return _install_script(_RADIO, saves)
+
+
+def remove_radio_tower(saves: str) -> tuple[bool, str]:
+    return _remove_script(_RADIO, saves)
 
 
 # S223: "RIO Enhancements" = the two F-14 scripts (navigation and radar), installed and removed as one. The mission builder still looks at each on its own, so a PC with only one of

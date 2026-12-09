@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .radio import RadioLayout
-from .settings import f14_radar_installed, f14_radar_state, f14_turnpoints_installed, f14_turnpoints_state
+from .settings import f14_radar_installed, f14_radar_state, f14_turnpoints_installed, f14_turnpoints_state, radio_tower_installed
 
 
 @dataclass
@@ -47,6 +47,7 @@ class MissionOptions:
     f14_script_old: bool = False        # ...but the installed copy is older than SQE's: it cannot work the waypoints (the build warns)
     f14_radar: bool = False             # S219: the F-14 RIO Radar export script is installed: the player's F-14 gets F10 > RIO Enhancements radar calls and red aircraft are named for Jester
     f14_radar_old: bool = False         # ...but the installed copy is older than SQE's (the build warns)
+    radio_tower: bool = False           # TOWERCH2: the COMM2 Tower Channel export script is installed: a ramp or deck start asks it to turn COMM2 to CH2
     dormant_sites: bool = False         # S89: red SAM sites on the route start late-activated and wake by detector (see `_wire_dormant`)
     carcasses: bool = True              # dead wrecks at damaged / destroyed ground sites (see carcass.py)
     wreck_static_weight: float = 0.25   # how much of a live unit one wreck or one live static building counts toward the unit limit (v0.41.221: the buildings too; renamed in S88 R2)
@@ -112,6 +113,7 @@ def options_from_settings(options: MissionOptions, settings, *, ai_test: bool, f
     options.f14_script_old = f14_turnpoints_state(getattr(settings, "dcs_saves", "")) == "old"
     options.f14_radar = f14_radar_installed(getattr(settings, "dcs_saves", ""))                  # S219
     options.f14_radar_old = f14_radar_state(getattr(settings, "dcs_saves", "")) == "old"
+    options.radio_tower = radio_tower_installed(getattr(settings, "dcs_saves", ""))           # TOWERCH2
     options.player_is_ai = bool(ai_test)
     options.full_map = bool(full_map)
     if full_map:

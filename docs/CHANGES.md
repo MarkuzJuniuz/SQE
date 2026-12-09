@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.827, COMM2 starts on the tower channel
+Settings > DCS Integration > **COMM2 Tower Channel**: install it, and on a ramp or deck start your COMM2 starts on CH2 (the tower, or carrier control on the boat) instead of your flight's CH1. Once the radio has power the script turns it one time, and only if it is still on CH1. F/A-18C, F-14B, F-14B(U) and F-16C; not the A-10C or the Flaming Cliffs jets. Runway and catapult starts are unchanged.
+
 ## v0.41.826, cold start on the carrier deck
 Carrier Start has a third choice, **Deck, Cold**, the way carrier jets normally start: you start up and align on the deck, then taxi to the catapult. Your takeoff moves 15 minutes later in the F/A-18C and 17 in the F-14 (Takeoff Buffer on top), and the mission's times move with it. In the F-14, Jester takes the nav 2 minutes before your takeoff time, or once you are airborne.
 
