@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.836, the Supercarrier as a campaign choice
+New Campaign's Era Equipment group has a **Carrier** row: the free CVN-74 Stennis (the default) or the DCS Supercarrier, which needs the module. It is fixed for the campaign's life. The carrier keeps the campaign's name (Stennis on the Caucasus, Eisenhower in Syria); with the Supercarrier the ship is the CVN-75 hull, so only the painted deck number differs. Older campaigns stay on the free carrier.
+
 ## v0.41.835, the War Log reads like the after-action report
 The War Log now has one heading per turn, newest first, with the turn's lines in the order they happened: your own sortie under "Your sortie", each package's result in the report's colours with its details as bullets, then "Overnight" and "Also this turn". Older saves keep their lines; those written before this version show without colours.
 

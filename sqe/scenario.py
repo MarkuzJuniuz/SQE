@@ -237,7 +237,7 @@ def _opening_strike(st, th: dict, d) -> list:
 
 def new_campaign(name: str, player_aircraft: str, level: int = 2, theatre: str = "caucasus",
                  seed: int | None = None, start_date: str | None = None, night_ops: bool = True,
-                 player_squadron: str | None = None, a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None) -> CampaignState:
+                 player_squadron: str | None = None, a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None, supercarrier: bool = False) -> CampaignState:
     th = theatres.use(theatre)                            # S90 J5: the theatre first: `get_difficulty` applies the pack's level_overrides
     start_date = start_date or f"{th['era']['year']}-06-12"            # S90 J7: no date given = the 12th of June of the theatre's era year (Caucasus 2006 = the old default, Syria 2000)
     d: Difficulty = get_difficulty(level)
@@ -247,7 +247,7 @@ def new_campaign(name: str, player_aircraft: str, level: int = 2, theatre: str =
         return t.airports[n].position
     era = th["era"]                                       # S103a: Era Equipment, chosen at creation (None = the theatre's own era value) and saved with the campaign
     st = CampaignState(name=name, theatre=theatre, level=d.level, start_date=start_date, night_ops=night_ops,
-                       start_hour=int(th.get("start_hour", clock_mod.DEFAULT_START_HOUR)), a10_variant=a10_variant or era["a10_variant"], f14_variant=f14_variant or era["f14_variant"], link16=era["link16"] if link16 is None else bool(link16))
+                       start_hour=int(th.get("start_hour", clock_mod.DEFAULT_START_HOUR)), a10_variant=a10_variant or era["a10_variant"], f14_variant=f14_variant or era["f14_variant"], link16=era["link16"] if link16 is None else bool(link16), supercarrier=bool(supercarrier))
 
     # ---- friendly bases ---------------------------------------------------------------------
     cv = th["carrier"]

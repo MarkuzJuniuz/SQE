@@ -53,6 +53,8 @@ class NewCampaignDialog(QDialog):
             for k_, lab_ in tbl_.items():
                 cb_.addItem(lab_, k_)
         self.l16.addItem("Enabled", True); self.l16.addItem("Disabled", False)
+        # SUPERCARRIER (XO 2026-12-09): the carrier model, fixed for the campaign. Off by default: a player without the module could not load the mission
+        self.cvn = QComboBox(); self.cvn.addItem("CVN-74 Stennis (free)", False); self.cvn.addItem("Supercarrier (needs the DCS module)", True)
         self.ac = QComboBox(); self.sqd = QComboBox()
         self._era_defaults(); self._fill_aircraft()
         form.addRow("You fly", self.ac)
@@ -97,7 +99,7 @@ class NewCampaignDialog(QDialog):
         # The pickers list only the variants this build has (aircraft.A10_VARIANTS / F14_VARIANTS).
         eq = QGroupBox("Era Equipment"); ev = QVBoxLayout(eq); ev.setSpacing(8)
         ef = QFormLayout(); ef.setSpacing(8)
-        ef.addRow("A-10", self.a10); ef.addRow("F-14", self.f14); ef.addRow("Link 16", self.l16)
+        ef.addRow("A-10", self.a10); ef.addRow("F-14", self.f14); ef.addRow("Link 16", self.l16); ef.addRow("Carrier", self.cvn)
         ev.addLayout(ef)
         eb = QHBoxLayout(); self.era_btn = QPushButton("Era Defaults"); self.era_btn.clicked.connect(self._era_defaults)
         eb.addWidget(self.era_btn); eb.addStretch(1); ev.addLayout(eb)
@@ -161,7 +163,8 @@ class NewCampaignDialog(QDialog):
                 "start_date": f"{self.year}-{self.month.currentData():02d}-{self.day.value():02d}",
                 "squadron": self.sqd.currentData(), "theatre": self.th.currentData() or "caucasus", "weather_mode": str(self.wx.currentData()),
                 "ai_skill_red": str(self.skr.currentData() or "level"), "ai_skill_blue": str(self.skb.currentData() or "level"),
-                "a10_variant": self.a10.currentData(), "f14_variant": self.f14.currentData(), "link16": bool(self.l16.currentData())}
+                "a10_variant": self.a10.currentData(), "f14_variant": self.f14.currentData(), "link16": bool(self.l16.currentData()),
+                "supercarrier": bool(self.cvn.currentData())}
 
 
 class SettingsDialog(QDialog):
