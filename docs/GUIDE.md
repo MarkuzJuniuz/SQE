@@ -120,7 +120,10 @@ apart, so the start times on the Missions tab are spread over the turn's four ho
 **Skip Turn** stands down for the turn: its packages are resolved by the war simulation. The **Auto-Skip** box in the sidebar
 keeps skipping for you: *Stand-Down Turns* (turns with nothing you can fly), *Night Turns*, and *Crew Rest* (after a flown
 sortie, skip until the chosen number of hours has passed). The options add up, and one after-action report lists everything
-that was skipped.
+that was skipped. The report opens in the same drawer as the sortie; **Continue** puts it away (after a flown sortie, it takes you to the Overview).
+
+The **War Log** page keeps every line of the war. Above it, **Last debrief** and **Last report** open the last debrief and the last
+after-action report again in the drawer, to read; they are kept until SQE closes or another campaign is opened.
 
 The war behind the turns (what is planned, how red fights, how the campaign is won or lost) is in `docs/CAMPAIGN.md`.
 

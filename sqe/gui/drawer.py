@@ -288,10 +288,11 @@ class SortiePanel(QWidget):
 
 
 class DebriefPanel(QWidget):
-    """After Accept Results: what your sortie did and what the rest of the war did meanwhile. Continue moves on (`continued`)."""
+    """After Accept Results: what your sortie did and what the rest of the war did meanwhile. Continue moves on (`continued`).
+    `day` = the campaign day after the sortie (the War Log can reopen the debrief later, when the clock has moved on)."""
     continued = Signal()
 
-    def __init__(self, out: dict, state, parent=None):
+    def __init__(self, out: dict, day: int, parent=None):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -353,7 +354,7 @@ class DebriefPanel(QWidget):
                 first = False
         meanwhile.setHtml("<br>".join(meanwhile_lines) or "Nothing else was tasked.")
         lay.addWidget(meanwhile, 1)
-        day_line = QLabel(f"Day {state.day} begins. A new tasking order is ready.")
+        day_line = QLabel(f"Day {day} begins. A new tasking order is ready.")
         day_line.setObjectName("dim")
         lay.addWidget(day_line)
         row = QHBoxLayout()
@@ -515,11 +516,14 @@ class SortieDrawer(QFrame):
     Open: the panel with a header line ("● STATE" + "Fold away ›"); Esc folds it. Folded: the SideTab on the right edge. Empty: nothing shows (the window looks as before).
     `tab_shown(bool)` tells the main window to keep a right margin as wide as the tab, so the tab never covers a card."""
     tab_shown = Signal(bool)
+    # SORTIEDRAWER 2: the War Log can reopen the last debrief or report as a read-only `view` shown over the live panel (a sortie keeps polling under it);
+    # its Continue takes the view away: back to the live panel, folded, or empty when there is none.
 
     def __init__(self, host: QWidget):
         super().__init__(host)
         self.host = host
         self.panel = None
+        self.view = None
         self.state = ""
         self.figure = ""
         self.unread = False
@@ -555,6 +559,7 @@ class SortieDrawer(QFrame):
     def set_panel(self, panel: QWidget, state: str, unread: bool = False):
         """Put `panel` in the drawer (the old one is stopped and deleted). The drawer keeps its open / folded look; the caller opens it when it should.
         `unread`: a debrief or report the player has not continued past yet; the folded tab says so until Continue empties the drawer."""
+        self._drop_view()
         self._drop_panel()
         self.panel = panel
         self.unread = unread
@@ -563,19 +568,54 @@ class SortieDrawer(QFrame):
         self.set_state(state)
 
     def set_state(self, state: str, figure: str = ""):
+        """The live panel's state. While a read-only view shows, it is only kept (the header and the tab show it again when the view goes)."""
         self.state = state
         self.figure = figure
+        if self.view is not None:
+            return
+        self._paint_state(state, figure, self.unread)
+
+    def _paint_state(self, state: str, figure: str, unread: bool):
         colour = COLOURS[state]
         self.setStyleSheet(f"QFrame#drawer {{ background: {theme.BG}; border-left: 2px solid {colour}; }}")
         self.header.setText("●  " + HEADER_WORDS[state])
         self.header.setStyleSheet(f"color:{colour}; font-weight:700;")
         tab_figure = figure
-        if self.unread:
+        if unread:
             tab_figure = "unread"
         self.tab.set_state(TAB_WORDS[state], tab_figure, colour)
 
+    def show_view(self, view: QWidget, state: str):
+        """A read-only panel over the live one (which is hidden, not stopped), opened."""
+        self._drop_view()
+        if self.panel is not None:
+            self.panel.hide()
+        self.view = view
+        self.body.addWidget(view, 1)
+        view.show()
+        self._paint_state(state, "", False)
+        self.open_drawer()
+
+    def close_view(self):
+        """The read-only view goes: the live panel comes back, folded; with no live panel the drawer empties."""
+        self._drop_view()
+        if self.panel is None:
+            self.clear()
+            return
+        self.panel.show()
+        self._paint_state(self.state, self.figure, self.unread)
+        self.fold()
+
+    def _drop_view(self):
+        if self.view is not None:
+            self.body.removeWidget(self.view)
+            self.view.hide()
+            self.view.deleteLater()
+            self.view = None
+
     def clear(self):
         """Empty: no panel, no tab, no margin."""
+        self._drop_view()
         self._drop_panel()
         self.state = ""
         self.unread = False
@@ -602,7 +642,7 @@ class SortieDrawer(QFrame):
 
     # ---- open and fold --------------------------------------------------------------------------------------------------------
     def open_drawer(self):
-        if self.panel is None:
+        if self.panel is None and self.view is None:
             return
         self._show_tab(False)
         self._place()
@@ -611,7 +651,7 @@ class SortieDrawer(QFrame):
         self.esc.setEnabled(True)
 
     def fold(self):
-        if self.panel is None:
+        if self.panel is None and self.view is None:
             return
         self.hide()
         self.esc.setEnabled(False)

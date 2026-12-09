@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.834, after-action reports in the drawer, War Log links
+Skip Turn and the end of an Auto-Skip run now show their after-action report in the sortie drawer instead of a separate window. The War Log page has two links above the log, **Last debrief** and **Last report**, that open them again to read (kept until SQE closes). An Auto-Skip run that follows a flown sortie now ends on the Overview, like a sortie without one.
+
 ## v0.41.833, the sortie in a drawer
 The sortie, its debrief and the night's after-action report no longer open separate windows: they slide in from the right of the main window, over the page. **Fold away** (or Esc) tucks the drawer into a narrow tab on the right edge that shows how the sortie stands (Waiting for DCS, In Flight with the airborne count, Results Ready), so you can read the Overview or the War Log while you fly and open it again with one click. After the debrief's last Continue you land on the Overview. The "Resume sortie in progress" button and the "Sortie pending" pill are gone: the tab does their job, and a campaign saved with a sortie built opens with the tab already there.
 

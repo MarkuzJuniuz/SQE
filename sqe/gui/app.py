@@ -22,7 +22,7 @@ from ..packages import PackageBuilder, folded_n_def
 from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
-from .dialogs import DayResolvedDialog, NewCampaignDialog, SettingsDialog
+from .dialogs import NewCampaignDialog, SettingsDialog
 from . import drawer as D
 from .widgets import FrontStrip, MapView, StatCard, StepSpin, TaskingCard, card
 from . import overview_view as V
@@ -858,7 +858,30 @@ class LogPage(QWidget):
     def __init__(self):
         super().__init__(); lay = QVBoxLayout(self)
         h = QLabel("War Log"); h.setObjectName("h2"); lay.addWidget(h)
+        # SORTIEDRAWER 2 (XO 2026-12-09: "Let's try war log links"): the last debrief and the last after-action report open again in the drawer, read-only.
+        # MainWindow sets `open_last_debrief` / `open_last_report` and shows each link only when there is one to open.
+        links = QHBoxLayout(); links.setSpacing(18)
+        self.b_last_debrief = QPushButton("Last debrief  \u203a"); self.b_last_report = QPushButton("Last report  \u203a")
+        for button in (self.b_last_debrief, self.b_last_report):
+            button.setObjectName("link"); button.setCursor(Qt.PointingHandCursor); button.hide(); links.addWidget(button)
+        links.addStretch(1); lay.addLayout(links)
+        self.open_last_debrief = None
+        self.open_last_report = None
+        self.b_last_debrief.clicked.connect(self._last_debrief_clicked)
+        self.b_last_report.clicked.connect(self._last_report_clicked)
         self.log = QTextBrowser(); lay.addWidget(self.log, 1)
+
+    def _last_debrief_clicked(self):
+        if self.open_last_debrief is not None:
+            self.open_last_debrief()
+
+    def _last_report_clicked(self):
+        if self.open_last_report is not None:
+            self.open_last_report()
+
+    def set_links(self, has_debrief: bool, has_report: bool):
+        self.b_last_debrief.setVisible(has_debrief)
+        self.b_last_report.setVisible(has_report)
 
     def refresh(self, st):
         self.log.setHtml("<br>".join(reversed(st.log[-300:])))
@@ -878,7 +901,7 @@ def default_window_rect(ax: int, ay: int, aw: int, ah: int) -> tuple:
 
 class MainWindow(QMainWindow):
     _auto_cursor = False                      # S21: True while the wait cursor of an auto-skip run is set
-    _auto_goto_missions = False               # S23: the run follows a flown sortie: show the Missions page when it stops
+    _auto_goto_overview = False               # S23: the run follows a flown sortie: show the Overview when it stops (SORTIEDRAWER 2; was the Missions page)
     def __init__(self, session: Session):
         super().__init__(); self.session = session
         from .. import frame_hook
@@ -953,6 +976,8 @@ class MainWindow(QMainWindow):
         self.drawer = D.SortieDrawer(root)
         self.drawer.tab_shown.connect(self._drawer_tab_shown)
         self._drawer_state = None
+        self.p_log.open_last_debrief = self._open_last_debrief
+        self.p_log.open_last_report = self._open_last_report
         self._menus()
         QApplication.instance().installEventFilter(self)                                    # v0.41.151: developer secret Ctrl+Space (see eventFilter)
 
@@ -1227,7 +1252,7 @@ class MainWindow(QMainWindow):
         """Every stop path ends here: controls and cursor back, ONE save (Session.save writes a backup each time), ONE refresh, the war's ending box, then ONE after-action report
         for the whole run (S21, XO 2026-11-11: it carries the ticker and the fade-in; the Missions page itself shows neither; the stop reason is its header line)."""
         before, turns = self._auto_before, self._auto_turns
-        goto, self._auto_goto_missions = self._auto_goto_missions, False
+        goto, self._auto_goto_overview = self._auto_goto_overview, False
         self._auto_busy = False
         if self._auto_cursor:
             QApplication.restoreOverrideCursor(); self._auto_cursor = False
@@ -1237,11 +1262,14 @@ class MainWindow(QMainWindow):
         except OSError:
             pass
         self.refresh_all()
+        # SORTIEDRAWER 2: the run's one report in the drawer (_auto_quiet: a tool or test may set it to skip the report); its Continue gives the ending box and, after a
+        # flown sortie, the Overview, as the plain path after a sortie does (it was the Missions page before v0.41.834)
+        if turns and not getattr(self, "_auto_quiet", False):
+            self._show_report(turns, reason, before, goto_overview=goto)
+            return
         self._ending_popup(before)
-        if turns and not getattr(self, "_auto_quiet", False):             # _auto_quiet: a tool or test may set it to skip the box
-            DayResolvedDialog(turns, self, reason=reason).exec()
-        if goto:                                                              # S23: a run that followed a flown sortie ends on the Missions page, as the plain path does
-            self.stack.setCurrentIndex(1); self.nav_missions.setChecked(True)
+        if goto:
+            self._show_overview()
 
     def _auto_tick(self):
         sess = self.session; st = sess.state
@@ -1258,7 +1286,7 @@ class MainWindow(QMainWindow):
             self._auto_turns.extend(self._skip_nosave(sess).get("turns", []))
             QTimer.singleShot(0, self._auto_tick)                          # the next step on the next event-loop turn: the window stays responsive, no per-turn redraw
         except Exception:
-            self._auto_busy = False; self._auto_goto_missions = False
+            self._auto_busy = False; self._auto_goto_overview = False
             if self._auto_cursor:
                 QApplication.restoreOverrideCursor(); self._auto_cursor = False
             self.p_miss.set_auto_enabled(True)
@@ -1285,28 +1313,33 @@ class MainWindow(QMainWindow):
         stand_ok, night_ok, hours = self.p_miss.auto_options()
         if not (stand_ok or night_ok):                           # S23: Crew Rest follows a FLOWN sortie only, so on its own the button is a plain one-turn skip
             out = sess.skip_turn(); self.refresh_all()
-            DayResolvedDialog(out["turns"], self).exec()          # S21: a plain skip gets the same report (one turn)
-            self._ending_popup(before)                            # (the war's ending, if this day ended it, has its own box with the story)
+            # S21: a plain skip gets the same report (one turn), SORTIEDRAWER 2: in the drawer; its Continue gives the war's ending box, if this turn ended it
+            self._show_report(out["turns"], "", before)
             return
         # Phase 11: Stand-Down Turns / Night Turns ticked: resolve this turn once, then the steps follow on their own; S21: no redraw per turn, one report at the end
         t0 = sess.state.turn
         first = self._skip_nosave(sess).get("turns", [])
         self._auto_start(before, first, t0, None, stand_ok, night_ok)
 
-    def _auto_start(self, before: str, first_turns: list, t0: int, rest_until, stand_ok: bool, night_ok: bool, goto_missions: bool = False):
+    def _auto_start(self, before: str, first_turns: list, t0: int, rest_until, stand_ok: bool, night_ok: bool, goto_overview: bool = False):
         """S23: the one starter of an auto-skip run, used by the Skip Turn button (`rest_until` None) and by a flown sortie (`first_turns` = the night `Session.apply` resolved).
         `t0` = the turn the run starts from (the clicked turn / the turn the sortie was flown in): the week limit counts from it. The run itself is `_auto_tick`, one step per event-loop turn."""
         self._auto_busy = True; self.p_miss.set_auto_enabled(False)
         QApplication.setOverrideCursor(Qt.WaitCursor); self._auto_cursor = True
         self._auto_turns = list(first_turns)
         self._auto_before, self._auto_stand, self._auto_night, self._auto_rest = before, stand_ok, night_ok, rest_until
-        self._auto_goto_missions = goto_missions
+        self._auto_goto_overview = goto_overview
         self._auto_target = t0 + AUTOSKIP_MAX_TURNS
         QTimer.singleShot(0, self._auto_tick)
 
     # ---- the sortie drawer (SORTIEDRAWER, XO 2026-12-09) ---------------------------------------------------------------------------
     _after_sortie = None                      # what the debrief's Continue needs: the status before, the flown turn, the Auto-Skip options read at Accept, the applied results
-    _report_before = "ACTIVE"                 # the status before the sortie, for the night report's Continue
+    _report_before = "ACTIVE"                 # the status before the report's turns, for the war's ending box at its Continue
+    _report_goto_overview = False             # the report follows a flown sortie: its Continue ends on the Overview
+    # SORTIEDRAWER 2: the last debrief ({"out", "day"}) and the last report ({"turns", "reason"}), for the War Log links. In memory only, for this session (judgment call:
+    # keeping them in the save would change the save format; the War Log lines themselves are saved). A new one replaces the old; another campaign drops both.
+    _last_debrief = None
+    _last_report = None
 
     def _drawer_tab_shown(self, on: bool):
         """While the folded tab shows, the page column keeps a right margin as wide as the tab, so the tab never covers a card."""
@@ -1323,6 +1356,8 @@ class MainWindow(QMainWindow):
         if st is not self._drawer_state:
             self._drawer_state = st
             self._after_sortie = None
+            self._last_debrief = None
+            self._last_report = None
             self.drawer.clear()
         if st is None:
             return
@@ -1366,7 +1401,8 @@ class MainWindow(QMainWindow):
             self.refresh_all()
             return
         self._after_sortie = {"before": before, "t0": t0, "stand_ok": stand_ok, "night_ok": night_ok, "hours": hours, "out": out}
-        panel = D.DebriefPanel(out, sess.state)
+        self._last_debrief = {"out": out, "day": sess.state.day}
+        panel = D.DebriefPanel(out, sess.state.day)
         panel.continued.connect(self._debrief_continued)
         self.drawer.set_panel(panel, D.STATE_DEBRIEF, unread=True)
         self.drawer.open_drawer()
@@ -1388,27 +1424,58 @@ class MainWindow(QMainWindow):
             rest_until = None
             if hours is not None:
                 rest_until = t0 + hours * 60 // clock.TURN_MIN
-            self._auto_start(before, out.get("night") or [], t0, rest_until, after["stand_ok"], after["night_ok"], goto_missions=True)
+            self._auto_start(before, out.get("night") or [], t0, rest_until, after["stand_ok"], after["night_ok"], goto_overview=True)
             return
         if out.get("night"):
             # v0.41.337: the flown turn was the last of the day: the night after it was resolved for you; its report in the drawer
-            self._report_before = before
-            panel = D.ReportPanel(out["night"])
-            panel.continued.connect(self._night_report_continued)
-            self.drawer.set_panel(panel, D.STATE_REPORT, unread=True)
-            self.drawer.open_drawer()
+            self._show_report(out["night"], "", before, goto_overview=True)
             return
         self._sortie_done(before)
 
-    def _night_report_continued(self):
-        self._sortie_done(self._report_before)
+    def _show_report(self, turns: list, reason: str, before: str, goto_overview: bool = False):
+        """An after-action report in the drawer, open (Skip Turn, the end of an Auto-Skip run, the night after a flown sortie). It becomes the War Log's "Last report".
+        Its Continue: the drawer empties, the war's ending box if these turns ended it, then the Overview when the report follows a flown sortie."""
+        self._last_report = {"turns": turns, "reason": reason}
+        self._report_before = before
+        self._report_goto_overview = goto_overview
+        panel = D.ReportPanel(turns, reason=reason)
+        panel.continued.connect(self._report_continued)
+        self.drawer.set_panel(panel, D.STATE_REPORT, unread=True)
+        self.drawer.open_drawer()
+        self.p_log.set_links(self._last_debrief is not None, True)
+
+    def _report_continued(self):
+        if self._report_goto_overview:
+            self._sortie_done(self._report_before)
+            return
+        self.drawer.clear()
+        self._ending_popup(self._report_before)
 
     def _sortie_done(self, before: str):
         """The end of a flown sortie: the drawer empties, the war's ending box if this sortie ended it, then the Overview (the new tasking card)."""
         self.drawer.clear()
         self._ending_popup(before)
+        self._show_overview()
+
+    def _show_overview(self):
         self.stack.setCurrentIndex(0)
         self.nav_overview.setChecked(True)
+
+    def _open_last_debrief(self):
+        """War Log link: the last debrief again, read-only; its Continue just puts it away."""
+        if self._last_debrief is None:
+            return
+        view = D.DebriefPanel(self._last_debrief["out"], self._last_debrief["day"])
+        view.continued.connect(self.drawer.close_view)
+        self.drawer.show_view(view, D.STATE_DEBRIEF)
+
+    def _open_last_report(self):
+        """War Log link: the last after-action report again, read-only; its Continue just puts it away."""
+        if self._last_report is None:
+            return
+        view = D.ReportPanel(self._last_report["turns"], reason=self._last_report["reason"])
+        view.continued.connect(self.drawer.close_view)
+        self.drawer.show_view(view, D.STATE_REPORT)
 
     def _sortie_aborted(self):
         self.session.abort()
@@ -1419,6 +1486,7 @@ class MainWindow(QMainWindow):
     def refresh_all(self):
         st = self.session.state
         self._sync_drawer()
+        self.p_log.set_links(self._last_debrief is not None, self._last_report is not None)
         if not st:
             self.h_title.setText("No campaign loaded"); return
         for p in (self.p_over, self.p_forces, self.p_pilot, self.p_log):
