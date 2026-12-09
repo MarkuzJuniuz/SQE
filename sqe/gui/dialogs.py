@@ -420,6 +420,33 @@ class SettingsDialog(QDialog):
                 "Hunt Off lets go; one at a time (the radar leaves TWS), never a friendly. It copies two scripts into Saved Games\\DCS\\Scripts and adds their two lines to the end of Export.lua "
                 "there (a backup, Export.lua.sqe.bak, is saved first). Remove takes them out again. Install it before you generate the mission. Needs mission scripting access; single player or the "
                 "dedicated server on this PC. Takes effect when DCS starts.")
+        # TOWERCH2: COMM2 to the tower channel on a ramp or deck start; installed or not is the whole setting (no checkbox), like RIO Enhancements
+        v.addSpacing(10)
+        v.addWidget(QLabel("COMM2 Tower Channel"))
+        self.radio_state = QLabel(); v.addWidget(self.radio_state)
+        self.radio_inst = QPushButton("Install Tower Channel Script"); self.radio_rem = QPushButton("Remove")
+        # Fixed width, for the same reason as the jammer button above.
+        self.radio_inst.ensurePolished()
+        widest_radio_label = 0
+        for label_text in ("Install Tower Channel Script", "Update Tower Channel Script"):
+            self.radio_inst.setText(label_text)
+            widest_radio_label = max(widest_radio_label, self.radio_inst.sizeHint().width())
+        self.radio_inst.setText("Install Tower Channel Script")
+        self.radio_inst.setFixedWidth(widest_radio_label)
+
+        def install_radio():
+            self._radio_do(S.install_radio_tower)
+
+        def remove_radio():
+            self._radio_do(S.remove_radio_tower)
+
+        self.radio_inst.clicked.connect(install_radio); self.radio_rem.clicked.connect(remove_radio)
+        r = QHBoxLayout(); r.addWidget(self.radio_inst); r.addWidget(self.radio_rem); r.addStretch(1); v.addLayout(r)
+        hint(v, "Your COMM2 starts on the tower channel (CH2: the tower at a field, carrier control on the boat) on a ramp or deck start, instead of your flight's CH1. "
+                "Once the radio has power the script turns COMM2 to CH2 one time, and only if it is still on CH1; it never touches it again. F/A-18C, F-14B, F-14B(U) and F-16C; "
+                "not the A-10C or the Flaming Cliffs jets. It copies sqe_radio_export.lua into Saved Games\\DCS\\Scripts and adds one line to the end of Export.lua there "
+                "(a backup, Export.lua.sqe.bak, is saved first). Remove takes it out again. Install it before you generate the mission. Needs mission scripting access; single player or the "
+                "dedicated server on this PC. Takes effect when DCS starts.")
         # The server option lives on this tab with the other DCS settings (it was on Mission Build).
         v.addSpacing(10)
         self.server_fly = tick("Fly on the Local DCS Dedicated Server (Experimental)", getattr(settings, "dcs_server_fly", False),           # S161a
@@ -473,6 +500,21 @@ class SettingsDialog(QDialog):
             self.rio_inst.setText("Update RIO Enhancements")
         else:
             self.rio_inst.setText("Install RIO Enhancements")
+        st = S.radio_tower_state(self.saves.text())
+        self.radio_state.setText("Tower channel script: " + S.radio_tower_status(self.saves.text()))
+        self.radio_inst.setEnabled(st not in ("nofolder", "ok")); self.radio_rem.setEnabled(st not in ("nofolder", "none"))
+        if st == "old":
+            self.radio_inst.setText("Update Tower Channel Script")
+        else:
+            self.radio_inst.setText("Install Tower Channel Script")
+
+    def _radio_do(self, fn):
+        ok, msg = fn(S.native(self.saves.text()))
+        if ok:
+            QMessageBox.information(self, "COMM2 Tower Channel", msg)
+        else:
+            QMessageBox.warning(self, "COMM2 Tower Channel", msg)
+        self._refresh()
 
     def _rio_do(self, fn):
         ok, msg = fn(S.native(self.saves.text()))
