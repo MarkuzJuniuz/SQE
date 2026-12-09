@@ -13,7 +13,7 @@ import json
 import os
 import re
 import shutil
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from pathlib import Path
 
 
@@ -82,7 +82,10 @@ class AppSettings:
     marshal_slack_min: int = 1            # (S77: was 2) slack at the marshal point before PUSH (minutes; negative = hurry)
     flight_filter: str = "squadron"      # who you may fly: "squadron" (only flights of YOUR squadron). "all" is for tests and tools only: a saved file never turns it on (v0.41.93)
     window_geometry: str = ""            # v0.41.151: the main window's size and position (Qt saveGeometry, base64); empty = open at the default size, centered (File > Reset window)
-    situation_open: bool = True          # v0.41.149: the Overview's Situation panel is open (day 1 starts open; it remembers the last state)
+    situation_open: bool = True          # v0.41.149, no longer read since OVERVIEW-CLEAN (v0.41.831): kept so an old settings file still loads the same way
+    # OVERVIEW-CLEAN: what the Overview last showed, per campaign id: {"turn": t, "now": {figure: value}, "before": {...} or None, "situation": "auto" | "open" | "closed"}.
+    # "before" holds the figures of the last turn the page was drawn in, for the small up / down marks; "situation" is the briefing panel's state within that turn.
+    overview_seen: dict = field(default_factory=dict)
     list_filter: str = "squadron"        # v0.41.93: the Missions page list: "squadron" (packages with a flight of yours) or "all" (every package, for looking only)
     merge_mode: str = "area"              # "off" | "area" (default): fold packages in the same area, starting within 30 min, into one mission
     ai_skill_red: str = "level"            # v0.41.70: "level" (the difficulty level decides) or Average / Good / High / Excellent: Red's pilots and ground units

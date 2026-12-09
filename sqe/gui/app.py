@@ -23,7 +23,7 @@ from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
 from .dialogs import DayResolvedDialog, DebriefDialog, NewCampaignDialog, SettingsDialog, WaitingDialog
-from .widgets import MapView, SideCard, StatCard, StepSpin, card
+from .widgets import FrontStrip, MapView, StatCard, StepSpin, TaskingCard, card
 from . import overview_view as V
 
 URGENT_ROLE = Qt.UserRole + 1     # "" | "red" | "mixed": the row's mission carries no red package / only red's / red's and yours together (S39)
@@ -84,17 +84,20 @@ class OverviewPage(QWidget):
         root = QHBoxLayout(self); root.setSpacing(16)
         left = QVBoxLayout(); root.addLayout(left, 5)
         c = card(); left.addWidget(c, 1)
-        hr = QHBoxLayout(); c.layout().addLayout(hr)
-        h = QLabel("SITUATION"); h.setObjectName("head"); hr.addWidget(h); hr.addStretch(1)
-        self.sit_btn = QPushButton("Hide"); self.sit_btn.setFlat(True); self.sit_btn.setCursor(Qt.PointingHandCursor); hr.addWidget(self.sit_btn)
-        self.sit_btn.clicked.connect(self._toggle_situation)
-        self.op = QLabel(narrative.TITLE); self.op.setObjectName("title"); c.layout().addWidget(self.op)
-        self.phase = QLabel(); self.phase.setObjectName("h2"); self.phase.setStyleSheet(f"color:{theme.AMBER};"); self.phase.setWordWrap(True)
-        c.layout().addWidget(self.phase)
+        h = QLabel("SITUATION"); h.setObjectName("head"); c.layout().addWidget(h)
+        # OVERVIEW-CLEAN: the operation and its posture on one line, in the normal text colour (colour is kept for meaning: threat, attention, a good change)
+        self.op = QLabel(narrative.TITLE); self.op.setObjectName("title"); self.op.setWordWrap(True); c.layout().addWidget(self.op)
         self.txt = QTextBrowser(); self.txt.setFrameShape(QFrame.NoFrame); self.txt.setStyleSheet("background:transparent;border:none;")   # v0.41.149: Background and Intent, scrollable, collapsible
         c.layout().addWidget(self.txt, 1)
         self.now = QLabel(); self.now.setWordWrap(True); self.now.setStyleSheet("font-size:10.5pt;"); c.layout().addWidget(self.now)              # the Now line stays pinned at the bottom, open or closed
+        # OVERVIEW-CLEAN: open on the first view of a turn, then folded to its Now line; this link opens or folds it (remembered within the turn)
+        self.sit_btn = QPushButton(); self.sit_btn.setObjectName("link"); self.sit_btn.setCursor(Qt.PointingHandCursor)
+        c.layout().addWidget(self.sit_btn, 0, Qt.AlignLeft)
+        self.sit_btn.clicked.connect(self._toggle_situation)
         self._sit_open = True; self._st = None; self.get_settings = _no_value; self.get_session = _no_value; self._left = left; self._sit_card = c
+        self.open_missions = _no_value                                      # the main window sets it: show the Missions page
+        self._seen_fallback = {}                                            # the per-campaign memory when there are no settings (tools)
+        self._shown_turn = None                                             # (campaign id, turn) while the briefing was on screen open by itself in that turn
         gc = card(); left.addWidget(gc, 1)                                 # v0.41.149: the detail tabs (they replaced the one long sector list)
         self.dtabs = QTabWidget(); gc.layout().addWidget(self.dtabs)
         self.dviews = {}
@@ -112,12 +115,11 @@ class OverviewPage(QWidget):
                 self.dtabs.addTab(w, _tc(title, True))
             else:
                 self.dtabs.addTab(v, _tc(title, True))
-        right = QVBoxLayout(); root.addLayout(right, 6)
-        g = QGridLayout(); g.setSpacing(12); right.addLayout(g)
-        self.cards = {"fr": StatCard("The Front", theme.AMBER), "od": StatCard("Ground Odds", theme.BLUE)}
-        self.side = {"blue": SideCard("Coalition"), "red": SideCard("Russia")}
-        g.addWidget(self.cards["fr"], 0, 0); g.addWidget(self.cards["od"], 0, 1); g.addWidget(self.side["blue"], 1, 0); g.addWidget(self.side["red"], 1, 1)
-        self.today = StatCard("This Turn's Tasking", theme.AMBER); right.addWidget(self.today)               # v0.41.152: what the day holds for you
+        right = QVBoxLayout(); right.setSpacing(12); root.addLayout(right, 6)
+        # OVERVIEW-CLEAN (Reddit critique via Ops O 2026-12-09): what to do first, the tasking, as the large card; the front and the forces as one compact strip under it
+        self.today = TaskingCard(); right.addWidget(self.today)
+        self.today.button.clicked.connect(self._open_missions)
+        self.strip = FrontStrip(); right.addWidget(self.strip)
         self.warn_card = card(); right.addWidget(self.warn_card)                # v0.41.148: warnings (a base about to fall, the counter-force), hidden when there are none
         wh = QLabel("WARNINGS"); wh.setObjectName("head"); self.warn_card.layout().addWidget(wh)
         self.warn = QLabel(); self.warn.setWordWrap(True); self.warn.setStyleSheet(f"color:{theme.AMBER};"); self.warn_card.layout().addWidget(self.warn)
@@ -130,19 +132,95 @@ class OverviewPage(QWidget):
 
     def _set_situation(self, on: bool):
         self._sit_open = on
-        self.txt.setVisible(on); self.sit_btn.setText("Hide" if on else "Show")
-        self._sit_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred if on else QSizePolicy.Maximum)
-        self._left.setStretch(0, 3 if on else 0); self._left.setStretch(1, 2 if on else 1)          # a closed Situation panel gives the room to the detail tabs
+        self.txt.setVisible(on)
+        # a closed Situation panel gives the room to the detail tabs
+        if on:
+            self.sit_btn.setText("Hide the briefing  \u25be")
+            self._sit_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+            self._left.setStretch(0, 3)
+            self._left.setStretch(1, 2)
+        else:
+            self.sit_btn.setText("Read the full briefing  \u25b8")
+            self._sit_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+            self._left.setStretch(0, 0)
+            self._left.setStretch(1, 1)
+
+    # ---- OVERVIEW-CLEAN: what the page remembers per campaign (settings `overview_seen`): last turn's figures and the briefing's state within the turn
+    def _seen_store(self) -> dict:
+        stg = self.get_settings()
+        if stg is not None and isinstance(getattr(stg, "overview_seen", None), dict):
+            return stg.overview_seen
+        return self._seen_fallback
+
+    def _save_settings(self):
+        stg = self.get_settings()
+        if stg is None:
+            return
+        try:
+            stg.save()
+        except OSError:
+            pass
+
+    def _seen_record(self, st, figures: dict) -> dict:
+        """This campaign's record for the turn on screen. A new turn moves the figures last shown into "before" and opens the briefing again ("auto")."""
+        store = self._seen_store()
+        key = str(st.campaign_id)
+        record = store.get(key)
+        if isinstance(record, dict) and record.get("turn") == st.turn:
+            if figures:
+                record["now"] = figures
+            return record
+        before = None
+        if isinstance(record, dict) and record.get("now"):
+            before = record["now"]
+        record = {"turn": st.turn, "now": figures, "before": before, "situation": "auto"}
+        store[key] = record
+        self._save_settings()
+        return record
+
+    def _current_record(self):
+        st = self._st
+        if st is None:
+            return None
+        record = self._seen_store().get(str(st.campaign_id))
+        if isinstance(record, dict) and record.get("turn") == st.turn:
+            return record
+        return None
 
     def _toggle_situation(self):
         self._set_situation(not self._sit_open)
-        stg = self.get_settings()
-        if stg is not None:
-            stg.situation_open = self._sit_open
-            try:
-                stg.save()
-            except OSError:
-                pass
+        record = self._current_record()
+        if record is not None:
+            if self._sit_open:
+                record["situation"] = "open"
+            else:
+                record["situation"] = "closed"
+            self._save_settings()
+
+    def _note_shown(self):
+        """The briefing was on screen open by itself ("auto") in this turn: when the page is left it folds to its Now line."""
+        record = self._current_record()
+        if record is not None and record.get("situation") == "auto" and self.isVisible():
+            self._shown_turn = (str(self._st.campaign_id), self._st.turn)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._note_shown()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if event.spontaneous():                                             # the window was minimised: the page was not left
+            return
+        record = self._current_record()
+        if record is None or record.get("situation") != "auto":
+            return
+        if self._shown_turn == (str(self._st.campaign_id), self._st.turn):
+            record["situation"] = "closed"
+            self._set_situation(False)
+            self._save_settings()
+
+    def _open_missions(self):
+        self.open_missions()
 
     @staticmethod
     def _table(headers, rows, note: str = "") -> str:
@@ -227,44 +305,81 @@ class OverviewPage(QWidget):
             im2.apply(self.dviews["edge"], "<p style='color:#b9c6d6'>What your flown sorties do to the odds of the same kind of job done in the background: 0 to +40 points, fading 3% a night. "
                       "A full bar is the +40% cap.</p><p style='margin:0'>&nbsp;</p>" + V.table(("Job", "Edge"), trs))
 
+    def _fill_strip(self, st, figures: dict, before):
+        """OVERVIEW-CLEAN: The Front, Ground Odds and the force table. Neutral words in the normal text colour; red for losing; the figures keep XO's bands
+        (v0.41.207) only when low, with a small up / down mark when they moved since the last turn the page showed (`before`)."""
+        if not figures:
+            self.strip.set_cell("front", "-")
+            self.strip.set_cell("odds", "-")
+            self.strip.set_forces((("Coalition", "-", "-"), (story.enemy(st), "-", "-")))
+            return
+        stage_number, stage_total = posture.stage(st)
+        next_base = posture.objective(st)
+        base_words = []
+        for base_name, base_state in posture.bases_status(st):
+            word = "enemy"
+            if base_state == "ours":
+                word = "taken"
+            elif base_state == "next":
+                word = "next"
+            base_words.append(f"{base_name} ({word})")
+        bases_tip = ", ".join(base_words)
+        if next_base is not None:
+            self.strip.set_cell("front", f"Stage {stage_number} of {stage_total}", "Next: " + next_base["name"], tip=bases_tip)
+        else:
+            self.strip.set_cell("front", "All taken", bases_tip, tip=bases_tip)
+        odds = posture.front_odds(st)
+        if st.status != "ACTIVE":
+            self.strip.set_cell("odds", posture.posture(st)[0], "The war is over", theme.DIM)
+        elif odds is None:
+            self.strip.set_cell("odds", "No contact", posture.odds_line(st), theme.DIM)
+        else:
+            odds_colour = None                                              # holding and even are not news: normal text
+            if odds["word"] == "losing":
+                odds_colour = V.BAD
+            self.strip.set_cell("odds", odds["word"].capitalize(), posture.odds_line(st), odds_colour)
+        enemy_name = story.enemy(st)
+        if not isinstance(before, dict):
+            before = {}
+        rows = (("Coalition",
+                 V.figure_html(figures["blue_force"], V.supply_band(figures["blue_force"]), before.get("blue_force"), True),
+                 V.figure_html(figures["blue_ad"], V.pct_band(figures["blue_ad"]), before.get("blue_ad"), True)),
+                (enemy_name,
+                 V.figure_html(figures["red_force"], V.supply_band(figures["red_force"]), before.get("red_force"), False),
+                 V.figure_html(figures["red_ad"], V.pct_band(figures["red_ad"]), before.get("red_ad"), False)))
+        transit_lines = []
+        blue_transit = posture.transit_text(st, "blue")
+        red_transit = posture.transit_text(st, "red")
+        if blue_transit:
+            transit_lines.append("Coalition: " + blue_transit)
+        if red_transit:
+            transit_lines.append(enemy_name + ": " + red_transit)
+        self.strip.set_forces(rows, "\n".join(transit_lines))
+
     def refresh(self, st):
         from .. import posture
         n, name, text = narrative.phase(st)
-        self.op.setText(narrative.TITLE)                                        # S90: the operation name of THIS campaign's theatre (it was read once when the page was built, while the Caucasus was still active)
-        self.phase.setText(f"{name.upper()}")                                   # v0.41.148: the posture label (it replaced the three phases)
+        # S90: the operation name of THIS campaign's theatre; OVERVIEW-CLEAN: the posture label (v0.41.148) on the same line, title case, normal colour
+        self.op.setText(f"{narrative.TITLE} \u00b7 {V.title(name.lower())}")
         self._st = st
         sit = overview_detail.situation(st)
         self.now.setText(f"<b>Now:</b> {html.escape(sit['now'])}")
         self.txt.setHtml("".join(f"<p style='color:#b9c6d6;line-height:150%'>{html.escape(p)}</p>" for p in sit["background"]) +
                          (f"<hr><p style='line-height:150%'><b>Intent.</b> {html.escape(sit['intent'])}</p>" if sit["intent"] else ""))
-        stg = self.get_settings()
-        self._set_situation(True if stg is None else bool(getattr(stg, "situation_open", True)))
+        figures = {}
         if posture._active(st):
-            k, tot = posture.stage(st)
-            nxt = posture.objective(st)
-            o = posture.front_odds(st)
-            fe, fb = posture.supply_pct(st, "red"), posture.supply_pct(st, "blue")
-            self.cards["fr"].set(f"Stage {k} of {tot}" if nxt is not None else "All taken", ("Next: " + nxt["name"] + "\n" if nxt is not None else "") +
-                                 ", ".join(f"{nm} ({'taken' if s_ == 'ours' else 'next' if s_ == 'next' else 'enemy'})" for nm, s_ in posture.bases_status(st)))
-            if st.status != "ACTIVE":
-                self.cards["od"].set(posture.posture(st)[0], "The war is over", theme.DIM)
-            else:
-                self.cards["od"].set(o["word"].capitalize() if o else "No contact", posture.odds_line(st), V.odds_color(o["word"]) if o else theme.DIM)
-            fb_, fe_ = fb, fe
-            ab, ae = round(100 * posture.iads_pct(st, "blue")), round(100 * posture.iads_pct(st, "red"))
-            en = story.enemy(st)
-            self.side["red"].h.setText(en.upper())
-            tb, te = posture.transit_text(st, "blue"), posture.transit_text(st, "red")
-            self.side["blue"].set(f"{fb_}%", V.COLORS[V.supply_band(fb_)], f"{ab}%", V.COLORS[V.pct_band(ab)], ("Coalition: " + tb) if tb else "")
-            self.side["red"].set(f"{fe_}%", V.COLORS[V.supply_band(fe_)], f"{ae}%", V.COLORS[V.pct_band(ae)], (en + ": " + te) if te else "")
-        else:
-            for kk in ("fr", "od"):
-                self.cards[kk].set("-", "")
-            for sd in self.side.values():
-                sd.set("-", theme.DIM, "-", theme.DIM)
+            figures["blue_force"] = posture.supply_pct(st, "blue")
+            figures["red_force"] = posture.supply_pct(st, "red")
+            figures["blue_ad"] = round(100 * posture.iads_pct(st, "blue"))
+            figures["red_ad"] = round(100 * posture.iads_pct(st, "red"))
+        record = self._seen_record(st, figures)
+        # the briefing: open by itself on the first view of a turn ("auto"), then as the player left it within the turn
+        self._set_situation(record.get("situation") != "closed")
+        self._note_shown()
+        self._fill_strip(st, figures, record.get("before"))
         sess = self.get_session()
         if sess is not None and sess.state is st:
-            self.today.set(*overview_detail.tasking(sess))
+            self.today.set(*overview_detail.tasking_hero(sess))
         ws = posture.fall_warnings(st)
         self.warn.setText("\n".join(ws)); self.warn_card.setVisible(bool(ws))
         self._fill_details(st)
@@ -798,6 +913,12 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(page); b.clicked.connect(show_this_page)
             if i == 1:
                 self.nav_missions = b
+        # OVERVIEW-CLEAN: the tasking card's "Choose Your Mission" button does what the left nav's Missions button does, nothing more
+        def show_missions_page():
+            self.stack.setCurrentIndex(1)
+            self.nav_missions.setChecked(True)
+
+        self.p_over.open_missions = show_missions_page
         grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box); sl.addStretch(1)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
         st_btn = QPushButton("Settings"); st_btn.clicked.connect(self.settings); sl.addWidget(st_btn)
         vl = QLabel(f"v{__version__}"); vl.setObjectName("small"); sl.addWidget(vl)

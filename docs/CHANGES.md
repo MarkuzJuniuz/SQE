@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.831, a cleaner Overview
+The Overview now starts with this turn's tasking: a large card ("10 packages, you can fly 4") with a **Choose Your Mission** button that opens the Missions page. The front, the ground odds and both sides' force and air-defence figures sit in one compact strip under it, the figures in a small table. Colour now means something: neutral words are plain, losing is red, a figure is amber or red only when it is low, and a small up or down arrow shows how it moved since the last turn. The situation briefing opens on the first view of a turn and then folds to its "Now:" line; "Read the full briefing" opens it again.
+
 ## v0.41.830, fuel counted from the field
 An AI flight that is already airborne when the mission starts now needs the fuel for its whole route from its field, not just from where it appears. A long-range escort that only fitted because of its head start now stays home, and a start setting (ramp or deck, cold or hot) no longer decides whether it flies.
 

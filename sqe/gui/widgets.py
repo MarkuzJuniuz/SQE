@@ -2,7 +2,7 @@ from __future__ import annotations
 import math
 from PySide6.QtCore import Qt, QPointF, QRectF, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QFont
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget
 from ..models import AssetKind, BaseKind
 from . import theme
 
@@ -58,29 +58,77 @@ class StatCard(QFrame):
             self.v.setStyleSheet(f"color:{color};")
 
 
-class SideCard(QFrame):
-    """v0.41.207 (XO's UI_Remarks.docx): one box per side, a small table FORCE INDEX (was SUPPLY) | AIR DEFENSE with the figures colour-coded; the transit line only
-    when a SAM battery is on its way."""
-    def __init__(self, side: str):
-        super().__init__(); self.setObjectName("card")
-        lay = QVBoxLayout(self); lay.setContentsMargins(16, 12, 16, 12); lay.setSpacing(2)
-        self.h = QLabel(side.upper()); self.h.setObjectName("head"); lay.addWidget(self.h)
-        row = QHBoxLayout(); row.setSpacing(28); lay.addLayout(row)
-        self.cols = []
-        for name in ("FORCE INDEX", "AIR DEFENSE"):
-            c = QVBoxLayout(); c.setSpacing(0)
-            l = QLabel(name); l.setObjectName("small")
-            v = QLabel("-"); v.setObjectName("big")
-            c.addWidget(l); c.addWidget(v); row.addLayout(c); self.cols.append(v)
-        row.addStretch(1)
-        self.t = QLabel(""); self.t.setObjectName("dim"); self.t.setWordWrap(True); lay.addWidget(self.t)
-        self.t.setVisible(False)
-        lay.addStretch(1)                                # v0.41.211 (XO): contents top-aligned, so both side cards line up whether or not the transit line shows
+class TaskingCard(QFrame):
+    """OVERVIEW-CLEAN (Reddit critique via Ops O 2026-12-09, "I don't know where to even look"): this turn's tasking as the Overview's first card on the right,
+    larger than the rest, with one button that opens the Missions page (XO: "Choose Your Mission", not "Plan missions": SQE does not plan them by itself)."""
+    def __init__(self):
+        super().__init__(); self.setObjectName("hero")
+        lay = QHBoxLayout(self); lay.setContentsMargins(22, 16, 22, 16); lay.setSpacing(18)
+        text = QVBoxLayout(); text.setSpacing(2); lay.addLayout(text, 1)
+        head = QLabel("THIS TURN'S TASKING"); head.setObjectName("head"); head.setStyleSheet(f"color:{theme.BLUE};")
+        self.v = QLabel("-"); self.v.setObjectName("heroline"); self.v.setWordWrap(True)
+        self.s = QLabel(""); self.s.setWordWrap(True); self.s.setStyleSheet("color:#b9c6d6;")
+        text.addWidget(head); text.addWidget(self.v); text.addWidget(self.s)
+        self.button = QPushButton("Choose Your Mission  \u2192"); self.button.setObjectName("primary"); self.button.setCursor(Qt.PointingHandCursor)
+        lay.addWidget(self.button, 0, Qt.AlignVCenter)
 
-    def set(self, supply: str, sc: str, ad: str, ac: str, transit: str = ""):
-        for v, txt, col in ((self.cols[0], supply, sc), (self.cols[1], ad, ac)):
-            v.setText(txt); v.setStyleSheet(f"color:{col};")
-        self.t.setText(transit); self.t.setVisible(bool(transit))
+    def set(self, value: str, sub: str = ""):
+        self.v.setText(value); self.s.setText(sub)
+
+
+class FrontStrip(QFrame):
+    """OVERVIEW-CLEAN: one compact strip in place of the four big cards (The Front, Ground Odds, the two side cards). Two cells, then the force figures as ONE small
+    table (XO via Ops O 2026-12-09: "the force index figures should be in tables so that no extra text is needed"): FORCE and AIR DEFENSE across, Coalition and
+    the enemy down, right-aligned. The transit line only when a SAM battery is on its way."""
+    def __init__(self):
+        super().__init__(); self.setObjectName("card")
+        outer = QVBoxLayout(self); outer.setContentsMargins(18, 12, 18, 12); outer.setSpacing(6)
+        row = QHBoxLayout(); row.setSpacing(18); outer.addLayout(row)
+        self.cells = {}
+        for key, name in (("front", "THE FRONT"), ("odds", "GROUND ODDS")):
+            cell = QVBoxLayout(); cell.setSpacing(1)
+            head = QLabel(name); head.setObjectName("head")
+            value = QLabel("-"); value.setObjectName("cell")
+            sub = QLabel(""); sub.setObjectName("dim"); sub.setWordWrap(True)
+            cell.addWidget(head); cell.addWidget(value); cell.addWidget(sub); cell.addStretch(1)
+            row.addLayout(cell, 1)
+            row.addWidget(self._rule())
+            self.cells[key] = (value, sub)
+        grid = QGridLayout(); grid.setHorizontalSpacing(22); grid.setVerticalSpacing(4); row.addLayout(grid, 1)
+        for column, name in ((1, "FORCE"), (2, "AIR DEFENSE")):
+            head = QLabel(name); head.setObjectName("head"); head.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            grid.addWidget(head, 0, column)
+        self.side_names = []
+        self.figures = []
+        for line in (1, 2):
+            name = QLabel("-"); self.side_names.append(name)
+            grid.addWidget(name, line, 0)
+            pair = []
+            for column in (1, 2):
+                figure = QLabel("-"); figure.setObjectName("figure"); figure.setAlignment(Qt.AlignRight | Qt.AlignVCenter); figure.setTextFormat(Qt.RichText)
+                grid.addWidget(figure, line, column); pair.append(figure)
+            self.figures.append(pair)
+        grid.setRowStretch(3, 1)
+        self.transit = QLabel(""); self.transit.setObjectName("dim"); self.transit.setWordWrap(True); self.transit.setVisible(False)
+        outer.addWidget(self.transit)
+
+    @staticmethod
+    def _rule() -> QFrame:
+        line = QFrame(); line.setObjectName("rule"); line.setFixedWidth(1)
+        return line
+
+    def set_cell(self, key: str, value: str, sub: str = "", color: str | None = None, tip: str = ""):
+        value_label, sub_label = self.cells[key]
+        value_label.setText(value); sub_label.setText(sub); sub_label.setToolTip(tip); value_label.setToolTip(tip)
+        value_label.setStyleSheet(f"color:{color or theme.TEXT};")
+
+    def set_forces(self, rows, transit: str = ""):
+        """rows: two (side name, force figure as rich text, air-defence figure as rich text), Coalition first."""
+        for line, (name, force_html, ad_html) in enumerate(rows):
+            self.side_names[line].setText(name)
+            self.figures[line][0].setText(force_html)
+            self.figures[line][1].setText(ad_html)
+        self.transit.setText(transit); self.transit.setVisible(bool(transit))
 
 
 def _load_geo():

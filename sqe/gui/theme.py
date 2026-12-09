@@ -16,6 +16,12 @@ QLabel#h2 {{ font-size: 11.25pt; font-weight: 600; }}
 QLabel#dim, QLabel#small {{ color: {DIM}; }}
 QLabel#head {{ color: {DIM}; font-weight: 700; }}      /* v0.41.216 (XO): the box headings on the Overview */
 QLabel#big {{ font-size: 19.5pt; font-weight: 700; }}
+QFrame#hero {{ background: #16263a; border: 1px solid {BLUE}; border-radius: 12px; }}      /* OVERVIEW-CLEAN: the tasking card, the first thing to read on the Overview */
+QLabel#heroline {{ font-size: 24pt; font-weight: 700; }}      /* not "hero": a QLabel is a QFrame and would take the card's border */
+QLabel#cell {{ font-size: 13.5pt; font-weight: 600; }}      /* OVERVIEW-CLEAN: the values of the compact strip under the tasking card */
+QLabel#figure {{ font-size: 12pt; font-weight: 600; }}
+QPushButton#link {{ background: transparent; border: none; color: {BLUE}; padding: 2px 0; text-align: left; }}
+QPushButton#link:hover {{ color: #62b8ff; text-decoration: underline; }}
 QLabel#pill {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 10px; padding: 3px 10px; color: {DIM}; }}
 QPushButton {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px; padding: 8px 14px; }}
 QPushButton:hover {{ border-color: {BLUE}; }}

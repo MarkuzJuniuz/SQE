@@ -170,3 +170,35 @@ def tasking(sess) -> tuple:
     if n_you:
         return head, ", ".join(parts) + f". You can fly {n_you}."
     return head, ", ".join(parts) + ". Stand-down turn for you: " + " ".join(sess.idle_reasons())
+
+
+def tasking_hero(sess) -> tuple:
+    """OVERVIEW-CLEAN: the same tasking for the Overview's large card: (headline, detail). The headline carries both counts ("9 packages \u00b7 you can fly 4");
+    the detail is the packages by kind, plus why you have none on a stand-down turn."""
+    st = sess.state
+    if st.status != "ACTIVE":
+        return "War over", "There is nothing left to fly."
+    packages = sess.packages()
+    if not packages:
+        return "No jobs this turn", " ".join(sess.idle_reasons()) or "Nothing is open on this turn's tasking order."
+    flyable_count = 0
+    kind_counts = {}
+    for package in packages:
+        if sess.flyable(package):
+            flyable_count += 1
+        kind_counts[package.kind] = kind_counts.get(package.kind, 0) + 1
+    kind_parts = []
+    for kind, word in TYPE_WORDS:
+        if kind_counts.get(kind):
+            kind_parts.append(f"{kind_counts[kind]} {word}")
+    plural = "s"
+    if len(packages) == 1:
+        plural = ""
+    headline = f"{len(packages)} package{plural} \u00b7 "
+    detail = ", ".join(kind_parts)
+    if flyable_count:
+        headline += f"you can fly {flyable_count}"
+    else:
+        headline += "stand-down for you"
+        detail += ". " + " ".join(sess.idle_reasons())
+    return headline, detail
