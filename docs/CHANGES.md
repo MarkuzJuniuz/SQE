@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.828, A-10C radios
+In the A-10C, COMM1 (AWACS, tankers, JTAC) is now on the UHF ARC-164 and COMM2 (your flight, the tower, the divert) on the ARC-210, which can tune them. Until now the VHF channels sat on the UHF radio, which could not use them. The ARC-210 starts in MAN: turn it to PRST for your presets. The card names both radios. The COMM2 Tower Channel script now works in the A-10C too: on a ramp start it sets PRST and turns to CH2.
+
 ## v0.41.827, COMM2 starts on the tower channel
 Settings > DCS Integration > **COMM2 Tower Channel**: install it, and on a ramp or deck start your COMM2 starts on CH2 (the tower, or carrier control on the boat) instead of your flight's CH1. Once the radio has power the script turns it one time, and only if it is still on CH1. F/A-18C, F-14B, F-14B(U) and F-16C; not the A-10C or the Flaming Cliffs jets. Runway and catapult starts are unchanged.
 

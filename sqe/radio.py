@@ -12,7 +12,7 @@ Why it is built this way
 """
 from __future__ import annotations
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from dataclasses import dataclass as _dc
 from . import callsigns
 from .aircraft import AIRCRAFT
@@ -37,6 +37,21 @@ class RadioLayout:
     optional: frozenset = frozenset({"JTAC", "TANKER2"})
     comm1_radio_id: int = 1
     comm2_radio_id: int = 2
+
+
+# A10COMM2 (XO 2026-12-09, rig probe test-runs/A10COMM2): in DCS's A-10C II, mission radio 1 is the ARC-210 (VHF and UHF) and radio 2 the ARC-164 (UHF
+# only). COMM1's entities (UHF) go on the ARC-164 and COMM2's VHF flight / tower / divert on the ARC-210, so the two radio numbers are swapped for these jets.
+SWAPPED_RADIO_JETS = ("A-10C", "A-10C2")
+
+# the radio names the card and the briefing print for a jet, when they are not plain "UHF" / "VHF"
+RADIO_NAMES = {"A-10C": ("UHF ARC-164", "ARC-210, PRST"), "A-10C2": ("UHF ARC-164", "ARC-210, PRST")}
+
+
+def layout_for(aircraft: str, layout: RadioLayout) -> RadioLayout:
+    """The layout with the radio numbers this jet needs (the same channels; only which mission radio holds COMM1 and COMM2 changes)."""
+    if aircraft in SWAPPED_RADIO_JETS:
+        return replace(layout, comm1_radio_id=layout.comm2_radio_id, comm2_radio_id=layout.comm1_radio_id)
+    return layout
 
 
 @_dc
