@@ -410,6 +410,58 @@ def check_miz_parses():
     print("[miz] zip sound, members present, Lua parses, a player slot exists")
 
 
+RADIO_REQUESTS = {
+    "Tower": ("weather", "wind", "clouds", "visibility", "altimeter", "recovery"),
+    "Awacs": ("tanker", "coverage", "briefed_threats"),
+    "Jtac": ("target", "target_place", "coordinates", "friendlies", "laser_code", "air_defence"),
+    "Tanker": ("position", "altitude", "speed", "tacan", "boom_or_basket", "numbers"),
+}
+
+
+def _player_presets(M):
+    """Every preset frequency of the person's jet; empty for a jet without presets (its radios are set by hand)."""
+    found = set()
+    for group, player in _air_groups(M):
+        if not player:
+            continue
+        for unit in group["units"].values():
+            for radio in (unit.get("Radio") or {}).values():
+                for mhz in (radio.get("channels") or {}).values():
+                    found.add(round(float(mhz), 3))
+    return found
+
+
+def check_radio_facts():
+    """RADIOFACTS: `SQE/radio.json` is in every person's mission, parses, names known stations and requests, uses the jet's own presets, and every line can be spoken.
+    Structure only: no wording and no value that may be tuned."""
+    files = lines = 0
+    for ac, _s, _p, miz in builds():
+        if not miz:
+            continue
+        z, M = _mission(miz)
+        assert z.namelist().count("SQE/radio.json") == 1, (ac, "radio.json missing or twice")
+        facts = json.loads(z.read("SQE/radio.json").decode("utf-8"))
+        assert facts["version"] == 1, (ac, facts["version"])
+        assert facts["stations"], (ac, "no stations")
+        presets = _player_presets(M)
+        spoken = list(facts["sortie"]) + list(facts.get("last_turn", ["No record."]))
+        for station in facts["stations"]:
+            assert station["kind"] in RADIO_REQUESTS, (ac, station["kind"])
+            if presets:
+                assert round(station["mhz"], 3) in presets, (ac, station["call_sign"], station["mhz"], "is no preset of the jet")
+            for request, said in station["facts"].items():
+                assert request in RADIO_REQUESTS[station["kind"]], (ac, station["kind"], request)
+                assert said, (ac, station["kind"], request, "has no lines")
+                spoken += said
+        for line in spoken:
+            assert line.strip() and line.endswith("."), (ac, line)
+            for unspeakable in (" nm", " ft", " kt", "~"):
+                assert unspeakable not in line, (ac, line)
+        files += 1
+        lines += len(spoken)
+    print(f"[radio facts] {files} missions, {lines} lines: known stations and requests, the jet's presets, every line can be spoken")
+
+
 def _lock_problems(M, label):
     """DESIGN_NOTES section 8: the Mission Editor refuses a route that breaks a lock rule. A: no run of speed-locked points between two time-locked ones, the
     second time-locked point INCLUDED (the Editor counts it: "(2-2) ... surrounded by 1 and 2"). B: every point after the last time-locked one is time- or
@@ -989,6 +1041,7 @@ CHECKS = [
     check_missions_build,
     check_required_flights,
     check_miz_parses,
+    check_radio_facts,
     check_waypoint_locks,
     check_strike_targets,
     check_hook_lua,
@@ -1000,7 +1053,7 @@ CHECKS = [
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
 GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_dialogs", "check_main_window"],
-          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_hook_lua", "check_mission_lua"]]
+          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
 

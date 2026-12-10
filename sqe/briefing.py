@@ -14,7 +14,8 @@ _SAM_NAME = {"SA-8": "SA-8 Gecko", "AAA": "AAA", "MANPAD": "MANPADS", "SA-2": "S
 from .samtier import RANGE_NM      # S90 P4: the one ring table (it was a second copy here)
 
 
-def threat_lines(state, tx, ty) -> list:
+def threat_sites(state, tx, ty) -> list:
+    """The live SAM and radar sites near the target, nearest first: [(nm from the target, name, ring in nm or 0)]. The briefing's lines and the radio facts file read it."""
     out = []
     for a in state.assets.values():
         if a.kind not in (AssetKind.SAM, AssetKind.EWR) or a.destroyed:
@@ -23,9 +24,19 @@ def threat_lines(state, tx, ty) -> list:
         if d <= 60:
             nm = _SAM_NAME.get(a.variant, "Early-warning radar")
             rng = ring_nm(a.variant)          # S140b1: the ring the routes keep out of (the map draws the same)
-            out.append((d, f"{nm}{f' (~{rng:g} nm)' if rng else ''}, {d:.0f} nm from target"))
+            out.append((d, nm, rng or 0))
     out.sort()
-    return [t for _, t in out[:8]]
+    return out[:8]
+
+
+def threat_lines(state, tx, ty) -> list:
+    lines = []
+    for d, nm, rng in threat_sites(state, tx, ty):
+        ring_text = ""
+        if rng:
+            ring_text = f" (~{rng:g} nm)"
+        lines.append(f"{nm}{ring_text}, {d:.0f} nm from target")
+    return lines
 
 
 def squadron_line(state, flight) -> str:

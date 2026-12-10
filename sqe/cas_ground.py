@@ -227,6 +227,7 @@ class CasGround:
             self._drive_cas_enemy(enemy, cx, cy, brg, v, t_contact)
         fx, fy, stop = self._cas_tf_start(cx, cy, brg, dist_run, static)
         g, names = self._cas_task_force(package, z_, first_, tid, brg, fx, fy, stop, v, t_contact, static)
+        self._cas_troops[package.id] = g                          # RADIOFACTS: the company itself (None when blue has none here): where it ends up is read once the mission is complete
         names.append(self._cas_jtac(package, plan, fx, fy, cx, cy, brg, v))
         if names:
             bs_ = ground.blue_strength(self.state, z_) if z_ is not None else 0.0
