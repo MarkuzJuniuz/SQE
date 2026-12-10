@@ -893,6 +893,7 @@ class RaidSpawns:
             alert_line = f"Alert fighters of {sq.name} ({self._short(base.name)}) are on cockpit alert and may launch to help."
             if alert_line not in self._intel:              # one line per squadron: two alert pairs of one squadron printed it twice
                 self._intel.append(alert_line)
+                self._own_intel.append(alert_line)         # RADIOFACTS: our own fighters, no threat
 
     def _raid_cap_station(self, package, geom, wps) -> None:
         """v0.41.114 (XO 2026-10-22, the Kobuleti run): a raid scramble's CAP racetrack sat on the line from the PLAYER's base to the target (37 nm west of the

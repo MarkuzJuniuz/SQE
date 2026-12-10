@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, player_start, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, player_start, radio_facts, rio_bombs, rio_nav, rio_radar, turnpoints
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -794,6 +794,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         m.set_description_text(text["full"])
         m.set_description_bluetask_text(text["blue_task"])
         m.set_sortie_text(f"{date_str}  day {st.day}: {package.objective.description}")
+        self._radio_facts = self._make_radio_facts(package, pf, plan, pbase, div, (bx, by), (tx, ty), tl, pkg_table, x, geom, clock)
         awacs_label = "AWACS"
         awacs = self._support_of(package, "AWACS")
         if awacs is not None:
@@ -813,13 +814,17 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             self._free_locked_speeds(m)
             self._add_ship_warehouses(m)
             self._save_without_carrier_slots(m, out_path)
-            self._write_aim_table(out_path)
+            self._add_miz_member(out_path, "SQE/aims.json", self._aim_table)
+            self._add_miz_member(out_path, "SQE/radio.json", self._radio_facts)
         return BuildResult(out_path, manifest, plan, player_wps, package, tl, text, counts, whois, warns, self.seed_code, merged,
                            dict(self._pkg_units), any("left out to stay under" in w_ and "wrecks" not in w_ for w_ in warns), self._units_pre_wrecks)
 
     def _reset_build_lists(self, package):
         """Empty the lists and tables this build fills (a builder may be used again)."""
         self._anchor_id = package.id
+        self._radio_facts = None                                        # RADIOFACTS: what the radio stations know, for companion apps (`SQE/radio.json` in the .miz), or None
+        self._own_intel = []                                            # RADIOFACTS: the intelligence lines that are about our own aircraft (alert fighters, a late tanker)
+        self._cas_troops = {}                                           # RADIOFACTS: package id -> its friendly company's group, or None
         self._fcalls, self._ulabels, self._pkg_who = [], {}, {}
         self._bomb_tgt = {}                                             # S149: striker unit name -> (x, y) of its target point (the hook's jettison test)
         self._support_lbl = {}                                          # v0.41.215: tanker / AWACS unit name -> its label, for the damage calls
@@ -2232,7 +2237,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
     def _make_aim_table(self, package, pf, bomb_plan, others) -> dict:
         """AIMTABLE (XO 2026-12-06: "on mission start the flight will already be briefed of assigned targets for maximum effect so that I wouldn't have to assign anymore"):
         the plan the card shows, as plain data for a companion app (DCS-FlightOps reads it to brief the flight and to report per building). Written into the .miz as
-        `SQE/aims.json` (`_write_aim_table`). Version 1; keys are plain words, no SQE internals."""
+        `SQE/aims.json` (`_add_miz_member`). Version 1; keys are plain words, no SQE internals."""
         from . import __version__
         asset = self.state.assets.get(package.objective.target_id)
         kind = ""
@@ -2279,14 +2284,49 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return {"group": f.callsign, "callsign": f.callsign, "element": element, "jets": f.count, "ai_jets": flight_plan["attackers"], "person": person,
                 "bomb": flight_plan["label"], "per_jet": flight_plan["per_jet"], "plan": plan_rows, "you": you_rows}
 
-    def _write_aim_table(self, out_path) -> None:
-        """AIMTABLE: add `SQE/aims.json` to the saved .miz (after pydcs wrote it). DCS reads only the members it knows, so the extra one is left alone."""
-        if not self._aim_table:
+    @staticmethod
+    def _add_miz_member(out_path, member, table) -> None:
+        """Add a table for companion apps to the saved .miz (after pydcs wrote it): `SQE/aims.json` (AIMTABLE), `SQE/radio.json` (RADIOFACTS). DCS reads only the members it knows,
+        so the extra one is left alone. Nothing is written for an empty table."""
+        if not table:
             return
         import json
         import zipfile
         with zipfile.ZipFile(str(out_path), "a", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("SQE/aims.json", json.dumps(self._aim_table, indent=1))
+            archive.writestr(member, json.dumps(table, indent=1))
+
+    def _make_radio_facts(self, package, pf, plan, pbase, div, bullseye, target, tl, pkg_table, x, geom, clock):
+        """RADIOFACTS: collect what the radio stations know of this sortie and let `radio_facts.make` put it in words. Only for a person's flight, like the aim table; None otherwise."""
+        if not pf.is_player or self.o.player_is_ai:
+            return None
+        from . import __version__
+        tx, ty = target
+        # the intelligence lines about enemy aircraft: not the height advice of the route, not the ones about our own alert fighters and late tankers
+        not_enemy = [geom.tier.reason] + self._own_intel
+        if geom.cas_floor:
+            not_enemy.append(geom.cas_floor[1])
+        late_tankers = {}
+        for entry in (getattr(self, "_late_tankers", None) or []):
+            late_tankers[entry["slot"]] = ""
+            if entry["flown"]:
+                late_tankers[entry["slot"]] = clock(entry["t"])
+        enemy_intel = []
+        for line in self._intel:
+            if line not in not_enemy:
+                enemy_intel.append(line)
+        friendlies = None
+        company = self._cas_troops.get(package.id)
+        if company is not None:
+            first_point = company.points[0].position
+            last_point = company.points[-1].position
+            friendlies = {"start": (first_point.x, first_point.y), "stop": (last_point.x, last_point.y)}
+        sources = radio_facts.Sources(
+            version=__version__, state=self.state, package=package, player=pf, plan=plan, wx=self.wx, terrain=self.t, home=pbase, divert=div,
+            bullseye=bullseye, target=target, times=tl, flight_rows=pkg_table, bingo=x["bingo"], joker=x["joker"], intel=enemy_intel,
+            threats=brief.threat_sites(self.state, tx, ty), carrier_tacan=self.o.carrier_tacan, carrier_icls=self.o.carrier_icls,
+            carrier_link4_mhz=self.o.carrier_link4_mhz, awacs_reach=self._awacs_reach(tx, ty), tanker_tracks=self._tanker_tracks,
+            late_tankers=late_tankers, friendlies=friendlies)
+        return radio_facts.make(sources)
 
     def _target_xy(self, package):
         o = package.objective
@@ -4419,20 +4459,30 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         x, y = offset(x, y, brg + 90, (1.5 if k % 2 else -1.5) * NM * (1 + k // 2))
         return (x, y), (2500 if navy else 4500), (300 if navy else 360)
 
-    def _awacs_picture_line(self, tx, ty) -> str:
-        """AWACSREACH step 6a (XO decision 4, 2026-12-05): DCS's AWACS sees a small fighter out to `detection.small_fighter_reach_nm` (E-3 about 180 nm, E-2C about 150). When the target is
-        farther than that from the middle of this mission's AWACS racetrack, the briefing and the card say about how far short of the target the picture ends (both rounded to 5 nm).
-        -> the line, or "" when the target is inside the reach (or within AWACS_PICTURE_MIN_NM of it) or the mission has no AWACS."""
+    def _awacs_reach(self, tx, ty):
+        """How far this mission's AWACS sees a small fighter, how far short of the target its picture ends (0 when it does not, or by less than AWACS_PICTURE_MIN_NM), both
+        rounded to 5 nm, and how far the target is from its orbit in nm. None without an AWACS. The briefing's line and the radio facts file share these numbers."""
         picture = getattr(self, "_awacs_picture", None)
         if picture is None:
-            return ""
+            return None
         centre_x, centre_y, awacs_key = picture
         reach_nm = detection.small_fighter_reach_nm(self.state, awacs_key)
         target_nm = dist(centre_x, centre_y, tx, ty) / NM
         short_nm = int(round((target_nm - reach_nm) / 5.0)) * 5
         if short_nm < AWACS_PICTURE_MIN_NM:
+            short_nm = 0
+        return int(round(reach_nm / 5.0)) * 5, short_nm, target_nm
+
+    def _awacs_picture_line(self, tx, ty) -> str:
+        """AWACSREACH step 6a (XO decision 4, 2026-12-05): DCS's AWACS sees a small fighter out to `detection.small_fighter_reach_nm` (E-3 about 180 nm, E-2C about 150). When the target is
+        farther than that from the middle of this mission's AWACS racetrack, the briefing and the card say about how far short of the target the picture ends (both rounded to 5 nm).
+        -> the line, or "" when the target is inside the reach (or within AWACS_PICTURE_MIN_NM of it) or the mission has no AWACS."""
+        reach = self._awacs_reach(tx, ty)
+        if reach is None:
             return ""
-        reach_text = int(round(reach_nm / 5.0)) * 5
+        reach_text, short_nm, _target_nm = reach
+        if not short_nm:
+            return ""
         return (f"AWACS picture ends about {short_nm} nm short of the target (it sees small fighters to about {reach_text} nm from its orbit). "
                 "Past that you are on your own radar.")
 

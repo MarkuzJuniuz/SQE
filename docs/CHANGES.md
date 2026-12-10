@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.837, radio facts for companion apps
+Each mission you fly now carries a small file, `SQE/radio.json`, with what its tower, AWACS, JTAC and tankers know, written as lines to be spoken.
+It is for companion apps only: DCS ignores it and nothing in the mission changes.
+
 ## v0.41.836, the Supercarrier as a campaign choice
 New Campaign's Era Equipment group has a **Carrier** row: the free CVN-74 Stennis (the default) or the DCS Supercarrier, which needs the module. It is fixed for the campaign's life. The carrier keeps the campaign's name (Stennis on the Caucasus, Eisenhower in Syria); with the Supercarrier the ship is the CVN-75 hull, so only the painted deck number differs. Older campaigns stay on the free carrier.
 
