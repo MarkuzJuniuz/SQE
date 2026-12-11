@@ -2,6 +2,7 @@
 
 WINGRANGE: when they shoot their radar missiles (Shoot Early / Late / Normal).
 WINGBRACKET: one call sends them out to the side and ahead, so a bandit ends up between you and them, then they come home by themselves.
+Not on a ground-attack flight: a bracket or rejoin replaces the wingman's whole task, his attack order with it.
 
 DCS decides how far out an AI fighter fires by one option (missile attack range). A mission script sets it on each wingman's own controller: flown in
 XO's client 2026-12-10 (WINGTACTICS, DCS 2.9.32, F/A-18C, a MiG-29S nose-on at 25,000 ft): first AIM-120C at 28.4 nm on the maximum range, 18.5 nm
@@ -59,7 +60,20 @@ do
   function SQE_WINGMEN_SHOOT(word)
     if calls[word] ~= nil then calls[word]() end
   end
-  -- WINGBRACKET ---------------------------------------------------------------------------------------------------------------------------------
+__MOVES__  local function make_menu(_, now)
+    if Unit.getByName(lead_name) == nil then return now + __CHECK_S__ end
+    local menu = missionCommands.addSubMenuForGroup(group_id, "__MENU_TITLE__")
+    missionCommands.addCommandForGroup(group_id, "Shoot Early", menu, calls.early)
+    missionCommands.addCommandForGroup(group_id, "Shoot Late", menu, calls.late)
+    missionCommands.addCommandForGroup(group_id, "Shoot Normal", menu, calls.normal)
+__MOVE_ITEMS__    return nil
+  end
+  timer.scheduleFunction(make_menu, nil, timer.getTime() + 1)
+end
+"""
+
+# Bracket and rejoin: a text of their own, left out when your flight attacks the ground (WINGMOVESAIR)
+_MOVES = """  -- WINGBRACKET ---------------------------------------------------------------------------------------------------------------------------------
   local out_there = {}                 -- wingman name -> true while he flies a bracket we ordered
   local function point(x, z, height, speed)
     return { type = "Turning Point", action = "Turning Point", x = x, y = z, alt = height, alt_type = "BARO", speed = speed, speed_locked = true,
@@ -136,19 +150,11 @@ do
   function SQE_WINGMEN_MOVE(word)
     if moves[word] ~= nil then moves[word]() end
   end
-  local function make_menu(_, now)
-    if Unit.getByName(lead_name) == nil then return now + __CHECK_S__ end
-    local menu = missionCommands.addSubMenuForGroup(group_id, "__MENU_TITLE__")
-    missionCommands.addCommandForGroup(group_id, "Shoot Early", menu, calls.early)
-    missionCommands.addCommandForGroup(group_id, "Shoot Late", menu, calls.late)
-    missionCommands.addCommandForGroup(group_id, "Shoot Normal", menu, calls.normal)
-    missionCommands.addCommandForGroup(group_id, "Bracket Left", menu, moves.left)
+"""
+
+_MOVE_ITEMS = """    missionCommands.addCommandForGroup(group_id, "Bracket Left", menu, moves.left)
     missionCommands.addCommandForGroup(group_id, "Bracket Right", menu, moves.right)
     missionCommands.addCommandForGroup(group_id, "Rejoin", menu, moves.rejoin)
-    return nil
-  end
-  timer.scheduleFunction(make_menu, nil, timer.getTime() + 1)
-end
 """
 
 
@@ -156,8 +162,9 @@ def _lua_text(value: str) -> str:
     return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def mission_script(group_id: int, lead_name: str, wing_names: list, normal: int = DCS_DEFAULT) -> str:
-    """The script of one player flight. `normal`: the setting the mission gave the flight (DCS's own default when it gave none)."""
+def mission_script(group_id: int, lead_name: str, wing_names: list, normal: int = DCS_DEFAULT, moves: bool = True) -> str:
+    """The script of one player flight. `normal`: the setting the mission gave the flight (DCS's own default when it gave none).
+    `moves`: with the bracket and rejoin calls. Without them SQE_WINGMEN_MOVE does not exist in the mission."""
     wing = []
     for name in wing_names:
         wing.append(_lua_text(name))
@@ -169,7 +176,12 @@ def mission_script(group_id: int, lead_name: str, wing_names: list, normal: int 
               "__MENU_TITLE__": MENU_TITLE, "__SIDE_M__": str(BRACKET_SIDE_NM * 1852), "__AHEAD_M__": ", ".join(ahead),
               "__FASTER__": str(BRACKET_FASTER_MS), "__SLOWEST__": str(BRACKET_SLOWEST_MS), "__GAP_M__": str(WING_GAP_M),
               "__ENGAGE_M__": str(BRACKET_ENGAGE_NM * 1852)}
-    script = _SCRIPT
+    move_calls = ""
+    move_items = ""
+    if moves:
+        move_calls = _MOVES
+        move_items = _MOVE_ITEMS
+    script = _SCRIPT.replace("__MOVES__", move_calls).replace("__MOVE_ITEMS__", move_items)
     for mark, value in values.items():
         script = script.replace(mark, value)
     return script
