@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.846, README screenshots
+The pictures in the README show the current windows: the new Overview, the mission list, New Campaign with the **Carrier** choice, and the two start settings.
+
 ## v0.41.845, strikes do not wait for fighters that are not there
 A strike or close air support flight holds outside while red fighters are up near the target, and goes home when they stay too long. Red fighters that had not been called into the mission yet counted too. Only those really in the air do now. It was rare.
 
