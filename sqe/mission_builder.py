@@ -25,7 +25,7 @@ from . import theatres, weather
 from dcs.unit import Skill
 from dcs.unitgroup import VehicleGroup
 
-from . import barcap, blue_commit, briefing as brief, callsigns, detection, f117, profiles, relief, runways
+from . import ai_landings, barcap, blue_commit, briefing as brief, callsigns, detection, f117, profiles, relief, runways
 from . import seacheck as seac
 from . import pydcs_patch
 from . import threatmap as tm
@@ -4289,6 +4289,24 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         wps.append(rcv)
         self._you_rcv = rcv
 
+    def _overhead_break(self, f, g, base, wps, hold_end, stop):
+        """AILANDING: an AI flight that lands at a field flies DCS's overhead break, when its jet can (`ai_landings.BREAK_JETS`), by day, in good weather,
+        and not while you take off or land at that field."""
+        if AIRCRAFT[f.aircraft].dcs_class not in ai_landings.BREAK_JETS or not wps:
+            return
+        # when it is home: its last point or the end of its time on station, then the leg to the field
+        leaves_s = max(float(wps[-1].eta_s), float(hold_end or 0))
+        if f.tag:
+            leaves_s = max(leaves_s, float(stop))
+        landing_s = leaves_s + leg_seconds(wps[-1], Wpt("RTB", base.x, base.y, 0, 300))
+        if not ai_landings.flown_by_eye(self.wx, self.m.start_time, landing_s):
+            return
+        if not self.o.player_is_ai and base.id == self._main_base:
+            your_takeoff_s, your_landing_s = self._p_times
+            if ai_landings.meets_you(landing_s, your_takeoff_s, your_landing_s):
+                return
+        ai_landings.set_overhead_break(g)
+
     def _home_leg(self, f, g, base, wps, idx, hold_end, stop, special, package=None):
         """The way home: the recovery entry point, landing or deck recovery."""
         o = self.o
@@ -4311,6 +4329,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                     self._recov_net(g, f, None, base.x, base.y, wps, hold_end, stop)
             if (f.is_player and not o.player_is_ai) or not self._skip_landing(base):
                 g.land_at(self.apt[base.id])
+                if not f.is_player or o.player_is_ai:
+                    self._overhead_break(f, g, base, wps, hold_end, stop)
             if special:
                 g.points[-1].name = "RTBXHB"
         player_flies = f.is_player and not o.player_is_ai

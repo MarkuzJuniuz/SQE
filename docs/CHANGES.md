@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.843, AI flights break over the field
+AI flights coming home to an airfield by day and in good weather now fly DCS's overhead break: low over the field, a break above the runway, a short final, and the jets land one at a time instead of side by side. Several flights at one field are down sooner. They keep the long straight final at night, in low cloud or haze, and at your own field around your takeoff and landing. The F-15E and the F-14B(U) always do; your own flight is not touched.
+
 ## v0.41.842, the JTAC on his briefed frequency
 On close air support missions the JTAC's radio was written into the mission file a million times too high (255,500,000 MHz instead of 255.5). He is now on the frequency on your card.
 
