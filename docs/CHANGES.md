@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.844, no attack orders to jets that are not there yet
+A standby pair or a later wave waits outside the mission until it is called in. The script that sends fighters at enemy fighters counted such jets as already flying, on both sides: a waiting pair could be "sent" (with a radio message to you), its target then counted as taken, and now and then a fighter was sent at an enemy that had not arrived. Only jets that are in the mission count now.
+
 ## v0.41.843, AI flights break over the field
 AI flights coming home to an airfield by day and in good weather now fly DCS's overhead break: low over the field, a break above the runway, a short final, and the jets land one at a time instead of side by side. Several flights at one field are down sooner. They keep the long straight final at night, in low cloud or haze, and at your own field around your takeoff and landing. The F-15E and the F-14B(U) always do; your own flight is not touched.
 
