@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.841, a quieter rejoin
+A companion app can send SQE's **Rejoin** with every rejoin order. "Wingmen: coming back to you." now shows only when a wingman was sent out on a bracket; otherwise nothing is shown. Picked from the F10 menu with nobody out, it says so.
+
 ## v0.41.840, no bracket on ground-attack jobs
 When your own flight attacks the ground (strike, SEAD, CAS), **F10 > Other > Wingmen** no longer offers **Bracket Left**, **Bracket Right** and **Rejoin**: they replace your wingman's orders, and he could lose his attack order. The three Shoot calls stay. On TARCAP, sweep, escort and CAP nothing changes.
 
