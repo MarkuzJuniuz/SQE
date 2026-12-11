@@ -79,11 +79,12 @@ _MOVES = """  -- WINGBRACKET ---------------------------------------------------
     return { type = "Turning Point", action = "Turning Point", x = x, y = z, alt = height, alt_type = "BARO", speed = speed, speed_locked = true,
       ETA = 0, ETA_locked = false }
   end
+  -- true when he was on a bracket of ours
   local function call_back(name, unit)
-    if out_there[name] then
-      pcall(function() unit:getController():resetTask() end)
-      out_there[name] = nil
-    end
+    if not out_there[name] then return false end
+    pcall(function() unit:getController():resetTask() end)
+    out_there[name] = nil
+    return true
   end
   -- side: 1 = right of your nose, -1 = left. The points are laid from where you are and where you are going now.
   local function bracket(side, word)
@@ -130,16 +131,19 @@ _MOVES = """  -- WINGBRACKET ---------------------------------------------------
     end
     if sent > 0 then tell("Wingmen: bracketing " .. word .. ".") else tell("You have no wingmen left.") end
   end
+  -- returns how many were called back. Silent when nobody was out: a companion app sends this with every rejoin order
   local function rejoin()
-    local told = 0
+    local called = 0
     for _, name in ipairs(wing_names) do
       local unit = Unit.getByName(name)
-      if unit ~= nil and unit:isExist() then
-        call_back(name, unit)
-        told = told + 1
-      end
+      if unit ~= nil and unit:isExist() and call_back(name, unit) then called = called + 1 end
     end
-    if told > 0 then tell("Wingmen: coming back to you.") else tell("You have no wingmen left.") end
+    if called > 0 then tell("Wingmen: coming back to you.") end
+    return called
+  end
+  -- the menu always answers, or the pick looks broken
+  local function menu_rejoin()
+    if rejoin() == 0 then tell("Wingmen: nobody is out on a bracket.") end
   end
   local moves = {
     left = function() bracket(-1, "left") end,
@@ -154,7 +158,7 @@ _MOVES = """  -- WINGBRACKET ---------------------------------------------------
 
 _MOVE_ITEMS = """    missionCommands.addCommandForGroup(group_id, "Bracket Left", menu, moves.left)
     missionCommands.addCommandForGroup(group_id, "Bracket Right", menu, moves.right)
-    missionCommands.addCommandForGroup(group_id, "Rejoin", menu, moves.rejoin)
+    missionCommands.addCommandForGroup(group_id, "Rejoin", menu, menu_rejoin)
 """
 
 
