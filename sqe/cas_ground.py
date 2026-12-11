@@ -332,7 +332,9 @@ class CasGround:
         jt = self.m.vehicle_group(self.usa, f"Axeman {package.number}-1", _UN.Hummer, mapping.Point(jx, jy, self.t), heading=(int(brg) + 180) % 360, group_size=1)
         jt.units[0].name = f"JTAC-{package.id}"
         p0 = jt.points[0]
-        p0.tasks.append(task.FAC(callsign=1, frequency=int(plan.freq("JTAC") * 1e6), modulation=task.Modulation.AM, number=1))
+        fac_task = task.FAC(callsign=1, modulation=task.Modulation.AM, number=1)
+        fac_task.params["frequency"] = int(round(plan.freq("JTAC") * 1e6))      # whole Hz, set here: pydcs takes MHz and would turn 268.5 into a fraction
+        p0.tasks.append(fac_task)
         # S80 (XO 2026-11-14): the JTAC is a real vehicle of the company, not magic: visible and mortal. If it dies, the flight loses its controller.
         jt.add_waypoint(mapping.Point(*self._jtac_stop((jx, jy), cx, cy, brg), self.t), PointAction.OffRoad, v * 3.6)
         return jt.units[0].name

@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.842, the JTAC on his briefed frequency
+On close air support missions the JTAC's radio was written into the mission file a million times too high (255,500,000 MHz instead of 255.5). He is now on the frequency on your card.
+
 ## v0.41.841, a quieter rejoin
 A companion app can send SQE's **Rejoin** with every rejoin order. "Wingmen: coming back to you." now shows only when a wingman was sent out on a bracket; otherwise nothing is shown. Picked from the F10 menu with nobody out, it says so.
 
