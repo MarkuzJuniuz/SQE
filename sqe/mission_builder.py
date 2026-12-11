@@ -3742,7 +3742,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         wing_names = []
         for unit in g.units[1:]:
             wing_names.append(unit.name)
-        script = wing_calls.mission_script(g.id, g.units[0].name, wing_names, normal)
+        # a bracket or rejoin replaces the wingman's whole task: never on a flight that attacks the ground, he could lose his attack order
+        attacks_ground = f.role in A2G_ROLES or getattr(f, "kit", "") == "JSOW"
+        script = wing_calls.mission_script(g.id, g.units[0].name, wing_names, normal, moves=not attacks_ground)
         rule = triggers.TriggerOnce(comment="SQE WINGCALLS " + g.name)
         rule.add_condition(condition.TimeAfter(2))
         rule.add_action(action.DoScript(String(script)))

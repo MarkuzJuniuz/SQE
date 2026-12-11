@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.840, no bracket on ground-attack jobs
+When your own flight attacks the ground (strike, SEAD, CAS), **F10 > Other > Wingmen** no longer offers **Bracket Left**, **Bracket Right** and **Rejoin**: they replace your wingman's orders, and he could lose his attack order. The three Shoot calls stay. On TARCAP, sweep, escort and CAP nothing changes.
+
 ## v0.41.839, send your wingman out to the side
 **F10 > Other > Wingmen** has three more calls. **Bracket Left** and **Bracket Right** send your wingman 8 nm out to that side and ahead of you, so a bandit ends up between the two of you; on the way he attacks the aircraft he meets, then he comes back to formation by himself. **Rejoin** calls him back at any time. With two or more wingmen the first stays with you and the others go.
 
