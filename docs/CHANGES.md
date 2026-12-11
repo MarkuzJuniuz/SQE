@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.839, send your wingman out to the side
+**F10 > Other > Wingmen** has three more calls. **Bracket Left** and **Bracket Right** send your wingman 8 nm out to that side and ahead of you, so a bandit ends up between the two of you; on the way he attacks the aircraft he meets, then he comes back to formation by himself. **Rejoin** calls him back at any time. With two or more wingmen the first stays with you and the others go.
+
 ## v0.41.838, tell your wingmen when to shoot
 When you lead AI wingmen in a jet with radar missiles, **F10 > Other > Wingmen** has three calls. **Shoot Early** has them fire at maximum range, **Shoot Late** has them hold until the bandit can hardly escape, **Shoot Normal** goes back to how the mission started. Pick again at any time.
 
