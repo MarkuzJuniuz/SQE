@@ -13,8 +13,8 @@ S160 (same script, both sides):
 * every air-to-air AI flight is registered (blue: station cover, support CAPs, alert pairs, raid interceptors, cover flights without a station; red: patrols,
   alert pairs, reliefs, standbys, raid-defence reinforcements). Red's raid escorts and sweeps are NOT registered (they fly Escort / FighterSweep with the bombers).
 
-Every COMMIT_STEP_S seconds, for each flight in its window whose lead is in the air: the nearest enemy airplane in the air within reach (and within leash +
-reach of the anchor, if leashed), seen by the side (an own AWACS, for red also an own EWR, else the flight's own radar; an F-117A only by the flight's own radar), whose group has fewer than
+Every COMMIT_STEP_S seconds, for each flight in its window whose lead is in the air and already called into the mission: the nearest enemy airplane in the air
+(and called in) within reach (and within leash + reach of the anchor, if leashed), seen by the side (an own AWACS, for red also an own EWR, else the flight's own radar; an F-117A only by the flight's own radar), whose group has fewer than
 COMMIT_MAX_PER_TARGET flights on it, gets an AttackGroup pushed on top of the flight's route. Break off: target group gone ("dead": cleared, no pop), the lead
 within SAM_BREAK_BUFFER_NM of an enemy SAM circle ("sam"), the flight lost a jet ("hurt"), the target beyond COMMIT_BREAK_FACTOR x reach ("far"), the lead beyond the leash ("leash"), the window over ("window"):
 popTask (only while the target lives, when the attack should be on top). Every commit / break-off goes to dcs.log as "SQECOMMIT <side> ...".
@@ -181,6 +181,11 @@ local function dist(a, b)
   local dz = a.z - b.z
   return math.sqrt(dx * dx + dz * dz)
 end
+-- A jet that takes part: alive, called into the mission, and in the air. DCS lists a late-activated jet (a standby pair, a later wave) before it is called in,
+-- and says it is in the air, so inAir() alone is not enough.
+local function isFlying(u)
+  return u:isExist() and u:isActive() and u:inAir()
+end
 local function firstUnit(g)
   for _, u in ipairs(g:getUnits()) do
     if u and u:isExist() then return u end
@@ -191,7 +196,7 @@ local function sideSees()
   for _, g in ipairs(coalition.getGroups(OWN, Group.Category.AIRPLANE)) do
     if g and g:isExist() then
       for _, u in ipairs(g:getUnits()) do
-        if u and u:isExist() and u:hasAttribute("AWACS") then return true end
+        if u and isFlying(u) and u:hasAttribute("AWACS") then return true end
       end
     end
   end
@@ -241,7 +246,7 @@ local function guardedLead(f)
   for _, g in ipairs(coalition.getGroups(OWN, Group.Category.AIRPLANE)) do
     if g and g:isExist() then
       for _, u in ipairs(g:getUnits()) do
-        if u and u:isExist() and u:inAir() and u:hasAttribute(attribute) then
+        if u and isFlying(u) and u:hasAttribute(attribute) then
           local d = dist(station, u:getPoint())
           if bestD == nil or d < bestD then best, bestD = u, d end
         end
@@ -256,7 +261,7 @@ local function cueEnemy(f, guardedPoint)
   for _, eg in ipairs(coalition.getGroups(ENEMY, Group.Category.AIRPLANE)) do
     if eg and eg:isExist() and (C.count[eg:getName()] or 0) < C.maxper and not (f.cool[eg:getName()] and f.cool[eg:getName()] > NOWT) then
       for _, u in ipairs(eg:getUnits()) do
-        if u and u:isExist() and u:inAir() and isFighter(u) and not OWN_RADAR_ONLY[u:getTypeName()] then
+        if u and isFlying(u) and isFighter(u) and not OWN_RADAR_ONLY[u:getTypeName()] then
           local up = u:getPoint()
           local d = dist(guardedPoint, up)
           -- only a fighter heading for what it guards (within C.cone of straight at it), not one passing by (S235 run 1: the tanker guards chased a dash flying past)
@@ -281,7 +286,7 @@ local function nearestEnemy(f, group, lead, seenBySide)
   for _, eg in ipairs(coalition.getGroups(ENEMY, Group.Category.AIRPLANE)) do
     if eg and eg:isExist() and (C.count[eg:getName()] or 0) < C.maxper and not (f.cool[eg:getName()] and f.cool[eg:getName()] > NOWT) then
       for _, u in ipairs(eg:getUnits()) do
-        if u and u:isExist() and u:inAir() then
+        if u and isFlying(u) then
           local p = u:getPoint()
           local d = dist(lp, p)
           local inLeash = true
@@ -356,7 +361,7 @@ local function nearestFighter(p)
   for _, eg in ipairs(coalition.getGroups(ENEMY, Group.Category.AIRPLANE)) do
     if eg and eg:isExist() then
       for _, u in ipairs(eg:getUnits()) do
-        if u and u:isExist() and u:inAir() and (u:hasAttribute("Fighters") or u:hasAttribute("Interceptors") or u:hasAttribute("Multirole fighters")) then
+        if u and isFlying(u) and (u:hasAttribute("Fighters") or u:hasAttribute("Interceptors") or u:hasAttribute("Multirole fighters")) then
           local up = u:getPoint()
           local d = dist(p, up)
           if best == nil or d < best then
@@ -395,7 +400,7 @@ local function hvaaTick(now, seenBySide)
     local g = Group.getByName(h.g)
     if g and g:isExist() then
       local lead = firstUnit(g)
-      if lead and lead:inAir() then
+      if lead and isFlying(lead) then
         local p = lead:getPoint()
         local d, threat = nearestFighter(p)
         local known = seenBySide or (d ~= nil and d <= C.scram / 2)      -- the side's radar picture, or close enough for its own warning receiver
@@ -451,7 +456,7 @@ local function tick(_, t)
           local st = targetState(f, lp)
           if st ~= "on" then breakOff(f, g, st, now) end
         end
-        local free = not f.on and now >= f.t0 and now <= f.t1 and lead:inAir() and not inSam(lp, C.cmt)
+        local free = not f.on and now >= f.t0 and now <= f.t1 and isFlying(lead) and not inSam(lp, C.cmt)
         if free and f.quiet and now < f.quiet then free = false end
         -- S235: with an AWACS up, a tanker / AWACS guard within C.cue of what it guards is sent at the fighter nearest to it, wherever its station is
         if free and seenBySide and f.guards and f.guards ~= "" then
