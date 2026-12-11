@@ -32,7 +32,7 @@ from . import threatmap as tm
 from . import samtier
 from . import missile_ranges
 from . import f14_scheme
-from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, player_start, radio_facts, rio_bombs, rio_nav, rio_radar, turnpoints
+from . import bomb_needs, building_marks, vehicle_clump, fuze_settings, player_start, radio_facts, rio_bombs, rio_nav, rio_radar, turnpoints, wing_range
 from .aircraft import AIRCRAFT, F14_KEYS, JDAM_HOGS
 from .words import strength_word
 
@@ -176,6 +176,7 @@ A2G_WEAPONS = 14 | 240 | 768 | 4161536 | 30720
 # Air-to-ground jets whose loadouts carry radar missiles (AIM-120, AIM-54; checked in loadouts.py): after the attack they may shoot back.
 ECM_READ = {"F-16C", "A-10C", "A-10C2"}      # jets whose jammer `data/sqe_ecm_export.lua` can read (both A-10C keys fly DCS's A-10C II)
 SHOOTS_BACK = {"F-16C", "FA-18C", "F-14BU", "F-14B", "F-15E"}
+WINGRANGE_JETS = SHOOTS_BACK | {"F-15C"}        # WINGRANGE: every loadout of these carries radar missiles (checked in loadouts.py 2026-12-10)
 RELIEF_BACK_NM = 12            # v0.41.78: a relief sortie appears this far behind its station (toward its base) and flies up to it (judgment call)
 RELIEF_ON_STATION_NM = 5       # GUARDROT: a relief counts as on station within this distance of its orbit point; then the pair it relieves goes home (judgment call: well inside RELIEF_BACK_NM)
 # GUARDROT: the mission-start function the support CAPs' orbit tasks stop on (`_chain_rotation`). A late-activated relief not yet active, or one shot down, never counts.
@@ -2637,6 +2638,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if self._f14ab_player(f):
             self._f14ab_scheme(package, f, g, wps, first, geom, gate)
         self._add_wingab(g)
+        self._add_wing_range(f, g)
         if gate is not None and gate.get("ai") and gate.get("dead"):
             self._gate_stop_slack(g, int(gate.get("acap") or 0))
         if gate is not None:
@@ -3724,6 +3726,24 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             wing_names.append(unit.name)
         script = wingab_lua(g.name, wing_names, info["off_wpt"].eta_s, off_s, on_s)
         rule = triggers.TriggerOnce(comment="SQE WINGAB " + g.name)
+        rule.add_condition(condition.TimeAfter(2))
+        rule.add_action(action.DoScript(String(script)))
+        self.m.triggerrules.triggers.append(rule)
+
+    def _add_wing_range(self, f, g):
+        """WINGRANGE: the F10 menu that tells your AI wingmen when to shoot (`wing_range`). Only your own flight, with wingmen, in a jet with radar missiles."""
+        if not f.is_player or self.o.player_is_ai or len(g.units) < 2 or f.aircraft not in WINGRANGE_JETS:
+            return
+        # "Shoot Normal" goes back to what the mission gave the flight (a raid scramble or close escort has a setting of its own)
+        normal = wing_range.DCS_DEFAULT
+        for point_task in g.points[0].tasks:
+            if isinstance(point_task, task.OptAAMissileAttackRange):
+                normal = point_task.params["action"]["params"]["value"]
+        wing_names = []
+        for unit in g.units[1:]:
+            wing_names.append(unit.name)
+        script = wing_range.mission_script(g.id, g.units[0].name, wing_names, normal)
+        rule = triggers.TriggerOnce(comment="SQE WINGRANGE " + g.name)
         rule.add_condition(condition.TimeAfter(2))
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)

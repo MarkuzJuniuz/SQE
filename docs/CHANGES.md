@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.838, tell your wingmen when to shoot
+When you lead AI wingmen in a jet with radar missiles, **F10 > Other > Wingmen** has three calls. **Shoot Early** has them fire at maximum range, **Shoot Late** has them hold until the bandit can hardly escape, **Shoot Normal** goes back to how the mission started. Pick again at any time.
+
 ## v0.41.837, radio facts for companion apps
 Each mission you fly now carries a small file, `SQE/radio.json`, with what its tower, AWACS, JTAC and tankers know, written as lines to be spoken.
 It is for companion apps only: DCS ignores it and nothing in the mission changes.
