@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.845, strikes do not wait for fighters that are not there
+A strike or close air support flight holds outside while red fighters are up near the target, and goes home when they stay too long. Red fighters that had not been called into the mission yet counted too. Only those really in the air do now. It was rare.
+
 ## v0.41.844, no attack orders to jets that are not there yet
 A standby pair or a later wave waits outside the mission until it is called in. The script that sends fighters at enemy fighters counted such jets as already flying, on both sides: a waiting pair could be "sent" (with a radio message to you), its target then counted as taken, and now and then a fighter was sent at an enemy that had not arrived. Only jets that are in the mission count now.
 
