@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.847, red Su-24M raids drop their whole load
+A Su-24M on a raid with plain bombs (on a supply site, for one) carried four FAB-500 and four FAB-250, but DCS's AI drops only one kind of bomb in an attack, so the FAB-500s came home. It now carries four FAB-500 and drops them all. Other red bombers' loads are unchanged.
+
 ## v0.41.846, README screenshots
 The pictures in the README show the current windows: the new Overview, the mission list, New Campaign with the **Carrier** choice, and the two start settings.
 

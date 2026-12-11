@@ -392,10 +392,18 @@ def enemy_strike_loadout(cls_name: str, kind: str | None = None) -> dict:
                 kit[i] = {"CLSID": w[1]["clsid"]}
         if kit:
             return _limit(kit, STRIKE_PER_JET.get(cls_name))
+    # FABKIT (2026-12-11): one bomb type a jet. DCS's AI drops only one weapon type in an Expend All attack, so a mixed kit brought half
+    # of it home (box run S275-raids: the Su-24M dropped its four FAB-250 and kept its four FAB-500). FAB-500 on every pylon that takes one;
+    # only a jet with no such pylon carries FAB-250.
     out = {}
-    for i in sorted(cls.pylons):
-        P = getattr(cls, f"Pylon{i}", None)
-        w = (_find(P, "FAB_500M") or _find(P, "FAB_250M")) if P is not None else None
-        if w is not None:
-            out[i] = {"CLSID": w[1]["clsid"]}
+    for bomb_name in ("FAB_500M", "FAB_250M"):
+        for i in sorted(cls.pylons):
+            P = getattr(cls, f"Pylon{i}", None)
+            if P is None:
+                continue
+            w = _find(P, bomb_name)
+            if w is not None:
+                out[i] = {"CLSID": w[1]["clsid"]}
+        if out:
+            break
     return _limit(out, STRIKE_PER_JET.get(cls_name))
