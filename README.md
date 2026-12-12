@@ -27,17 +27,23 @@
 
 ## What's changed since then
 
-I wrote the background below back in October 2026. A LOT has changed since then. The big ones:
+I wrote the background below back in October 2026. A LOT has changed since then. The newest stuff first:
+
+**Start your way.** Runway, ramp with engines running, or ramp cold. On the boat: catapult, deck with engines running, or deck cold, then taxi to the cat yourself. The mission's times move with your start, so you still make your push.
+
+**The Supercarrier.** If you own it, pick it when you start a new campaign. If not, you get the free Stennis like before.
+
+**Talk to your wingmen.** F10 > Other > Wingmen. Tell them to shoot early, late or normal. On fighter jobs, send your wingman out to bracket left or right so the bandit ends up between you two, then call him back with Rejoin.
+
+**A cleaner main screen.** Someone on r/hoggit said the main screen was a mess. They were right. The Overview now starts with this turn's tasking and a button to pick your mission. Red and yellow colors that take your eyes off the important things are now minimized.
 
 **The war makes sense now.** You used to shoot down a bunch of MiGs, come back the next day, and the same number of MiGs scramble at you again. SAM sites healed overnight. Not anymore. Every jet is counted, and if you kill them they're gone until replacements arrive.
 
-**Red fights back.** Red plans its own war now: bombers at your airfields and your carrier, SEAD at your Patriots, cruise missiles at your runways. Sometimes you're the one defending.
+**Red fights back.** Red plans its own war now: bombers at your airfields and your carrier, SEAD at your Patriots, cruise missiles at your supply sites. Sometimes you're the one defending.
 
 **Real strike plans.** Every building has a letter, and the kneeboard says how many bombs each one needs and who drops them. Call your wingmen just before the IP and they go for theirs.
 
-**Syria!** A second map, Syria 2001, next to the Caucasus.
-
-**More jets.** The F-14B, A-10A and A-10C II join the F-14B(U), A-10C, F-16C, F-15C and F/A-18C. That's 8 jets to fly.
+**Syria and more jets.** Syria 2001 next to the Caucasus, and the F-14B, A-10A and A-10C II join the F-14B(U), A-10C, F-16C, F-15C and F/A-18C. That's 8 jets to fly.
 
 **Why I keep going.** DCS is beautiful, but once you've learned a jet there's not much left to do. Buy another module, or go multiplayer, and multiplayer isn't really my thing. I want a reason to keep flying the jets I already have. I want SQE to feel like a real game inside DCS, one you actually want to come back to.
 
@@ -110,7 +116,7 @@ This lets me play DCS the way I like it. I hope others get to enjoy it too. Down
 3. Windows may show **"Windows protected your PC"** because SQE isn't code-signed. Click **More info → Run anyway**.
 4. On first run, set the two folders in Settings (your DCS install and `Saved Games\DCS`) and answer the scripting-access question (see Legal below).
 
-Needs Windows and DCS World with the Caucasus or Syria map. To update, extract the new zip over the old folder; campaigns are kept in `Saved Games\DCS\SQE`.
+Needs Windows and DCS World with the Caucasus or Syria map. The Supercarrier is optional; without it SQE uses the free carrier. To update, extract the new zip over the old folder; campaigns are kept in `Saved Games\DCS\SQE`.
 
 <details>
 <summary><b>Running from source</b></summary>
