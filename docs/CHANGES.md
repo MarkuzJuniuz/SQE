@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.852, the self-test checks that times run in order
+SQE's built-in self-test now checks every mission it builds for times out of order: no route that goes back in time, push before IP before target before egress, and no TOT before its push in the briefing's package table or on kneeboard page 3. It would have caught the patrol push times fixed in v0.41.850. Nothing changes in the missions themselves.
+
 ## v0.41.851, earlier strikes' ruins no longer kill live units
 Where a package in the same mission had already struck before you start, SQE marks the spot with smoke, fires and a small blast. When enemy units still stood there (a site that wakes up later, a guard), that blast killed some of them a few seconds in, with nobody firing, and the debrief counted them, even after a failed strike. Such a ruin now keeps its smoke and fires but has no blast.
 
