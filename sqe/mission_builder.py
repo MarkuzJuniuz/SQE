@@ -542,6 +542,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """extras: other packages (AI only) folded into this mission: same area, starting at or after yours. They share the ground world,
         the support aircraft and the enemy air picture, and fly live with their own push, TOT and stagger."""
         o = self.o
+        # TOWERFREQ: blue AI groups built before the radio plan exists wait in this list for the plan's shared channel
+        self._others_mhz = None
+        self._waiting_for_channel = []
         tm.set_ramp_lead(bool(getattr(o, "hot_ramp_scrambles", False)))          # v0.41.92: bigger scramble circles when the pairs taxi from the ramp
         st = self.state = copy.copy(self.state)                       # a private view: the carrier may be moved back for this sortie only
         copied_bases = {}
@@ -647,7 +650,12 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         div_mhz = self.t.airports[div.airport].atc_radio.uhf_hz / 1e6 if div.airport else None
         atc_vhf = self._field_vhf_mhz(pbase)
         div_vhf = self._field_vhf_mhz(div)
-        plan = build_radio_plan(package, st, atc, self.rng, o.layout, RadioCfg(o.carrier_tacan, o.carrier_link4_mhz), div_mhz, div.name, atc_vhf, div_vhf)
+        plan = build_radio_plan(package, st, atc, self.rng, o.layout, RadioCfg(o.carrier_tacan, o.carrier_link4_mhz), div_mhz, div.name, atc_vhf, div_vhf,
+                                self._map_tower_mhz())
+        self._others_mhz = plan.others_mhz                            # TOWERFREQ: the shared channel of the AI flights outside your package (raid alerts too)
+        for waiting_group in self._waiting_for_channel:
+            waiting_group.set_frequency(plan.others_mhz)
+        self._waiting_for_channel = []
         tanker_xy, awacs_unit, hav_xy = self._place_support(package, plan, geom, extras)
         for key_, nm_ in self._support_units.items():                          # v0.41.87: a support aircraft shot down comes off its asset (debrief)
             manifest.add("support", key_, [nm_], label=nm_.rsplit(" ", 1)[0])
@@ -934,6 +942,34 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         for cvb_ in st.bases.values():                  # v0.41.209 (XO 2026-10-30): the carrier group is always in the mission (4 ships, about 100 nm out); it was built only when a flight used the boat
             if cvb_.kind == BaseKind.CARRIER and cvb_.id not in self.ship:
                 self._place_base(cvb_, tx, ty)
+
+    def _free_merged_channels(self):
+        """TOWERFREQ: the merged packages' VHF channels, 128.0 to 136.5 on the 0.5 grid, without the map's tower frequencies (all of them if none is free)."""
+        towers = set()
+        for mhz in self._map_tower_mhz():
+            towers.add(round(mhz, 1))
+        channels = []
+        for step in range(18):
+            mhz = round(128.0 + 0.5 * step, 1)
+            if mhz not in towers:
+                channels.append(mhz)
+        if not channels:
+            for step in range(18):
+                channels.append(round(128.0 + 0.5 * step, 1))
+        return channels
+
+    def _map_tower_mhz(self):
+        """TOWERFREQ: every airfield tower frequency of the map in MHz (VHF high and UHF; the low bands are below any radio plan)."""
+        found = []
+        for airport in self.t.airports.values():
+            radio = getattr(airport, "atc_radio", None)
+            if not radio:
+                continue
+            if radio.vhf_high_hz:
+                found.append(radio.vhf_high_hz / 1e6)
+            if radio.uhf_hz:
+                found.append(radio.uhf_hz / 1e6)
+        return found
 
     def _field_vhf_mhz(self, base):
         """The VHF tower frequency of an airfield in MHz, or None (a carrier, or a field without one)."""
@@ -1578,10 +1614,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 self._spawn_opfor_ground(xp, tx2, ty2, manifest, [(base2.x, base2.y), geom2.mshl, geom2.push, geom2.ip, (tx2, ty2), geom2.egr])
                 tx2, ty2 = self._aim_at_a_building(xp, geom2, tx2, ty2)            # S218 / S222
                 self._cas_floor_for(geom2, xp, tx2, ty2)                 # S92: the target column is live now, so its own air defence counts in the floor
-            freqs = [SimpleNamespace(callsign=f.callsign, mhz=round(128.0 + 0.5 * ((k * 7 + i * 3) % 18), 1)) for i, f in enumerate(xp.flights)]
+            # TOWERFREQ: the same spread over 128.0 to 136.5, but only on channels no airfield tower of the map uses
+            free_channels = self._free_merged_channels()
+            freqs = []
+            for i, f in enumerate(xp.flights):
+                channel = free_channels[(k * 7 + i * 3) % len(free_channels)]
+                freqs.append(SimpleNamespace(callsign=f.callsign, mhz=channel))
             def package_freq(slot, _k=k):
                 return 252.0 + 3.5 * (_k + 1)
-            plan2 = SimpleNamespace(package_flights=freqs, freq=package_freq)
+            plan2 = SimpleNamespace(package_flights=freqs, freq=package_freq, others_mhz=self._others_mhz or free_channels[0])
             tots = []
             cas_tot = None
             for i, f in enumerate(xp.flights):
@@ -3670,7 +3711,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 g.points[0].tasks.append(task.OptRestrictAfterburner(False))      # WINGAB: the burner is free for the takeoff roll; the mission script restricts it once the wingmen are airborne
             g.points[0].ETA = 0; g.points[0].ETA_locked = True       # takeoff pinned at mission start. If it is unlocked while PUSH / the target are locked, DCS back-computes a start time from them and holds the player ("Flight is delayed to start"). The kneeboard still shows the buffered takeoff time.
         else:
-            g.set_frequency(next((e.mhz for e in plan.package_flights if e.callsign == f.callsign), 130.0))
+            g.set_frequency(next((e.mhz for e in plan.package_flights if e.callsign == f.callsign), plan.others_mhz))
             if o.ai_despawn_on_land:
                 despawn.extend(names)
             if o.ai_unlimited_fuel:
