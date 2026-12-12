@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.854, fresh screenshots
+The README screenshots are rendered again from this version. A new one, `docs/images/sortie.png`, shows the wider sortie drawer open over the Missions page while it waits for DCS.
+
 ## v0.41.853, guide updates
 The campaign guide now says that a patrol has no push time, what a ruin of an earlier strike is, and that a Su-24M supply raid carries four FAB-500 only. The guide's self-test line mentions the new time-order check.
 
