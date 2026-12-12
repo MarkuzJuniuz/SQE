@@ -59,7 +59,7 @@ It must print `F-14BU`. If it errors, see Troubleshooting.
 python tools/smoke_test.py
 ```
 It checks the core functions (campaigns load and save, missions are generated, the required flights are in a package, the
-`.miz` structure is sound) and must end with `SMOKE TEST PASSED`. `--list` shows the checks and `--only <name>` runs one.
+`.miz` structure is sound, every mission's times run in order) and must end with `SMOKE TEST PASSED`. `--list` shows the checks and `--only <name>` runs one.
 (Messages like *"Couldn't detect DCS install"* are harmless.)
 
 **B. The app**

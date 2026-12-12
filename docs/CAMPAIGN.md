@@ -143,7 +143,8 @@ nearest to yours first, each still keeping its own time on target. The unit limi
 performance: over it the furthest packages are left out first, a Fighter Sweep stays while a package it covers stays, and
 your own package and the ground war round your target keep their share before the others. The **Target Area Radius** (15 nm)
 is that area: the supply sites and the ground war built round your target, the ruins of earlier strikes, and the packages the
-Missions list shows together.
+Missions list shows together. A ruin is smoke and fire where a package in your mission had already struck before you start (with
+a small blast only where nothing still stands; the strike's result itself is settled by the war).
 
 ---------------------------------------------------------------------------------------------------
 
@@ -286,7 +287,8 @@ the escorts). It fades one step every two days without a new such loss.
 
 **What red carries.** A raid's kit follows what it attacks. A Su-24M raid (Levels 1 and 2) on a runway carries four BetAB-500ShP (rocket-boosted
 concrete-piercing bombs, on pylons 2, 3, 6 and 7); on troops or a garrison four RBK-500U cluster bombs (126 OAB-2.5RT
-fragmentation bomblets each, same pylons); on a supply site FAB-500 bombs on those four pylons and FAB-250 on the other four. (A
+fragmentation bomblets each, same pylons); on a supply site four FAB-500 bombs on those four pylons and nothing else, because DCS's AI
+drops only one kind of bomb in an attack and brought a mixed load's FAB-500s home. (A
 satellite-guided KAB-500S is planned for supply sites, a Lutorin pull-forward, but the Su-24M's weapon list in pydcs does not
 offer it yet, so the supply kit is still the FAB one.) At Level 3 the Su-30 carries six KAB-500S (satellite-guided, they land within metres) on a supply site, six
 BetAB-500 on a runway, and six KAB-500S on troops when no Su-25 can go. On Syria (Levels 1 and 2; Level 3 flies the Su-25 instead) the Su-17M4 carries four BetAB-500ShP on a runway, four RBK-500
@@ -444,6 +446,8 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
 
 * **AI flights fly the whole plan**: marshal, push, time on target, egress, recovery. A held flight waits at a gate for the
   target's radars to be down and fighters to be clear before going in (CAS and strikes), then resumes.
+* **Only a flight that holds has a push.** A patrol (CAP), or a station flight coming from far away or already in the air, flies
+  straight to its station and is there about a minute before the package pushes; the briefing's package table shows its push as "-".
 * **Your flight** is built the same way and then skips most of the AI's scripted tasks, because a person cannot be
   scripted. The mission is otherwise the same whether the AI or a person flies it: job, package, loadout, timing, route
   shape.
