@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.850, patrols show no push time
+The briefing's package table showed CAP flights with a TOT about a minute before their push. A CAP has no push: it flies straight to its station and is there about a minute before the package pushes. Its push now reads "-", like the support patrols, and so does any other flight with no hold. Kneeboard page 3 had the same problem for some packages and now shows the push of the flight that is last on target.
+A fighter sweep spawned in the air or from a far field could reach its station about five minutes early; it now gets there about a minute before its push, as meant.
+
 ## v0.41.849, a wider sortie drawer
 The drawer with the sortie, the debrief and the night report is wider (820 instead of 600), about as wide as the old Debrief window, so the package table and results wrap less. It never grows past the main window.
 

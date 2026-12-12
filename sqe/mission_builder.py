@@ -741,7 +741,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 striker_tots.append(float(tot_f))
             if f.role == Role.CAS and tot_f:
                 self.cas_tot = tot_f
-            pkg_table.append({"callsign": f.callsign, "role": task_label(f, package.objective), "push": clock(push_of(f)) if not f.tag else "-",
+            push_text = "-"
+            if not f.tag and id(f) not in self._no_push_flights:
+                push_text = clock(push_of(f))
+            pkg_table.append({"callsign": f.callsign, "role": task_label(f, package.objective), "push": push_text,
                               "tot": clock(tot_f) if tot_f else "-", "you": f.is_player})
         self._resolve_escorts()
         whois = self._datalinks(package)
@@ -997,6 +1000,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._relief_names = []                                              # relief flights built so far (their callsigns are taken)
         self._ct_flight = {}                                                 # id(orbit task) -> callsign of the support CAP it belongs to
         self._striker_egr = []                                               # v0.41.40: [((x, y), egress time)] of this mission's strikers
+        self._no_push_flights = set()                                        # TOTPUSH: id(flight) of the flights built so far with no hold, so no timed push
         self._home_s = {}                                                    # id(flight) -> when that flight is home (its spawned route), for the kneeboard's DONE column of the other packages
         self._striker_wps = {}                                               # S86: package id -> its STRIKE / CAS flights' (natural pace) waypoints, for the time the strikers first cross the covering SAMs' reach
         self._striker_tgt = {}                                               # S38: package id -> its STRIKE / CAS flights' time over target, for the SEAD's window
@@ -1625,9 +1629,17 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             plan2 = SimpleNamespace(package_flights=freqs, freq=package_freq, others_mhz=self._others_mhz or free_channels[0])
             tots = []
             cas_tot = None
+            # TOTPUSH: page 3's push is the own push of the flight that holds and is last on target (the strikers in a strike package). The strikers' push
+            # itself (P0x) read after the TOT for a SEAD stage with no strikers, and a package of patrols only (no hold) has no push: "-"
+            push_text = "-"
+            last_holding_tot = None
             for i, f in enumerate(xp.flights):
                 psh = P0x + cs2_.get(id(f), stagger(xp, f.role))
                 g, tot_f = self._spawn_flight(xp, f, plan2, geom2, None, None, psh, tg2.eta_s, rtb2, i, manifest, despawn)
+                holds = g is not None and id(f) not in self._no_push_flights
+                if holds and tot_f and (last_holding_tot is None or tot_f > last_holding_tot):
+                    last_holding_tot = tot_f
+                    push_text = clock(self._push_adj.get(id(f), psh))
                 if tot_f:
                     tots.append(tot_f)
                 if f.role == Role.CAS and tot_f:
@@ -1648,7 +1660,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 if home_s is not None and home_s > done_s:
                     done_s = home_s
             out.append({"id": xp.id, "number": xp.number, "objective": xp.objective.description, "type": xp.objective.type.value, "title": xp.title, "txy": (tx2, ty2),
-                        "start": xp.start, "push": clock(P0x), "tot": clock(tot), "rtb": clock(done_s), "tot_s": tot, "rtb_s": done_s, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
+                        "start": xp.start, "push": push_text, "tot": clock(tot), "rtb": clock(done_s), "tot_s": tot, "rtb_s": done_s, "underway": P0x < 0, "struck": ruined, "unseen": bool((xp.extra or {}).get("unseen_raid")),
                         "flights": ", ".join(f"{f.callsign} {f.count}x{f.aircraft}" for f in xp.flights)})
         self._merged_units += self._counts()["units"] - prev_
         if prev_id is not None:
@@ -2698,6 +2710,15 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             self._striker_egr.append(((geom.tx, geom.ty), float(egr_ if egr_ is not None else tw.eta_s + 180)))
         if not f.tag:
             self._home_s[id(f)] = self._home_time(wps, stw, hold_end, stop, base)
+        # TOTPUSH: only a flight that holds has a timed push (it leaves the hold to cross PUSH on time). One with no hold (a patrol, a station flight
+        # from far away or spawned in the air, one already past its push) is timed to its station, about a minute before the package's push:
+        # the package table shows "-" for its push, as for the support patrols, so it never reads as on station before it pushes
+        has_hold = False
+        for w in wps:
+            if w.action == "HOLD":
+                has_hold = True
+        if not has_hold:
+            self._no_push_flights.add(id(f))
         return g, (tw.eta_s if tw is not None else None)
 
     @staticmethod
@@ -2985,6 +3006,25 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                                                      targets=[task.Targets.All.Air.id], position={"x": -1000, "y": 300, "z": 500}))
         self._escort_pend = []
 
+    @staticmethod
+    def _natural_station_s(wps, hold_i, station_egr_added) -> float:
+        """The point an AI flight's spawn is timed to, at its natural pace: it gets there about a minute or two before its push.
+        A hold is timed to the PUSH after it (S140b1: turn points can sit between); a patrol to its orbit point (CAPORBIT); anything else
+        to its last point, but never to CAP2 (Phase 8: a sweep with no hold is timed to its station, not to CAP2 behind it).
+        TOTPUSH: nor to the EGR that S267 put after the station: timed to it, a sweep spawned in the air reached its station about 5 min early."""
+        if hold_i is not None:
+            return wps[hold_next(wps, hold_i)].eta_s
+        for w in wps:
+            if w.action == "CAPORBIT":
+                return w.eta_s
+        for w in reversed(wps):
+            if w.name == "CAP2":
+                continue
+            if station_egr_added and w.name == "EGR":
+                continue
+            return w.eta_s
+        return wps[-1].eta_s
+
     def _flight_route(self, package, f, geom, idx, push_s, tot_s):
         """Everyone else's route: plan_route, terrain, times. -> (wps, act_s, past_push, stop), or None when the flight is already back on the ground. Moved out of _spawn_flight in v0.41.54, unchanged."""
         o = self.o
@@ -3029,7 +3069,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._add_cap2(package, wps, spec, geom)          # Phase 8: before the terrain check and the times, so both count it
         if not f.tag:
             wps = self._leg_rules(package, f, wps, spec, shaped_, geom)          # S140b1: the legs the plan did not route (a scramble CAP's way out, what follows a station)
-        self._add_station_egr(wps, spec, base, geom)       # S267: a station flight's EGR on its leg home, for the fuel rule (AI and player alike)
+        station_egr_added = self._add_station_egr(wps, spec, base, geom)       # S267: a station flight's EGR on its leg home, for the fuel rule (AI and player alike)
         if not f.is_player or o.player_is_ai:
             terrain_clear(wps)                          # an AI flight climbs on its own schedule: its altitudes must clear the ridges on each leg
         if f.is_player:
@@ -3039,7 +3079,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             assign_times(wps, 0.0)                      # natural pace from the spawn
             push_s, sead_hold_ = self._sead_window(package, f, wps, push_s)          # S38
             hold_i = next((i for i, w in enumerate(wps) if w.action == "HOLD"), None)
-            nat = wps[hold_next(wps, hold_i)].eta_s if hold_i is not None else next((w.eta_s for w in wps if w.action == "CAPORBIT"), next(w for w in reversed(wps) if w.name != "CAP2").eta_s)      # Phase 8: a sweep (no hold) is timed to its station, not to CAP2 behind it; S140b1: a hold is timed to the PUSH after it (turn points can sit between)
+            nat = self._natural_station_s(wps, hold_i, station_egr_added)
             act_raw = int(push_s - nat - (120 if hold_i is not None else 60))      # arrive ~2 min early, hold, push on time
             if shaped_ and not RAID_F14_HOLD:
                 act_raw = int(meet_ - nat) if meet_ is not None else -RAID_HEAD_S     # v0.41.280: timed to the raid; without a raid clock the v0.41.278 head start (already airborne)
