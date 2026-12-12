@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.849, a wider sortie drawer
+The drawer with the sortie, the debrief and the night report is wider (820 instead of 600), about as wide as the old Debrief window, so the package table and results wrap less. It never grows past the main window.
+
 ## v0.41.848, flight channels off the airfield towers
 Your flight's radio channel, the other flights' channels and the support channels could land on another airfield's tower frequency (in the Caucasus about half of them did), so you heard that tower on your flight channel. They now keep clear of every tower on the map.
 

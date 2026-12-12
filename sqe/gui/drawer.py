@@ -1,7 +1,7 @@
 """SORTIEDRAWER (XO 2026-12-09): the sortie, its debrief and the after-action report live in a fold-away drawer on the right of the main window, not in separate windows.
 
 XO: "When I fly but I want to go back to the overview for info I have to click the X on the window ... then go to overview then click back to mission and click the back to sortie".
-He picked the drawer from rendered options: no X, only "Fold away" (and Esc) and "Continue"; about 600 px wide, over the page.
+He picked the drawer from rendered options: no X, only "Fold away" (and Esc) and "Continue"; about 600 px wide, over the page (820 since v0.41.849).
 
 Three panels (plain QWidgets with signals, like a JS component that emits events):
 * SortiePanel: polls the results file once a second, shows the package table, Load Results File... / Abort Sortie / Accept Results.
@@ -22,7 +22,8 @@ from .widgets import card
 
 
 # The drawer's width in logical pixels (Qt scales it with the Windows display scale). XO 2026-12-09: "about 600 px", over the page.
-DRAWER_WIDTH = 600
+# XO 2026-12-12: wider, 820, as wide as the old Debrief window (the old Sortie In Progress window started at 760).
+DRAWER_WIDTH = 820
 # The folded tab: its width, its height and how far below the window's top it starts (level with the cards under the header).
 TAB_WIDTH = 40
 TAB_HEIGHT = 300
