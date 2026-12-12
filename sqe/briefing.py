@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from . import narrative, credit_line
 from .aircraft import AIRCRAFT
+from .radio import RADIO_NAMES
 from .words import chance_word
 from .models import AssetKind
 from .routes import dist, NM, ring_nm
@@ -13,7 +14,8 @@ _SAM_NAME = {"SA-8": "SA-8 Gecko", "AAA": "AAA", "MANPAD": "MANPADS", "SA-2": "S
 from .samtier import RANGE_NM      # S90 P4: the one ring table (it was a second copy here)
 
 
-def threat_lines(state, tx, ty) -> list:
+def threat_sites(state, tx, ty) -> list:
+    """The live SAM and radar sites near the target, nearest first: [(nm from the target, name, ring in nm or 0)]. The briefing's lines and the radio facts file read it."""
     out = []
     for a in state.assets.values():
         if a.kind not in (AssetKind.SAM, AssetKind.EWR) or a.destroyed:
@@ -22,9 +24,19 @@ def threat_lines(state, tx, ty) -> list:
         if d <= 60:
             nm = _SAM_NAME.get(a.variant, "Early-warning radar")
             rng = ring_nm(a.variant)          # S140b1: the ring the routes keep out of (the map draws the same)
-            out.append((d, f"{nm}{f' (~{rng:g} nm)' if rng else ''}, {d:.0f} nm from target"))
+            out.append((d, nm, rng or 0))
     out.sort()
-    return [t for _, t in out[:8]]
+    return out[:8]
+
+
+def threat_lines(state, tx, ty) -> list:
+    lines = []
+    for d, nm, rng in threat_sites(state, tx, ty):
+        ring_text = ""
+        if rng:
+            ring_text = f" (~{rng:g} nm)"
+        lines.append(f"{nm}{ring_text}, {d:.0f} nm from target")
+    return lines
 
 
 def squadron_line(state, flight) -> str:
@@ -194,7 +206,10 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     for r in x["pkg_table"]:
         f = next(ff for ff in pkg.flights if ff.callsign == r["callsign"])
         exe.append(f"  {f.callsign:<14} {f.count}x {AIRCRAFT[f.aircraft].display:<16} {r['role']:<8} push {r['push']}   TOT {r['tot']}" + ("   <- YOU" if f.is_player else ""))
-    exe += ["", "Your timeline (local):", f"  Launch    {tl['launch']}", f"  Marshal   {tl['marshal']}   hold at MSHL, flights stacked 1,000 ft apart",
+    launch_line = f"  Launch    {tl['launch']}"
+    if tl.get("start"):
+        launch_line += f"   (you start on the {tl['start']}: {tl['start_do']})"
+    exe += ["", "Your timeline (local):", launch_line, f"  Marshal   {tl['marshal']}   hold at MSHL, flights stacked 1,000 ft apart",
             f"  PUSH      {tl['push']}   +/- 30 s", f"  TOT       {tl['tot']}   +/- 1 min", f"  Egress    {tl['egress']}", f"  RTB       {tl['rtb']}", "",
             "The rest of the package is airborne and holding at MSHL. Each flight pushes on its own time; be there."]
     if pkg.joint:
@@ -209,8 +224,16 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     if spec.fc3:
         com = ["Frequencies: " + " | ".join(f"{e.label} {e.mhz:.3f}" for e in list(plan.comm1.values()) + list(plan.comm2.values()))]
     else:
-        com = ["COMM1 (UHF): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm1.items()),
-               "COMM2 (VHF" + ("/UHF" if spec.service == "Navy" else "") + "): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm2.items())]
+        comm1_name = "UHF"
+        comm2_name = "VHF"
+        if spec.service == "Navy":
+            comm2_name = "VHF/UHF"
+        # A10COMM2: the A-10C's radios by name (COMM1 on the UHF ARC-164, COMM2 on the ARC-210, which starts in MAN: turn it to PRST)
+        if pf.aircraft in RADIO_NAMES:
+            comm1_name = RADIO_NAMES[pf.aircraft][0]
+            comm2_name = RADIO_NAMES[pf.aircraft][1]
+        com = ["COMM1 (" + comm1_name + "): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm1.items()),
+               "COMM2 (" + comm2_name + "): " + " | ".join(f"CH{c} {e.label} {e.mhz:.3f}" for c, e in plan.comm2.items())]
     com += [f"IFF Mode 3: {x['mode3']}    Laser code: {x['laser']}", f"Bullseye: {x['bullseye']}"]
     if x.get("tkr_line"):
         com.append(x["tkr_line"])

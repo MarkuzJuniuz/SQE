@@ -22,8 +22,10 @@ from ..packages import PackageBuilder, folded_n_def
 from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
-from .dialogs import DayResolvedDialog, DebriefDialog, NewCampaignDialog, SettingsDialog, WaitingDialog
-from .widgets import MapView, SideCard, StatCard, StepSpin, card
+from .dialogs import NewCampaignDialog, SettingsDialog
+from . import drawer as D
+from .warlog_view import war_log_html
+from .widgets import FrontStrip, MapView, StatCard, StepSpin, TaskingCard, card
 from . import overview_view as V
 
 URGENT_ROLE = Qt.UserRole + 1     # "" | "red" | "mixed": the row's mission carries no red package / only red's / red's and yours together (S39)
@@ -84,17 +86,20 @@ class OverviewPage(QWidget):
         root = QHBoxLayout(self); root.setSpacing(16)
         left = QVBoxLayout(); root.addLayout(left, 5)
         c = card(); left.addWidget(c, 1)
-        hr = QHBoxLayout(); c.layout().addLayout(hr)
-        h = QLabel("SITUATION"); h.setObjectName("head"); hr.addWidget(h); hr.addStretch(1)
-        self.sit_btn = QPushButton("Hide"); self.sit_btn.setFlat(True); self.sit_btn.setCursor(Qt.PointingHandCursor); hr.addWidget(self.sit_btn)
-        self.sit_btn.clicked.connect(self._toggle_situation)
-        self.op = QLabel(narrative.TITLE); self.op.setObjectName("title"); c.layout().addWidget(self.op)
-        self.phase = QLabel(); self.phase.setObjectName("h2"); self.phase.setStyleSheet(f"color:{theme.AMBER};"); self.phase.setWordWrap(True)
-        c.layout().addWidget(self.phase)
+        h = QLabel("SITUATION"); h.setObjectName("head"); c.layout().addWidget(h)
+        # OVERVIEW-CLEAN: the operation and its posture on one line, in the normal text colour (colour is kept for meaning: threat, attention, a good change)
+        self.op = QLabel(narrative.TITLE); self.op.setObjectName("title"); self.op.setWordWrap(True); c.layout().addWidget(self.op)
         self.txt = QTextBrowser(); self.txt.setFrameShape(QFrame.NoFrame); self.txt.setStyleSheet("background:transparent;border:none;")   # v0.41.149: Background and Intent, scrollable, collapsible
         c.layout().addWidget(self.txt, 1)
         self.now = QLabel(); self.now.setWordWrap(True); self.now.setStyleSheet("font-size:10.5pt;"); c.layout().addWidget(self.now)              # the Now line stays pinned at the bottom, open or closed
+        # OVERVIEW-CLEAN: open on the first view of a turn, then folded to its Now line; this link opens or folds it (remembered within the turn)
+        self.sit_btn = QPushButton(); self.sit_btn.setObjectName("link"); self.sit_btn.setCursor(Qt.PointingHandCursor)
+        c.layout().addWidget(self.sit_btn, 0, Qt.AlignLeft)
+        self.sit_btn.clicked.connect(self._toggle_situation)
         self._sit_open = True; self._st = None; self.get_settings = _no_value; self.get_session = _no_value; self._left = left; self._sit_card = c
+        self.open_missions = _no_value                                      # the main window sets it: show the Missions page
+        self._seen_fallback = {}                                            # the per-campaign memory when there are no settings (tools)
+        self._shown_turn = None                                             # (campaign id, turn) while the briefing was on screen open by itself in that turn
         gc = card(); left.addWidget(gc, 1)                                 # v0.41.149: the detail tabs (they replaced the one long sector list)
         self.dtabs = QTabWidget(); gc.layout().addWidget(self.dtabs)
         self.dviews = {}
@@ -112,12 +117,11 @@ class OverviewPage(QWidget):
                 self.dtabs.addTab(w, _tc(title, True))
             else:
                 self.dtabs.addTab(v, _tc(title, True))
-        right = QVBoxLayout(); root.addLayout(right, 6)
-        g = QGridLayout(); g.setSpacing(12); right.addLayout(g)
-        self.cards = {"fr": StatCard("The Front", theme.AMBER), "od": StatCard("Ground Odds", theme.BLUE)}
-        self.side = {"blue": SideCard("Coalition"), "red": SideCard("Russia")}
-        g.addWidget(self.cards["fr"], 0, 0); g.addWidget(self.cards["od"], 0, 1); g.addWidget(self.side["blue"], 1, 0); g.addWidget(self.side["red"], 1, 1)
-        self.today = StatCard("This Turn's Tasking", theme.AMBER); right.addWidget(self.today)               # v0.41.152: what the day holds for you
+        right = QVBoxLayout(); right.setSpacing(12); root.addLayout(right, 6)
+        # OVERVIEW-CLEAN (Reddit critique via Ops O 2026-12-09): what to do first, the tasking, as the large card; the front and the forces as one compact strip under it
+        self.today = TaskingCard(); right.addWidget(self.today)
+        self.today.button.clicked.connect(self._open_missions)
+        self.strip = FrontStrip(); right.addWidget(self.strip)
         self.warn_card = card(); right.addWidget(self.warn_card)                # v0.41.148: warnings (a base about to fall, the counter-force), hidden when there are none
         wh = QLabel("WARNINGS"); wh.setObjectName("head"); self.warn_card.layout().addWidget(wh)
         self.warn = QLabel(); self.warn.setWordWrap(True); self.warn.setStyleSheet(f"color:{theme.AMBER};"); self.warn_card.layout().addWidget(self.warn)
@@ -130,19 +134,95 @@ class OverviewPage(QWidget):
 
     def _set_situation(self, on: bool):
         self._sit_open = on
-        self.txt.setVisible(on); self.sit_btn.setText("Hide" if on else "Show")
-        self._sit_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred if on else QSizePolicy.Maximum)
-        self._left.setStretch(0, 3 if on else 0); self._left.setStretch(1, 2 if on else 1)          # a closed Situation panel gives the room to the detail tabs
+        self.txt.setVisible(on)
+        # a closed Situation panel gives the room to the detail tabs
+        if on:
+            self.sit_btn.setText("Hide the briefing  \u25be")
+            self._sit_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+            self._left.setStretch(0, 3)
+            self._left.setStretch(1, 2)
+        else:
+            self.sit_btn.setText("Read the full briefing  \u25b8")
+            self._sit_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+            self._left.setStretch(0, 0)
+            self._left.setStretch(1, 1)
+
+    # ---- OVERVIEW-CLEAN: what the page remembers per campaign (settings `overview_seen`): last turn's figures and the briefing's state within the turn
+    def _seen_store(self) -> dict:
+        stg = self.get_settings()
+        if stg is not None and isinstance(getattr(stg, "overview_seen", None), dict):
+            return stg.overview_seen
+        return self._seen_fallback
+
+    def _save_settings(self):
+        stg = self.get_settings()
+        if stg is None:
+            return
+        try:
+            stg.save()
+        except OSError:
+            pass
+
+    def _seen_record(self, st, figures: dict) -> dict:
+        """This campaign's record for the turn on screen. A new turn moves the figures last shown into "before" and opens the briefing again ("auto")."""
+        store = self._seen_store()
+        key = str(st.campaign_id)
+        record = store.get(key)
+        if isinstance(record, dict) and record.get("turn") == st.turn:
+            if figures:
+                record["now"] = figures
+            return record
+        before = None
+        if isinstance(record, dict) and record.get("now"):
+            before = record["now"]
+        record = {"turn": st.turn, "now": figures, "before": before, "situation": "auto"}
+        store[key] = record
+        self._save_settings()
+        return record
+
+    def _current_record(self):
+        st = self._st
+        if st is None:
+            return None
+        record = self._seen_store().get(str(st.campaign_id))
+        if isinstance(record, dict) and record.get("turn") == st.turn:
+            return record
+        return None
 
     def _toggle_situation(self):
         self._set_situation(not self._sit_open)
-        stg = self.get_settings()
-        if stg is not None:
-            stg.situation_open = self._sit_open
-            try:
-                stg.save()
-            except OSError:
-                pass
+        record = self._current_record()
+        if record is not None:
+            if self._sit_open:
+                record["situation"] = "open"
+            else:
+                record["situation"] = "closed"
+            self._save_settings()
+
+    def _note_shown(self):
+        """The briefing was on screen open by itself ("auto") in this turn: when the page is left it folds to its Now line."""
+        record = self._current_record()
+        if record is not None and record.get("situation") == "auto" and self.isVisible():
+            self._shown_turn = (str(self._st.campaign_id), self._st.turn)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._note_shown()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if event.spontaneous():                                             # the window was minimised: the page was not left
+            return
+        record = self._current_record()
+        if record is None or record.get("situation") != "auto":
+            return
+        if self._shown_turn == (str(self._st.campaign_id), self._st.turn):
+            record["situation"] = "closed"
+            self._set_situation(False)
+            self._save_settings()
+
+    def _open_missions(self):
+        self.open_missions()
 
     @staticmethod
     def _table(headers, rows, note: str = "") -> str:
@@ -227,44 +307,81 @@ class OverviewPage(QWidget):
             im2.apply(self.dviews["edge"], "<p style='color:#b9c6d6'>What your flown sorties do to the odds of the same kind of job done in the background: 0 to +40 points, fading 3% a night. "
                       "A full bar is the +40% cap.</p><p style='margin:0'>&nbsp;</p>" + V.table(("Job", "Edge"), trs))
 
+    def _fill_strip(self, st, figures: dict, before):
+        """OVERVIEW-CLEAN: The Front, Ground Odds and the force table. Neutral words in the normal text colour; red for losing; the figures keep XO's bands
+        (v0.41.207) only when low, with a small up / down mark when they moved since the last turn the page showed (`before`)."""
+        if not figures:
+            self.strip.set_cell("front", "-")
+            self.strip.set_cell("odds", "-")
+            self.strip.set_forces((("Coalition", "-", "-"), (story.enemy(st), "-", "-")))
+            return
+        stage_number, stage_total = posture.stage(st)
+        next_base = posture.objective(st)
+        base_words = []
+        for base_name, base_state in posture.bases_status(st):
+            word = "enemy"
+            if base_state == "ours":
+                word = "taken"
+            elif base_state == "next":
+                word = "next"
+            base_words.append(f"{base_name} ({word})")
+        bases_tip = ", ".join(base_words)
+        if next_base is not None:
+            self.strip.set_cell("front", f"Stage {stage_number} of {stage_total}", "Next: " + next_base["name"], tip=bases_tip)
+        else:
+            self.strip.set_cell("front", "All taken", bases_tip, tip=bases_tip)
+        odds = posture.front_odds(st)
+        if st.status != "ACTIVE":
+            self.strip.set_cell("odds", posture.posture(st)[0], "The war is over", theme.DIM)
+        elif odds is None:
+            self.strip.set_cell("odds", "No contact", posture.odds_line(st), theme.DIM)
+        else:
+            odds_colour = None                                              # holding and even are not news: normal text
+            if odds["word"] == "losing":
+                odds_colour = V.BAD
+            self.strip.set_cell("odds", odds["word"].capitalize(), posture.odds_line(st), odds_colour)
+        enemy_name = story.enemy(st)
+        if not isinstance(before, dict):
+            before = {}
+        rows = (("Coalition",
+                 V.figure_html(figures["blue_force"], V.supply_band(figures["blue_force"]), before.get("blue_force"), True),
+                 V.figure_html(figures["blue_ad"], V.pct_band(figures["blue_ad"]), before.get("blue_ad"), True)),
+                (enemy_name,
+                 V.figure_html(figures["red_force"], V.supply_band(figures["red_force"]), before.get("red_force"), False),
+                 V.figure_html(figures["red_ad"], V.pct_band(figures["red_ad"]), before.get("red_ad"), False)))
+        transit_lines = []
+        blue_transit = posture.transit_text(st, "blue")
+        red_transit = posture.transit_text(st, "red")
+        if blue_transit:
+            transit_lines.append("Coalition: " + blue_transit)
+        if red_transit:
+            transit_lines.append(enemy_name + ": " + red_transit)
+        self.strip.set_forces(rows, "\n".join(transit_lines))
+
     def refresh(self, st):
         from .. import posture
         n, name, text = narrative.phase(st)
-        self.op.setText(narrative.TITLE)                                        # S90: the operation name of THIS campaign's theatre (it was read once when the page was built, while the Caucasus was still active)
-        self.phase.setText(f"{name.upper()}")                                   # v0.41.148: the posture label (it replaced the three phases)
+        # S90: the operation name of THIS campaign's theatre; OVERVIEW-CLEAN: the posture label (v0.41.148) on the same line, title case, normal colour
+        self.op.setText(f"{narrative.TITLE} \u00b7 {V.title(name.lower())}")
         self._st = st
         sit = overview_detail.situation(st)
         self.now.setText(f"<b>Now:</b> {html.escape(sit['now'])}")
         self.txt.setHtml("".join(f"<p style='color:#b9c6d6;line-height:150%'>{html.escape(p)}</p>" for p in sit["background"]) +
                          (f"<hr><p style='line-height:150%'><b>Intent.</b> {html.escape(sit['intent'])}</p>" if sit["intent"] else ""))
-        stg = self.get_settings()
-        self._set_situation(True if stg is None else bool(getattr(stg, "situation_open", True)))
+        figures = {}
         if posture._active(st):
-            k, tot = posture.stage(st)
-            nxt = posture.objective(st)
-            o = posture.front_odds(st)
-            fe, fb = posture.supply_pct(st, "red"), posture.supply_pct(st, "blue")
-            self.cards["fr"].set(f"Stage {k} of {tot}" if nxt is not None else "All taken", ("Next: " + nxt["name"] + "\n" if nxt is not None else "") +
-                                 ", ".join(f"{nm} ({'taken' if s_ == 'ours' else 'next' if s_ == 'next' else 'enemy'})" for nm, s_ in posture.bases_status(st)))
-            if st.status != "ACTIVE":
-                self.cards["od"].set(posture.posture(st)[0], "The war is over", theme.DIM)
-            else:
-                self.cards["od"].set(o["word"].capitalize() if o else "No contact", posture.odds_line(st), V.odds_color(o["word"]) if o else theme.DIM)
-            fb_, fe_ = fb, fe
-            ab, ae = round(100 * posture.iads_pct(st, "blue")), round(100 * posture.iads_pct(st, "red"))
-            en = story.enemy(st)
-            self.side["red"].h.setText(en.upper())
-            tb, te = posture.transit_text(st, "blue"), posture.transit_text(st, "red")
-            self.side["blue"].set(f"{fb_}%", V.COLORS[V.supply_band(fb_)], f"{ab}%", V.COLORS[V.pct_band(ab)], ("Coalition: " + tb) if tb else "")
-            self.side["red"].set(f"{fe_}%", V.COLORS[V.supply_band(fe_)], f"{ae}%", V.COLORS[V.pct_band(ae)], (en + ": " + te) if te else "")
-        else:
-            for kk in ("fr", "od"):
-                self.cards[kk].set("-", "")
-            for sd in self.side.values():
-                sd.set("-", theme.DIM, "-", theme.DIM)
+            figures["blue_force"] = posture.supply_pct(st, "blue")
+            figures["red_force"] = posture.supply_pct(st, "red")
+            figures["blue_ad"] = round(100 * posture.iads_pct(st, "blue"))
+            figures["red_ad"] = round(100 * posture.iads_pct(st, "red"))
+        record = self._seen_record(st, figures)
+        # the briefing: open by itself on the first view of a turn ("auto"), then as the player left it within the turn
+        self._set_situation(record.get("situation") != "closed")
+        self._note_shown()
+        self._fill_strip(st, figures, record.get("before"))
         sess = self.get_session()
         if sess is not None and sess.state is st:
-            self.today.set(*overview_detail.tasking(sess))
+            self.today.set(*overview_detail.tasking_hero(sess))
         ws = posture.fall_warnings(st)
         self.warn.setText("\n".join(ws)); self.warn_card.setVisible(bool(ws))
         self._fill_details(st)
@@ -293,8 +410,6 @@ class MissionsPage(QWidget):
         self.body = QWidget(); self.bl = QVBoxLayout(self.body); self.bl.setContentsMargins(0, 0, 6, 0); self.bl.setSpacing(8)
         self.scroll.setWidget(self.body); L.addWidget(self.scroll, 1)
         self.note = QLabel("Press FLY on your flight. Push time, TOT and the briefing are built when you do."); self.note.setObjectName("small"); L.addWidget(self.note)
-        self.resume = QPushButton("Resume sortie in progress"); self.resume.setObjectName("fly"); self.resume.hide(); L.addWidget(self.resume)
-        self.resume.clicked.connect(win.wait_for_results)
         self.skip = QPushButton("Skip Turn"); self.skip.setToolTip(f"Stand down for this turn ({clock.TURN_MIN // 60} hours): this turn's packages are resolved by the war simulation and the clock moves on {clock.TURN_MIN // 60} hours. A night with no night flying is resolved for you.")
         self.skip.clicked.connect(win.skip_turn)
         L.addWidget(self.skip, 0, Qt.AlignRight)                      # S23 (XO 2026-11-11): the Skip Turn button stands alone again (v0.41.364 look)
@@ -357,7 +472,7 @@ class MissionsPage(QWidget):
             self.lst.blockSignals(True); self.lst.clear(); self.lst.blockSignals(False)
             self.pkgs = []; self.members = {}
             self.day.setText(f"{st.campaign_date().strftime('%d %b %Y').upper()}  -  Day {st.day}  -  the war is over")
-            self.resume.setVisible(False); self.skip.setEnabled(False); self.note.hide(); self.auto_box.hide()
+            self.skip.setEnabled(False); self.note.hide(); self.auto_box.hide()
             self._clear_body()
             lab, text = posture.posture(st)
             self.bl.addWidget(self._label(lab, "title"))
@@ -396,7 +511,6 @@ class MissionsPage(QWidget):
                 it.setForeground(QColor(theme.DIM))
             self.lst.addItem(it)
         self.lst.blockSignals(False)
-        self.resume.setVisible(bool(st.pending))
         self.skip.setEnabled(st.status == "ACTIVE" and not getattr(self.win, "_auto_busy", False))
         if self.pkgs and any(sess.flyable(p) for p in self.pkgs):
             row = next((i for i, p in enumerate(self.pkgs) if p.number == keep), 0) if keep is not None else 0
@@ -745,10 +859,33 @@ class LogPage(QWidget):
     def __init__(self):
         super().__init__(); lay = QVBoxLayout(self)
         h = QLabel("War Log"); h.setObjectName("h2"); lay.addWidget(h)
+        # SORTIEDRAWER 2 (XO 2026-12-09: "Let's try war log links"): the last debrief and the last after-action report open again in the drawer, read-only.
+        # MainWindow sets `open_last_debrief` / `open_last_report` and shows each link only when there is one to open.
+        links = QHBoxLayout(); links.setSpacing(18)
+        self.b_last_debrief = QPushButton("Last debrief  \u203a"); self.b_last_report = QPushButton("Last report  \u203a")
+        for button in (self.b_last_debrief, self.b_last_report):
+            button.setObjectName("link"); button.setCursor(Qt.PointingHandCursor); button.hide(); links.addWidget(button)
+        links.addStretch(1); lay.addLayout(links)
+        self.open_last_debrief = None
+        self.open_last_report = None
+        self.b_last_debrief.clicked.connect(self._last_debrief_clicked)
+        self.b_last_report.clicked.connect(self._last_report_clicked)
         self.log = QTextBrowser(); lay.addWidget(self.log, 1)
 
+    def _last_debrief_clicked(self):
+        if self.open_last_debrief is not None:
+            self.open_last_debrief()
+
+    def _last_report_clicked(self):
+        if self.open_last_report is not None:
+            self.open_last_report()
+
+    def set_links(self, has_debrief: bool, has_report: bool):
+        self.b_last_debrief.setVisible(has_debrief)
+        self.b_last_report.setVisible(has_report)
+
     def refresh(self, st):
-        self.log.setHtml("<br>".join(reversed(st.log[-300:])))
+        self.log.setHtml(war_log_html(st.log[-300:]))            # WARLOGLOOK: laid out like the after-action report (the same 300-line window)
 
 
 WIN_MAX = (1700, 960)         # v0.41.151 (XO 2026-10-27): the window opens at 90% of the usable screen, at most this big, centered (1080p: about 1700 x 936)
@@ -765,7 +902,7 @@ def default_window_rect(ax: int, ay: int, aw: int, ah: int) -> tuple:
 
 class MainWindow(QMainWindow):
     _auto_cursor = False                      # S21: True while the wait cursor of an auto-skip run is set
-    _auto_goto_missions = False               # S23: the run follows a flown sortie: show the Missions page when it stops
+    _auto_goto_overview = False               # S23: the run follows a flown sortie: show the Overview when it stops (SORTIEDRAWER 2; was the Missions page)
     def __init__(self, session: Session):
         super().__init__(); self.session = session
         from .. import frame_hook
@@ -796,12 +933,21 @@ class MainWindow(QMainWindow):
                 self.stack.setCurrentIndex(k)
 
             self.stack.addWidget(page); b.clicked.connect(show_this_page)
+            if i == 0:
+                self.nav_overview = b
             if i == 1:
                 self.nav_missions = b
+        # OVERVIEW-CLEAN: the tasking card's "Open the Tasking Order" button does what the left nav's Missions button does, nothing more
+        def show_missions_page():
+            self.stack.setCurrentIndex(1)
+            self.nav_missions.setChecked(True)
+
+        self.p_over.open_missions = show_missions_page
         grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box); sl.addStretch(1)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
         st_btn = QPushButton("Settings"); st_btn.clicked.connect(self.settings); sl.addWidget(st_btn)
         vl = QLabel(f"v{__version__}"); vl.setObjectName("small"); sl.addWidget(vl)
         main = QVBoxLayout(); main.setContentsMargins(22, 18, 22, 18); main.setSpacing(14); lay.addLayout(main, 1)
+        self.main_layout = main
         hdr = QHBoxLayout(); main.addLayout(hdr)
         self.h_title = QLabel(); self.h_title.setObjectName("title"); hdr.addWidget(self.h_title)
         self.pills = [QLabel() for _ in range(5)]
@@ -827,6 +973,12 @@ class MainWindow(QMainWindow):
             p.setObjectName("pill"); ir.addWidget(p, 0, Qt.AlignRight)
         main.addWidget(self.intel); self.intel.hide()
         main.addWidget(self.stack, 1)
+        # SORTIEDRAWER (XO 2026-12-09): the sortie, its debrief and the sortie's after-action report live in a fold-away drawer over the right of the window
+        self.drawer = D.SortieDrawer(root)
+        self.drawer.tab_shown.connect(self._drawer_tab_shown)
+        self._drawer_state = None
+        self.p_log.open_last_debrief = self._open_last_debrief
+        self.p_log.open_last_report = self._open_last_report
         self._menus()
         QApplication.instance().installEventFilter(self)                                    # v0.41.151: developer secret Ctrl+Space (see eventFilter)
 
@@ -899,7 +1051,7 @@ class MainWindow(QMainWindow):
                 except OSError:
                     pass
                 self.session.new(v['name'], v['aircraft'], v['level'], start_date=v['start_date'], squadron=v.get('squadron'), theatre=v.get('theatre', 'caucasus'),
-                                 a10_variant=v.get("a10_variant"), f14_variant=v.get("f14_variant"), link16=v.get("link16")); self.refresh_all()
+                                 a10_variant=v.get("a10_variant"), f14_variant=v.get("f14_variant"), link16=v.get("link16"), supercarrier=bool(v.get("supercarrier", False))); self.refresh_all()
             except Exception:
                 QMessageBox.critical(self, "Could not create campaign", traceback.format_exc())
 
@@ -1026,7 +1178,7 @@ class MainWindow(QMainWindow):
             server_up = ok
             if not ok:
                 QMessageBox.warning(self, "DCS server", "The sortie is built, but the local DCS server did not start:\n\n" + text
-                                    + "\n\nThe sortie has a client slot, so it cannot be flown in single player. Fix the problem above and press Abort mission, then Fly again; "
+                                    + "\n\nThe sortie has a client slot, so it cannot be flown in single player. Fix the problem above and press Abort Sortie in the sortie drawer, then Fly again; "
                                     + "or turn the server option off in Settings and Fly again.")
         # S255 (experimental): start DCS into the sortie (single player straight to the briefing, or joined to the local server)
         if getattr(sess.settings, "dcs_auto_launch", False) and server_up:
@@ -1038,7 +1190,8 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "Launch DCS", text)
             elif warning:
                 QMessageBox.information(self, "Launch DCS", text + "\n\n" + warning)
-        self.refresh_all(); self.wait_for_results()
+        self.refresh_all()
+        self.drawer.open_drawer()                                 # SORTIEDRAWER: FLY opens the drawer on the new sortie (refresh_all put it there)
 
     def eventFilter(self, obj, ev):
         """Developer secret (XO 2026-10-27): Ctrl+Space skips a turn (v0.41.337; it skipped the day), in AI-Test only (v0.41.154). Done here and not as a QShortcut because a list or text box that has the focus (the Missions
@@ -1100,7 +1253,7 @@ class MainWindow(QMainWindow):
         """Every stop path ends here: controls and cursor back, ONE save (Session.save writes a backup each time), ONE refresh, the war's ending box, then ONE after-action report
         for the whole run (S21, XO 2026-11-11: it carries the ticker and the fade-in; the Missions page itself shows neither; the stop reason is its header line)."""
         before, turns = self._auto_before, self._auto_turns
-        goto, self._auto_goto_missions = self._auto_goto_missions, False
+        goto, self._auto_goto_overview = self._auto_goto_overview, False
         self._auto_busy = False
         if self._auto_cursor:
             QApplication.restoreOverrideCursor(); self._auto_cursor = False
@@ -1110,11 +1263,14 @@ class MainWindow(QMainWindow):
         except OSError:
             pass
         self.refresh_all()
+        # SORTIEDRAWER 2: the run's one report in the drawer (_auto_quiet: a tool or test may set it to skip the report); its Continue gives the ending box and, after a
+        # flown sortie, the Overview, as the plain path after a sortie does (it was the Missions page before v0.41.834)
+        if turns and not getattr(self, "_auto_quiet", False):
+            self._show_report(turns, reason, before, goto_overview=goto)
+            return
         self._ending_popup(before)
-        if turns and not getattr(self, "_auto_quiet", False):             # _auto_quiet: a tool or test may set it to skip the box
-            DayResolvedDialog(turns, self, reason=reason).exec()
-        if goto:                                                              # S23: a run that followed a flown sortie ends on the Missions page, as the plain path does
-            self.stack.setCurrentIndex(1); self.nav_missions.setChecked(True)
+        if goto:
+            self._show_overview()
 
     def _auto_tick(self):
         sess = self.session; st = sess.state
@@ -1131,7 +1287,7 @@ class MainWindow(QMainWindow):
             self._auto_turns.extend(self._skip_nosave(sess).get("turns", []))
             QTimer.singleShot(0, self._auto_tick)                          # the next step on the next event-loop turn: the window stays responsive, no per-turn redraw
         except Exception:
-            self._auto_busy = False; self._auto_goto_missions = False
+            self._auto_busy = False; self._auto_goto_overview = False
             if self._auto_cursor:
                 QApplication.restoreOverrideCursor(); self._auto_cursor = False
             self.p_miss.set_auto_enabled(True)
@@ -1151,51 +1307,187 @@ class MainWindow(QMainWindow):
                 msg += "\n\nThe sortie you built and have not finished will be discarded."
             if QMessageBox.question(self, "Skip Turn", msg) != QMessageBox.Yes:
                 return
+        # SORTIEDRAWER: a pending sortie is discarded by the skip (refresh_all empties its panel); an unread debrief or report goes too (its lines are in the War Log)
+        self._after_sortie = None
+        self.drawer.clear()
         before = sess.state.status
         stand_ok, night_ok, hours = self.p_miss.auto_options()
         if not (stand_ok or night_ok):                           # S23: Crew Rest follows a FLOWN sortie only, so on its own the button is a plain one-turn skip
             out = sess.skip_turn(); self.refresh_all()
-            DayResolvedDialog(out["turns"], self).exec()          # S21: a plain skip gets the same report (one turn)
-            self._ending_popup(before)                            # (the war's ending, if this day ended it, has its own box with the story)
+            # S21: a plain skip gets the same report (one turn), SORTIEDRAWER 2: in the drawer; its Continue gives the war's ending box, if this turn ended it
+            self._show_report(out["turns"], "", before)
             return
         # Phase 11: Stand-Down Turns / Night Turns ticked: resolve this turn once, then the steps follow on their own; S21: no redraw per turn, one report at the end
         t0 = sess.state.turn
         first = self._skip_nosave(sess).get("turns", [])
         self._auto_start(before, first, t0, None, stand_ok, night_ok)
 
-    def _auto_start(self, before: str, first_turns: list, t0: int, rest_until, stand_ok: bool, night_ok: bool, goto_missions: bool = False):
+    def _auto_start(self, before: str, first_turns: list, t0: int, rest_until, stand_ok: bool, night_ok: bool, goto_overview: bool = False):
         """S23: the one starter of an auto-skip run, used by the Skip Turn button (`rest_until` None) and by a flown sortie (`first_turns` = the night `Session.apply` resolved).
         `t0` = the turn the run starts from (the clicked turn / the turn the sortie was flown in): the week limit counts from it. The run itself is `_auto_tick`, one step per event-loop turn."""
         self._auto_busy = True; self.p_miss.set_auto_enabled(False)
         QApplication.setOverrideCursor(Qt.WaitCursor); self._auto_cursor = True
         self._auto_turns = list(first_turns)
         self._auto_before, self._auto_stand, self._auto_night, self._auto_rest = before, stand_ok, night_ok, rest_until
-        self._auto_goto_missions = goto_missions
+        self._auto_goto_overview = goto_overview
         self._auto_target = t0 + AUTOSKIP_MAX_TURNS
         QTimer.singleShot(0, self._auto_tick)
 
-    def wait_for_results(self):
-        dlg = WaitingDialog(self.session, self); r = dlg.exec()
-        if r == QDialog.Accepted and dlg.data is not None:
-            before = self.session.state.status
-            t0 = self.session.state.turn                          # S23: the turn the sortie was flown in (Crew Rest counts from it)
-            stand_ok, night_ok, hours = self.p_miss.auto_options()
-            out = self.session.apply(dlg.data); self.refresh_all(); DebriefDialog(out, self.session.state, self).exec(); self.refresh_all()
-            if stand_ok or night_ok or hours is not None:         # S23: an auto-skip run follows the sortie: ONE report (the night `apply` resolved + every skipped turn + the stop reason)
-                self._auto_start(before, out.get("night") or [], t0, t0 + hours * 60 // clock.TURN_MIN if hours is not None else None, stand_ok, night_ok, goto_missions=True)
-                return
-            if out.get("night"):                                  # v0.41.337: the flown turn was the last of the day: the night after it was resolved for you
-                DayResolvedDialog(out["night"], self).exec()
-            self._ending_popup(before)
-            self.stack.setCurrentIndex(1); self.nav_missions.setChecked(True)
-        elif r == 2:
-            self.session.abort(); self.refresh_all()
-        else:
+    # ---- the sortie drawer (SORTIEDRAWER, XO 2026-12-09) ---------------------------------------------------------------------------
+    _after_sortie = None                      # what the debrief's Continue needs: the status before, the flown turn, the Auto-Skip options read at Accept, the applied results
+    _report_before = "ACTIVE"                 # the status before the report's turns, for the war's ending box at its Continue
+    _report_goto_overview = False             # the report follows a flown sortie: its Continue ends on the Overview
+    # SORTIEDRAWER 2: the last debrief ({"out", "day"}) and the last report ({"turns", "reason"}), for the War Log links. In memory only, for this session (judgment call:
+    # keeping them in the save would change the save format; the War Log lines themselves are saved). A new one replaces the old; another campaign drops both.
+    _last_debrief = None
+    _last_report = None
+
+    def _drawer_tab_shown(self, on: bool):
+        """While the folded tab shows, the page column keeps a right margin as wide as the tab, so the tab never covers a card."""
+        right = 22
+        if on:
+            right = D.TAB_WIDTH + D.TAB_GAP + 12
+        self.main_layout.setContentsMargins(22, 18, right, 18)
+
+    def _sync_drawer(self):
+        """refresh_all calls this, so the drawer follows the campaign. Another campaign loaded (or a new one): the drawer empties. A pending sortie with no panel of its own
+        (SQE started or a campaign opened with a sortie built): a sortie panel, folded. No pending sortie but a sortie panel still there (skipped, aborted): empty.
+        A debrief or a report stays until its Continue."""
+        st = self.session.state
+        if st is not self._drawer_state:
+            self._drawer_state = st
+            self._after_sortie = None
+            self._last_debrief = None
+            self._last_report = None
+            self.drawer.clear()
+        if st is None:
+            return
+        pending = st.pending
+        if pending:
+            same_sortie = self.drawer.has(D.SortiePanel) and self.drawer.panel.built_at == pending.get("built_at")
+            if not same_sortie:
+                self._new_sortie_panel()
+                self.drawer.fold()
+        elif self.drawer.has(D.SortiePanel):
+            self.drawer.clear()
+
+    def _new_sortie_panel(self):
+        """The pending sortie into the drawer (it replaces an unread debrief: its lines are in the War Log). The drawer keeps its open / folded look."""
+        self._after_sortie = None
+        panel = D.SortiePanel(self.session)
+        panel.accepted.connect(self._sortie_accepted)
+        panel.aborted.connect(self._sortie_aborted)
+
+        # the panel's state (waiting, in flight, results ready) and its airborne figure go to the drawer's header and folded tab
+        def follow_panel_state():
+            self.drawer.set_state(panel.state, panel.figure)
+
+        panel.changed.connect(follow_panel_state)
+        self.drawer.set_panel(panel, panel.state)
+        self.drawer.set_state(panel.state, panel.figure)
+
+    def _sortie_accepted(self, data):
+        """Accept Results: apply the sortie, then the debrief in the drawer (open). Its Continue goes on in _debrief_continued."""
+        sess = self.session
+        if sess.state is None or sess.state.pending is None:
+            return
+        before = sess.state.status
+        t0 = sess.state.turn                                       # S23: the turn the sortie was flown in (Crew Rest counts from it)
+        stand_ok, night_ok, hours = self.p_miss.auto_options()
+        try:
+            out = sess.apply(data)
+        except Exception:
+            QMessageBox.critical(self, "Could not apply the results", traceback.format_exc())
+            self.drawer.clear()
             self.refresh_all()
+            return
+        self._after_sortie = {"before": before, "t0": t0, "stand_ok": stand_ok, "night_ok": night_ok, "hours": hours, "out": out}
+        self._last_debrief = {"out": out, "day": sess.state.day}
+        panel = D.DebriefPanel(out, sess.state.day)
+        panel.continued.connect(self._debrief_continued)
+        self.drawer.set_panel(panel, D.STATE_DEBRIEF, unread=True)
+        self.drawer.open_drawer()
+        self.refresh_all()
+
+    def _debrief_continued(self):
+        after = self._after_sortie
+        self._after_sortie = None
+        if after is None:
+            self.drawer.clear()
+            return
+        out = after["out"]
+        before = after["before"]
+        t0 = after["t0"]
+        hours = after["hours"]
+        if after["stand_ok"] or after["night_ok"] or hours is not None:
+            # S23: an auto-skip run follows the sortie: ONE report (the night `apply` resolved + every skipped turn + the stop reason)
+            self.drawer.clear()
+            rest_until = None
+            if hours is not None:
+                rest_until = t0 + hours * 60 // clock.TURN_MIN
+            self._auto_start(before, out.get("night") or [], t0, rest_until, after["stand_ok"], after["night_ok"], goto_overview=True)
+            return
+        if out.get("night"):
+            # v0.41.337: the flown turn was the last of the day: the night after it was resolved for you; its report in the drawer
+            self._show_report(out["night"], "", before, goto_overview=True)
+            return
+        self._sortie_done(before)
+
+    def _show_report(self, turns: list, reason: str, before: str, goto_overview: bool = False):
+        """An after-action report in the drawer, open (Skip Turn, the end of an Auto-Skip run, the night after a flown sortie). It becomes the War Log's "Last report".
+        Its Continue: the drawer empties, the war's ending box if these turns ended it, then the Overview when the report follows a flown sortie."""
+        self._last_report = {"turns": turns, "reason": reason}
+        self._report_before = before
+        self._report_goto_overview = goto_overview
+        panel = D.ReportPanel(turns, reason=reason)
+        panel.continued.connect(self._report_continued)
+        self.drawer.set_panel(panel, D.STATE_REPORT, unread=True)
+        self.drawer.open_drawer()
+        self.p_log.set_links(self._last_debrief is not None, True)
+
+    def _report_continued(self):
+        if self._report_goto_overview:
+            self._sortie_done(self._report_before)
+            return
+        self.drawer.clear()
+        self._ending_popup(self._report_before)
+
+    def _sortie_done(self, before: str):
+        """The end of a flown sortie: the drawer empties, the war's ending box if this sortie ended it, then the Overview (the new tasking card)."""
+        self.drawer.clear()
+        self._ending_popup(before)
+        self._show_overview()
+
+    def _show_overview(self):
+        self.stack.setCurrentIndex(0)
+        self.nav_overview.setChecked(True)
+
+    def _open_last_debrief(self):
+        """War Log link: the last debrief again, read-only; its Continue just puts it away."""
+        if self._last_debrief is None:
+            return
+        view = D.DebriefPanel(self._last_debrief["out"], self._last_debrief["day"])
+        view.continued.connect(self.drawer.close_view)
+        self.drawer.show_view(view, D.STATE_DEBRIEF)
+
+    def _open_last_report(self):
+        """War Log link: the last after-action report again, read-only; its Continue just puts it away."""
+        if self._last_report is None:
+            return
+        view = D.ReportPanel(self._last_report["turns"], reason=self._last_report["reason"])
+        view.continued.connect(self.drawer.close_view)
+        self.drawer.show_view(view, D.STATE_REPORT)
+
+    def _sortie_aborted(self):
+        self.session.abort()
+        self.drawer.clear()
+        self.refresh_all()
 
     # ---- refresh ----------------------------------------------------------------------------------------------------------
     def refresh_all(self):
         st = self.session.state
+        self._sync_drawer()
+        self.p_log.set_links(self._last_debrief is not None, self._last_report is not None)
         if not st:
             self.h_title.setText("No campaign loaded"); return
         for p in (self.p_over, self.p_forces, self.p_pilot, self.p_log):
@@ -1205,7 +1497,7 @@ class MainWindow(QMainWindow):
         self.h_title.setText(st.name)
         for pill, txt in zip(self.pills, (st.campaign_date().strftime("%d %b %Y").upper(), self.session.turn_label(), LEVELS[st.level].name, name, st.player.aircraft)):
             pill.setText(txt)
-        self.banner.setText({"ACTIVE": "Sortie pending" if st.pending else "", "VICTORY": "VICTORY", "DEFEAT": "DEFEAT"}[st.status])
+        self.banner.setText({"ACTIVE": "", "VICTORY": "VICTORY", "DEFEAT": "DEFEAT"}[st.status])          # SORTIEDRAWER: no "Sortie pending" pill, the drawer's tab shows it
         self.banner.setVisible(bool(self.banner.text()))
         from .. import bombers as _bombers
         it = _bombers.intel(st) if st.status == "ACTIVE" else None          # S115: the staged carrier raid's intelligence pickup (None: no banner, no space)

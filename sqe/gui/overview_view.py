@@ -21,6 +21,31 @@ def supply_band(p: float) -> str:
     return "good" if p > 90 else ("mid" if p > 65 else "bad")
 
 
+def figure_html(value: int, band: str, before, good_when_up: bool) -> str:
+    """OVERVIEW-CLEAN: a percentage for the Overview's force table as rich text. Its colour only when it is low (XO's amber / red bands), else the normal text
+    colour; a small up or down mark when it moved by a point or more since `before` (None: no mark), green when the change is good for the Coalition
+    (`good_when_up`: True for our own figures, False for the enemy's), red when it is bad."""
+    colour = theme.TEXT
+    if band != "good":
+        colour = COLORS[band]
+    text = f"<span style='color:{colour}'>{value}%</span>"
+    if before is None:
+        return text
+    change = value - before
+    if change >= 1:
+        mark = "\u25b2"
+        good = good_when_up
+    elif change <= -1:
+        mark = "\u25bc"
+        good = not good_when_up
+    else:
+        return text
+    mark_colour = BAD
+    if good:
+        mark_colour = GOOD
+    return text + f"<span style='color:{mark_colour};font-size:9pt'>&nbsp;{mark}</span>"
+
+
 def odds_color(word: str) -> str:
     """Ground odds by sign: holding (we are ahead) green, even amber, losing red."""
     return {"holding": GOOD, "even": EVEN, "losing": BAD}.get(word, theme.BLUE)

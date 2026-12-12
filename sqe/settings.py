@@ -13,7 +13,7 @@ import json
 import os
 import re
 import shutil
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from pathlib import Path
 
 
@@ -77,10 +77,15 @@ class AppSettings:
     hot_runway_starts: bool = False       # v0.41.96: AI package flights from LAND fields other than yours start on the runway (queued by the hook) instead of airborne, when the schedule allows (v0.41.97: your own field too, after your takeoff)
     hot_runway_own_field: bool = False    # v0.41.99: sub-setting of hot_runway_starts: also AI flights at YOUR field (after your takeoff); only counts while hot_runway_starts is on
     takeoff_buffer_s: int = 60            # seconds between mission start and the briefed takeoff (negative = you must be quicker than the plan)
+    player_start: str = "runway"          # S276: where your flight starts at a field: "runway" | "hot" (ramp, engines running) | "cold" (see player_start.py)
+    carrier_start: str = "runway"         # S277: where it starts on the carrier: "runway" (the catapult) | "hot" (the deck, engines running) | "cold" (the deck, cold; S278)
     marshal_slack_min: int = 1            # (S77: was 2) slack at the marshal point before PUSH (minutes; negative = hurry)
     flight_filter: str = "squadron"      # who you may fly: "squadron" (only flights of YOUR squadron). "all" is for tests and tools only: a saved file never turns it on (v0.41.93)
     window_geometry: str = ""            # v0.41.151: the main window's size and position (Qt saveGeometry, base64); empty = open at the default size, centered (File > Reset window)
-    situation_open: bool = True          # v0.41.149: the Overview's Situation panel is open (day 1 starts open; it remembers the last state)
+    situation_open: bool = True          # v0.41.149, no longer read since OVERVIEW-CLEAN (v0.41.831): kept so an old settings file still loads the same way
+    # OVERVIEW-CLEAN: what the Overview last showed, per campaign id: {"turn": t, "now": {figure: value}, "before": {...} or None, "situation": "auto" | "open" | "closed"}.
+    # "before" holds the figures of the last turn the page was drawn in, for the small up / down marks; "situation" is the briefing panel's state within that turn.
+    overview_seen: dict = field(default_factory=dict)
     list_filter: str = "squadron"        # v0.41.93: the Missions page list: "squadron" (packages with a flight of yours) or "all" (every package, for looking only)
     merge_mode: str = "area"              # "off" | "area" (default): fold packages in the same area, starting within 30 min, into one mission
     ai_skill_red: str = "level"            # v0.41.70: "level" (the difficulty level decides) or Average / Good / High / Excellent: Red's pilots and ground units
@@ -216,6 +221,7 @@ class _ExportScript:
 _ECM = _ExportScript("--[[SQE ECM EXPORT]]", "sqe_ecm_export.lua", "SQE_ecm.flag")
 _F14_TURNPOINTS = _ExportScript("--[[SQE F14 TURNPOINTS EXPORT]]", "sqe_f14_turnpoints_export.lua", "SQE_turnpoints.req")
 _F14_RADAR = _ExportScript("--[[SQE F14 RADAR EXPORT]]", "sqe_f14_radar_export.lua", "SQE_radar.req")      # S219: RIO Radar ("Hunt Bandit")
+_RADIO = _ExportScript("--[[SQE RADIO EXPORT]]", "sqe_radio_export.lua", "SQE_radio.req")      # TOWERCH2: COMM2 to the tower channel on a ramp or deck start
 ECM_LINE = _ECM.line
 
 
@@ -342,6 +348,27 @@ def install_f14_radar(saves: str) -> tuple[bool, str]:
 
 def remove_f14_radar(saves: str) -> tuple[bool, str]:
     return _remove_script(_F14_RADAR, saves)
+
+
+def radio_tower_state(saves: str) -> str:
+    return _script_state(_RADIO, saves)
+
+
+def radio_tower_status(saves: str) -> str:
+    return _script_status(radio_tower_state(saves))
+
+
+def radio_tower_installed(saves: str) -> bool:
+    """An older copy still counts: the mission only has to know that something on this PC will read its request."""
+    return radio_tower_state(saves) in ("ok", "old")
+
+
+def install_radio_tower(saves: str) -> tuple[bool, str]:
+    return _install_script(_RADIO, saves)
+
+
+def remove_radio_tower(saves: str) -> tuple[bool, str]:
+    return _remove_script(_RADIO, saves)
 
 
 # S223: "RIO Enhancements" = the two F-14 scripts (navigation and radar), installed and removed as one. The mission builder still looks at each on its own, so a PC with only one of

@@ -27,6 +27,8 @@ Heatblur's Jester commands: 10017 destination knob, 10018 pick the point to ente
 Pure functions, no pydcs."""
 from __future__ import annotations
 
+from . import player_start
+
 REQUEST_FILE = "SQE_turnpoints.req"       # the same file as the Turnpoints feature before it: the installed script's Remove button deletes it
 OVERRIDE_FILE = "SQE_turnpoints.ovr"
 # S223: RIO Enhancements. Both RIO scripts (navigation here, radar in `rio_radar`) put their calls in this one menu; whichever runs first makes it.
@@ -164,7 +166,7 @@ __TARGETS__
 local GROUP, UNIT, BU, STRIKE, LEAVE, EXIT = __GROUP__, __UNIT__, __BU__, __STRIKE__, __LEAVE__, __EXIT__
 local SELECT_WAYPOINT, SPECIAL_DESIGNATION, SURFACE_TARGET = 10037, 10038, 0.2
 local PICK_POINT, ENTER_FROM_ZONE, ST_POINT = 10018, 10019, 0.6
-local FIRST_ST_S = 15                      -- F-14B(U): TGT A is made the ST this long after the start (no waypoint name gives it the ST any more)
+local FIRST_ST_S = __FIRST_ST_S__                      -- F-14B(U): TGT A is made the ST this long after the start (no waypoint name gives it the ST any more)
 local NM = 1852
 local SEQUENCING, MANUAL, AUTO = 10043, 1.0, 0.33
 local NO_ACCESS = "Waypoint work needs DCS scripting access (SQE Settings, DCS Integration)."
@@ -383,7 +385,7 @@ local function switch_on(now)
     index = first_not_passed(index, unit:getPoint())
   end
   -- keeping up with the clock would only skip the point again
-  catching = now > 180 and index == leg_by_clock(now)
+  catching = now > __CATCH_S__ and index == leg_by_clock(now)
   if BU then set_up_bu() end
   select_leg(index, true)
 end
@@ -482,7 +484,7 @@ local function tick()
   local now = timer.getTime()
   watch_flightops(now)
   if unit and unit:isExist() then
-    if not started and now >= 30 then
+    if not started and __READY__ then
       started = true
       if on then switch_on(now) end
     elseif started then
@@ -665,10 +667,24 @@ end, nil, timer.getTime() + 1)
 """
 
 
-def mission_script(group_id: int, unit_name: str, bu: bool, strike: bool, legs: list, turnpoint_items: list, leave_s, exit_s, target_items: list | None = None) -> str:
+def start_times(cold_takeoff_s) -> tuple:
+    """When Jester starts. -> (the Lua test for "start now", the seconds TGT A is made the ST, the clock before which switching on never catches up).
+    `cold_takeoff_s` is None for a runway or hot start: he starts at 30 s. After a cold start (S276) the jet has no power for a while and a mission
+    script cannot see when it does, so he waits until RIO_BEFORE_TAKEOFF_S before the planned take-off, or until the jet is airborne."""
+    if cold_takeoff_s is None:
+        return "now >= 30", 15, 180
+    ready_s = max(30, int(cold_takeoff_s) - player_start.RIO_BEFORE_TAKEOFF_S)
+    test = "(now >= %d or (now >= 30 and unit:inAir()))" % ready_s
+    return test, ready_s - 15, max(180, int(cold_takeoff_s))
+
+
+def mission_script(group_id: int, unit_name: str, bu: bool, strike: bool, legs: list, turnpoint_items: list, leave_s, exit_s, target_items: list | None = None,
+                   cold_takeoff_s=None) -> str:
     """The mission script for the player's F-14. `legs` from `plain_legs` / `bu_legs`; `turnpoint_items` = [{"label", "note", "zone"}], empty for the B(U); `leave_s` = when the flight leaves its marshal;
     `exit_s` = when it leaves its station (None when it has none). `strike`: switch off once TGT is selected (home base always ends the work).
-    `target_items` (TGTLETTERS) = [{"label", "note", "zone", "num"}]: plain F-14B a zone number, F-14B(U) a waypoint number; TGT A first."""
+    `target_items` (TGTLETTERS) = [{"label", "note", "zone", "num"}]: plain F-14B a zone number, F-14B(U) a waypoint number; TGT A first.
+    `cold_takeoff_s` (S276): the planned take-off after a cold start, else None (see `start_times`)."""
+    ready_test, first_st_s, catch_s = start_times(cold_takeoff_s)
     leg_lines = []
     for leg in legs:
         leg_lines.append("  { name = %s, kind = %s, x = %.1f, y = %.1f, t = %d, knob = %s, zone = %s, num = %s },"
@@ -682,7 +698,8 @@ def mission_script(group_id: int, unit_name: str, bu: bool, strike: bool, legs: 
             target_lines.append("  { label = %s, note = %s, zone = %s, num = %s }," % (_lua_value(item["label"]), _lua_value(item["note"]), _lua_value(item.get("zone")), _lua_value(item.get("num"))))
     values = {"__LEGS__": "\n".join(leg_lines), "__TURNPOINTS__": "\n".join(turnpoint_lines), "__TARGETS__": "\n".join(target_lines), "__TARGETS_TITLE__": TARGETS_TITLE,"__GROUP__": str(group_id), "__UNIT__": _lua_value(unit_name), "__BU__": _lua_value(bu),
               "__STRIKE__": _lua_value(strike), "__LEAVE__": _lua_value(None if leave_s is None else int(leave_s)), "__EXIT__": _lua_value(None if exit_s is None else int(exit_s)),
-              "__REQUEST__": REQUEST_FILE, "__OVERRIDE__": OVERRIDE_FILE, "__MENU_TITLE__": MENU_TITLE, "__YOUR_NAV__": YOUR_NAV_TITLE, "__MY_NAV__": MY_NAV_TITLE, "__TURNPOINTS_TITLE__": TURNPOINTS_TITLE, "__PAGE__": str(MENU_PAGE)}
+              "__REQUEST__": REQUEST_FILE, "__OVERRIDE__": OVERRIDE_FILE, "__MENU_TITLE__": MENU_TITLE, "__YOUR_NAV__": YOUR_NAV_TITLE, "__MY_NAV__": MY_NAV_TITLE, "__TURNPOINTS_TITLE__": TURNPOINTS_TITLE, "__PAGE__": str(MENU_PAGE),
+              "__READY__": ready_test, "__FIRST_ST_S__": str(first_st_s), "__CATCH_S__": str(catch_s)}
     script = _SCRIPT.replace("__MENU_LUA__", MENU_LUA)          # first: the menu text has a mark of its own
     for mark, value in values.items():
         script = script.replace(mark, value)

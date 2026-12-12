@@ -200,14 +200,20 @@ def render_pages(outdir, ctx: dict) -> list:
             for e in list(ctx["comm1"].values()) + list(ctx["comm2"].values()):
                 f.row([(0, e.label), (12, f"{e.mhz:7.3f}"), (21, (e.callsign + " " + e.note).strip()[:40])], True)
         else:
-            f.band("COMM 1 (UHF)")
+            # A10COMM2: a jet whose radios have their own names (the A-10C: UHF ARC-164, ARC-210) shows them in the band titles
+            comm1_name = "UHF"
+            comm2_name = "VHF"
+            if ctx.get("radio_names"):
+                comm1_name = ctx["radio_names"][0]
+                comm2_name = ctx["radio_names"][1]
+            f.band("COMM 1 (" + comm1_name + ")")
             for ch, e in ctx["comm1"].items():
                 comm1_text = e.callsign or e.note
                 # S262: a tanker row also shows its TACAN (the note, "TACAN 88X Basket"), so the TKR point's TACAN can be found here too
                 if e.callsign and e.note.startswith("TACAN"):
                     comm1_text = e.callsign + "  " + e.note
                 f.row([(0, f"CH{ch}"), (4, e.label), (14, f"{e.mhz:7.3f}"), (23, comm1_text.replace("carrier control", "CVN").strip()[:36])], True)
-            f.band("COMM 2 (VHF)")
+            f.band("COMM 2 (" + comm2_name + ")")
             for ch, e in ctx["comm2"].items():
                 f.row([(0, f"CH{ch}"), (4, "TOWER" if e.label == "ATC" else e.label), (14, f"{e.mhz:7.3f}"), (23, ((e.callsign or e.note).replace("carrier control", "CVN")).strip()[:36])], True)
         f.band("", [(0, "WP"), (3, "NAME"), (12, "TIME"), (22, "ALT"), (29, "KTS"), (34, "HDG/NM")])

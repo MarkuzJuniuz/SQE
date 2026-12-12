@@ -7,7 +7,9 @@ game or hook text. An assert that ends with us changing this file instead of fix
 The soak (skip to the end of the war, three campaigns, no assert but "no exception") is part of the default run (XO 2026-11-11); `--only soak` runs it alone, `--seeds N` adds seeds.
 Five jets are built once (`builds()`, lazy) and read by the missions and .miz checks. 'SMOKE TEST PASSED' + exit code 0 = everything worked.
 One exception to "structure, never values" (SMOKETGT, XO 2026-12-05): `check_strike_targets` (`--only targets`) checks that every stationary strike's TGT points sit on the
-objects they name in the .miz, for every player strike jet; a correctness bound, not a tunable."""
+objects they name in the .miz, for every player strike jet; a correctness bound, not a tunable.
+A second one (TIMEORDER, XO 2026-12-12): times run in ORDER, never checked for their values: routes never go backwards, MSHL <= PUSH <= IP <= TGT <= EGR,
+the briefing's package table and kneeboard page 3 show no TOT before its push. It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
 import json
 import os
 import shutil
@@ -348,8 +350,27 @@ def check_main_window():
     for i in range(w.stack.count()):
         w.stack.setCurrentIndex(i)
         app.processEvents()
+    # SORTIEDRAWER: a built sortie sits in the drawer; Accept Results applies it once and shows the debrief there; Continue empties the drawer
+    from sqe.gui import drawer as D
+    s = w.session
+    pk = first_flyable(s)
+    assert pk is not None, "nothing to fly"
+    s.fly(pk.number, s.flyable(pk)[0].id)
+    w.refresh_all()
+    assert w.drawer.has(D.SortiePanel), "a built sortie is in the drawer"
+    sorties0 = (s.state.pilot or {}).get("sorties", 0)
+    status, _got = fake_debrief(s)
+    assert status == "ok", status
+    w.drawer.panel._poll()
+    w.drawer.panel.b_ok.click()
+    assert s.state.pending is None and s.state.pilot["sorties"] == sorties0 + 1, "Accept Results applied the sortie once"
+    assert w.drawer.has(D.DebriefPanel), "the debrief is in the drawer"
+    w.drawer.panel.b_continue.click()
+    if w.drawer.has(D.ReportPanel):
+        w.drawer.panel.b_continue.click()
+    assert w.drawer.panel is None, "Continue empties the drawer"
     w.hide()                                                  # not close(): a save prompt would wait for a click
-    print(f"[gui] the main window refreshes and shows its {w.stack.count()} pages")
+    print(f"[gui] the main window refreshes and shows its {w.stack.count()} pages; a sortie goes through the drawer (accept, debrief, continue)")
 
 
 # ---- 3. missions are generated ----------------------------------------------------------------------------------------------------------------
@@ -391,6 +412,58 @@ def check_miz_parses():
     print("[miz] zip sound, members present, Lua parses, a player slot exists")
 
 
+RADIO_REQUESTS = {
+    "Tower": ("weather", "wind", "clouds", "visibility", "altimeter", "recovery"),
+    "Awacs": ("tanker", "coverage", "briefed_threats"),
+    "Jtac": ("target", "target_place", "coordinates", "friendlies", "laser_code", "air_defence"),
+    "Tanker": ("position", "altitude", "speed", "tacan", "boom_or_basket", "numbers"),
+}
+
+
+def _player_presets(M):
+    """Every preset frequency of the person's jet; empty for a jet without presets (its radios are set by hand)."""
+    found = set()
+    for group, player in _air_groups(M):
+        if not player:
+            continue
+        for unit in group["units"].values():
+            for radio in (unit.get("Radio") or {}).values():
+                for mhz in (radio.get("channels") or {}).values():
+                    found.add(round(float(mhz), 3))
+    return found
+
+
+def check_radio_facts():
+    """RADIOFACTS: `SQE/radio.json` is in every person's mission, parses, names known stations and requests, uses the jet's own presets, and every line can be spoken.
+    Structure only: no wording and no value that may be tuned."""
+    files = lines = 0
+    for ac, _s, _p, miz in builds():
+        if not miz:
+            continue
+        z, M = _mission(miz)
+        assert z.namelist().count("SQE/radio.json") == 1, (ac, "radio.json missing or twice")
+        facts = json.loads(z.read("SQE/radio.json").decode("utf-8"))
+        assert facts["version"] == 1, (ac, facts["version"])
+        assert facts["stations"], (ac, "no stations")
+        presets = _player_presets(M)
+        spoken = list(facts["sortie"]) + list(facts.get("last_turn", ["No record."]))
+        for station in facts["stations"]:
+            assert station["kind"] in RADIO_REQUESTS, (ac, station["kind"])
+            if presets:
+                assert round(station["mhz"], 3) in presets, (ac, station["call_sign"], station["mhz"], "is no preset of the jet")
+            for request, said in station["facts"].items():
+                assert request in RADIO_REQUESTS[station["kind"]], (ac, station["kind"], request)
+                assert said, (ac, station["kind"], request, "has no lines")
+                spoken += said
+        for line in spoken:
+            assert line.strip() and line.endswith("."), (ac, line)
+            for unspeakable in (" nm", " ft", " kt", "~"):
+                assert unspeakable not in line, (ac, line)
+        files += 1
+        lines += len(spoken)
+    print(f"[radio facts] {files} missions, {lines} lines: known stations and requests, the jet's presets, every line can be spoken")
+
+
 def _lock_problems(M, label):
     """DESIGN_NOTES section 8: the Mission Editor refuses a route that breaks a lock rule. A: no run of speed-locked points between two time-locked ones, the
     second time-locked point INCLUDED (the Editor counts it: "(2-2) ... surrounded by 1 and 2"). B: every point after the last time-locked one is time- or
@@ -417,6 +490,130 @@ def _lock_problems(M, label):
     return bad, n
 
 
+# ---- time order (TIMEORDER, XO 2026-12-12: "Yes, order only") ----------------------------------------------------------------------------------------------------
+# A second exception to "structure, never values", like SMOKETGT: the ORDER of times, never their values. TOTPUSH (v0.41.850): the briefing's package table showed
+# CAP flights on station before their push in about 1 of 7 rows, and an AI sweep was timed to the wrong point; nothing caught either.
+# The .miz carries times only for the person's own route (AI points have ETA 0), so the AI routes and kneeboard page 3 are read from the build itself:
+# `_order_spy` records, without changing anything, each flight's final route (`_attach_waypoints`) and page 3's lines (`_other_packages`).
+ORDER_ROUNDING_S = 2.0          # clock texts are whole seconds and route times floats: a difference this small is rounding, not a fault
+ORDER_NAMES = ("MSHL", "PUSH", "IP", "TGT", "EGR")      # where two of these are on one route, they come in this order
+_order_seen = {"routes": [], "page3": []}
+_order_spy_on = False
+
+
+def _order_spy():
+    """Install, once per process, the read-only recorders on the mission builder (see the TIMEORDER note above)."""
+    global _order_spy_on
+    if _order_spy_on:
+        return
+    from sqe import mission_builder
+    builder_class = mission_builder.MissionBuilder
+    original_attach = builder_class._attach_waypoints
+    original_others = builder_class._other_packages
+    original_build = builder_class.build
+
+    def build_and_reset(self, *args, **kwargs):
+        # Session.fly can build up to three times (S139a budget): keep only the last build's records
+        _order_seen["routes"] = []
+        _order_seen["page3"] = []
+        return original_build(self, *args, **kwargs)
+
+    def attach_and_record(self, package, f, g, wps, *rest):
+        points = []
+        for w in wps:
+            points.append((str(w.name), str(w.action), float(w.eta_s), float(w.x), float(w.y)))
+        _order_seen["routes"].append((f.callsign, points))
+        return original_attach(self, package, f, g, wps, *rest)
+
+    def others_and_record(self, merged):
+        lines = original_others(self, merged)
+        _order_seen["page3"] = list(lines)
+        return lines
+
+    builder_class.build = build_and_reset
+    builder_class._attach_waypoints = attach_and_record
+    builder_class._other_packages = others_and_record
+    _order_spy_on = True
+
+
+def _clock_s(text):
+    """'hh:mm:ss' -> seconds after midnight, or None for '-' and anything else."""
+    parts = str(text).strip().split(":")
+    if len(parts) != 3:
+        return None
+    for part in parts:
+        if not part.isdigit():
+            return None
+    return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+
+
+def _tot_before_push(push_text, tot_text):
+    """True when a TOT clock text is before its push clock text (a mission can run past midnight: a TOT half a day 'before' is the next day)."""
+    push_s = _clock_s(push_text)
+    tot_s = _clock_s(tot_text)
+    if push_s is None or tot_s is None:
+        return False
+    gap = tot_s - push_s
+    if gap < -12 * 3600:
+        gap += 24 * 3600
+    return gap < -ORDER_ROUNDING_S
+
+
+def _table_rows(z):
+    """[(row text, push text, TOT text)] of the briefing's package table, read from the .miz's own text."""
+    rows = []
+    for member in z.namelist():
+        if not member.startswith("l10n/") or not member.endswith("dictionary"):
+            continue
+        for line in z.read(member).decode("utf-8", "replace").splitlines():
+            words = line.replace("\\", " ").split()
+            if "push" not in words or "TOT" not in words:
+                continue
+            push_at = words.index("push")
+            tot_at = words.index("TOT")
+            if push_at + 1 < len(words) and tot_at + 1 < len(words):
+                rows.append((" ".join(words[:2]), words[push_at + 1], words[tot_at + 1]))
+    return rows
+
+
+def _order_problems(z, routes, page3, label):
+    """The time-order rules on one built mission. R: a flight's route times never go backwards. N: MSHL <= PUSH <= IP <= TGT <= EGR and CAP1 <= CAP2 where both
+    are on one route. T: every package-table row with a push has its TOT at or after it. P: the same for kneeboard page 3's lines. -> ([message], routes checked)."""
+    bad = []
+    for callsign, points in routes:
+        for i in range(1, len(points)):
+            # Not a fault: a flight still orbiting its hold or station at 0:00 is spawned ON that point (routes.in_progress), which keeps the time it got there,
+            # before the mission began
+            previous = points[i - 1]
+            if previous[0] == "SPAWN" and abs(points[i][3] - previous[3]) < 1.0 and abs(points[i][4] - previous[4]) < 1.0:
+                continue
+            if points[i][2] < points[i - 1][2] - ORDER_ROUNDING_S:
+                bad.append(f"{label} {callsign}: R, {points[i][0] or points[i][1]} at {points[i][2]:.0f} s after {points[i - 1][0] or points[i - 1][1]} at {points[i - 1][2]:.0f} s")
+        first_eta = {}
+        for name, action, eta, _x, _y in points:
+            key = name
+            if action == "HOLD":
+                key = "MSHL"
+            if key not in first_eta:
+                first_eta[key] = eta
+        ordered = []
+        for name in ORDER_NAMES:
+            if name in first_eta:
+                ordered.append(name)
+        for a, b in zip(ordered, ordered[1:]):
+            if first_eta[b] < first_eta[a] - ORDER_ROUNDING_S:
+                bad.append(f"{label} {callsign}: N, {b} at {first_eta[b]:.0f} s before {a} at {first_eta[a]:.0f} s")
+        if "CAP1" in first_eta and "CAP2" in first_eta and first_eta["CAP2"] < first_eta["CAP1"] - ORDER_ROUNDING_S:
+            bad.append(f"{label} {callsign}: N, CAP2 before CAP1")
+    for row, push_text, tot_text in _table_rows(z):
+        if _tot_before_push(push_text, tot_text):
+            bad.append(f"{label} {row}: T, package table TOT {tot_text} before push {push_text}")
+    for line in page3:
+        if _tot_before_push(line.get("push"), line.get("tot")):
+            bad.append(f"{label} {line.get('line')}: P, page 3 TOT {line.get('tot')} before push {line.get('push')}")
+    return bad, len(routes)
+
+
 LOCK_CASES = [("F-16C", 3, 7, False), ("F-16C", 3, 7, True), ("F-15C", 3, 3, True), ("FA-18C", 2, 11, False), ("F-14BU", 3, 9, True)]   # (jet, level, seed, SAMs zeroed): open skies brings out strikes, counter-air, escorts and sweeps
 LOCK_TURNS = 6                                                # a plan is one turn's tasking: walk a few turns so every kind of package turns up
 
@@ -428,6 +625,7 @@ def lock_builds(cases=None):
     global _lock_built
     if cases is not None or _lock_built is None:
         _fixed_ids("lock-sweep")
+        _order_spy()
         import random
         keep = _lock_built
         _lock_built = []
@@ -453,15 +651,19 @@ def lock_builds(cases=None):
                         s.ai_test = ai
                         s.state.turn = s._turn_of(p)                  # the builder works from the package's own turn
                         random.seed(f"{ac}:{p.number}:{ai}")
+                        _order_seen["routes"] = []
+                        _order_seen["page3"] = []
                         try:
                             s.fly(p.number, (s.flyable(p)[0] if fly else p.flights[0]).id)
                             miz = Path(s.state.pending["miz"]).read_bytes()
                         except NoPlayerSlot:                             # a package no flight of which your jet can stand in for: nothing to build
                             continue
                         except Exception as e:                           # any other build that raises is a failure of its own, reported by the check
-                            _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", e))
+                            _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", e, None))
                             continue
-                        _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", miz))
+                        # TIMEORDER: the routes and page 3 lines of the build that made this .miz (the spy resets at each build)
+                        seen_now = (list(_order_seen["routes"]), list(_order_seen["page3"]))
+                        _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", miz, seen_now))
                 advance(s)
         if cases is not None:                                     # a subset is not cached
             part, _lock_built = _lock_built, keep
@@ -473,19 +675,29 @@ _lock_built = None
 
 
 def lock_part(part):
-    """The lock rules on one part of the sweep: part None = the jets' own missions (`builds()`), an int = that LOCK_CASES entry (S124: one part per worker). -> (problems, groups checked, package builds)."""
+    """The lock rules on one part of the sweep: part None = the jets' own missions (`builds()`), an int = that LOCK_CASES entry (S124: one part per worker).
+    TIMEORDER: the time-order rules (`_order_problems`) on the same builds; the jets' own missions get the package-table rule only (nothing recorded for them).
+    -> (lock problems, groups checked, package builds, order problems, routes checked)."""
     bad, n, m = [], 0, 0
+    order_bad, routes = [], 0
     if part is None:
         for ac, _s, _p, miz in builds():
             if miz:
-                b, k = _lock_problems(_mission(miz)[1], ac)
+                z, M = _mission(miz)
+                b, k = _lock_problems(M, ac)
                 bad += b; n += k
-        return bad, n, m
-    for label, miz in lock_builds([LOCK_CASES[part]]):
+                ob, _r = _order_problems(z, [], [], ac)
+                order_bad += ob
+        return bad, n, m, order_bad, routes
+    for label, miz, seen_now in lock_builds([LOCK_CASES[part]]):
         assert not isinstance(miz, Exception), (label, "the build raised", repr(miz))
-        b, k = _lock_problems(_mission(miz)[1], label)
+        z, M = _mission(miz)
+        b, k = _lock_problems(M, label)
         bad += b; n += k; m += 1
-    return bad, n, m
+        ob, r = _order_problems(z, seen_now[0], seen_now[1], label)
+        order_bad += ob
+        routes += r
+    return bad, n, m, order_bad, routes
 
 
 def lock_report(parts):
@@ -494,6 +706,13 @@ def lock_report(parts):
     n, m = sum(p[1] for p in parts), sum(p[2] for p in parts)
     assert not bad, "; ".join(bad[:12]) + (f"; ... {len(bad) - 12} more" if len(bad) > 12 else "")
     print(f"[locks] rules A, B (and C on the player's groups) on {n} plane and helicopter groups, {m} package builds (one per kind of package, player and all-AI)")
+    order_bad = []
+    routes = 0
+    for p in parts:
+        order_bad += p[3]
+        routes += p[4]
+    assert not order_bad, "time order: " + "; ".join(order_bad[:12]) + (f"; ... {len(order_bad) - 12} more" if len(order_bad) > 12 else "")
+    print(f"[order] times run in order (TIMEORDER): {routes} flight routes, every package table and page 3 of the same builds; order only, no values")
 
 
 def check_waypoint_locks():
@@ -970,6 +1189,7 @@ CHECKS = [
     check_missions_build,
     check_required_flights,
     check_miz_parses,
+    check_radio_facts,
     check_waypoint_locks,
     check_strike_targets,
     check_hook_lua,
@@ -981,7 +1201,7 @@ CHECKS = [
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
 GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_dialogs", "check_main_window"],
-          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_hook_lua", "check_mission_lua"]]
+          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
 

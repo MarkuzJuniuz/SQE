@@ -123,6 +123,32 @@ def _new_campaign_id() -> str:
     return uuid.uuid4().hex[:10]
 
 
+# WARLOGLOOK (XO 2026-12-09: "make the war log look similar to the theater wide reports"): a war-log line may carry ONE tag right after its stamp, so the War Log can colour
+# a package's result like the after-action report. "{good}" / "{bad}" / "{held}" = a package's result line (succeeded / failed / scrubbed or turned back), "{d}" = a detail
+# line of that package, "{you}" = a line of your own sortie. Example: "[Day 2, 04:00] {good} Strike: destroy X: objective achieved". The save stays a list of strings;
+# every reader goes through `log_parts` / `log_text`. Old saves have no tags (their lines read as before).
+LOG_TAGS = ("good", "bad", "held", "d", "you")
+_LOG_LINE_RE = re.compile(r"^(\[[^\]]*\]) (?:\{(good|bad|held|d|you)\} )?(.*)$", re.S)
+
+
+def log_parts(entry) -> tuple:
+    """A war-log entry -> (stamp, tag, text): "[Day 2, 04:00]", "good" or "", the line itself. An entry with no stamp (or not text) -> ("", "", its text)."""
+    if not isinstance(entry, str):
+        return "", "", str(entry)
+    match = _LOG_LINE_RE.match(entry)
+    if match is None:
+        return "", "", entry
+    return match.group(1), match.group(2) or "", match.group(3)
+
+
+def log_text(entry) -> str:
+    """A war-log entry as plain text, the tag taken out: "[Day 2, 04:00] Strike: destroy X: objective achieved"."""
+    stamp, _tag, text = log_parts(entry)
+    if not stamp:
+        return text
+    return f"{stamp} {text}"
+
+
 @dataclass
 class CampaignState:
     name: str
@@ -131,6 +157,7 @@ class CampaignState:
     a10_variant: str = "A-10C"                     # S103a (Era Equipment): chosen when the campaign is created and never changed; an old save loads as the A-10C / F-14B(U) / Link 16 on it always was (no format change: the loader defaults the three)
     f14_variant: str = "F-14BU"
     link16: bool = True                            # False: no jet is a Link 16 member or donor (no STN codes, no package net, no briefing text)
+    supercarrier: bool = False                     # SUPERCARRIER (XO 2026-12-09): the carrier is the DCS Supercarrier (needs the module), chosen at creation and never changed; an old save is the free Stennis
     campaign_id: str = field(default_factory=_new_campaign_id)
     day: int = 1
     start_hour: int = 8                            # S90 J5b: the hour Day 1 / turn 0 starts (the theatre pack's `start_hour`, fixed when the campaign is created; an old save has none = 8, the Caucasus clock). `clock.use` makes it the current one
@@ -171,10 +198,25 @@ class CampaignState:
         from datetime import date, timedelta
         return date.fromisoformat(self.start_date) + timedelta(days=self.day - 1)
 
-    def note(self, text: str) -> None:
+    def note(self, text: str, tag: str = "") -> None:
+        """A war-log line. `tag` (WARLOGLOOK): "good" / "bad" / "held" on a package's result line, "d" on its detail lines, "you" on your sortie's lines; see `log_parts`."""
         from . import clock
         m = clock.minute(self.turn) % clock.DAY_MIN                    # v0.41.337: [day N HHMM] (the clock's day, so a note written as the clock crosses midnight belongs to the new day)
-        self.log.append(f"[Day {clock.day_of(self.turn)}, {m // 60:02d}:{m % 60:02d}] {text}")          # S129: "[Day 1, 12:00]", the header's form (an old save's "[day 1 1200]" is mapped on load)
+        stamp = f"[Day {clock.day_of(self.turn)}, {m // 60:02d}:{m % 60:02d}]"          # S129: "[Day 1, 12:00]", the header's form (an old save's "[day 1 1200]" is mapped on load)
+        if tag in LOG_TAGS:
+            self.log.append(f"{stamp} {{{tag}}} {text}")
+        else:
+            self.log.append(f"{stamp} {text}")
+
+    def tag_log(self, index: int, tag: str) -> None:
+        """WARLOGLOOK: give the war-log line at `index` its tag, after the fact (a line that already has one, or is not a stamped text line, is left as it is)."""
+        entry = self.log[index]
+        if not isinstance(entry, str) or tag not in LOG_TAGS:
+            return
+        stamp, old_tag, text = log_parts(entry)
+        if old_tag or not stamp:
+            return
+        self.log[index] = f"{stamp} {{{tag}}} {text}"
 
     def enemy_air_at(self, asset_id: str):
         return next((w for w in self.enemy_air if w.base_asset_id == asset_id), None)
@@ -187,7 +229,7 @@ class CampaignState:
         return {
             "format": FORMAT_VERSION, "compat": COMPAT_ERA, "app_version": __version__, "saved": datetime.now().isoformat(timespec="seconds"),
             "name": self.name, "theatre": self.theatre, "level": self.level, "campaign_id": self.campaign_id,
-            "a10_variant": self.a10_variant, "f14_variant": self.f14_variant, "link16": self.link16,
+            "a10_variant": self.a10_variant, "f14_variant": self.f14_variant, "link16": self.link16, "supercarrier": self.supercarrier,
             "day": self.day, "turn": self.turn, "start_hour": self.start_hour, "turn_min": clock.TURN_MIN, "sortie_counter": self.sortie_counter, "status": self.status,
             "start_date": self.start_date, "night_ops": self.night_ops, "pilot": self.pilot,
             "front": self.front, "front_days": self.front_days, "ground": self.ground,
@@ -225,7 +267,7 @@ class CampaignState:
                 campaign_id=d.get("campaign_id", uuid.uuid4().hex[:10]), day=d.get("day", 1), turn=int(d.get("turn", 0)), start_hour=int(d.get("start_hour", 8)),
                 sortie_counter=d.get("sortie_counter", 0), status=d.get("status", "ACTIVE"),
                 start_date=d.get("start_date", "2004-06-12"), night_ops=True, pilot=d.get("pilot", {}),
-                a10_variant=d.get("a10_variant", "A-10C"), f14_variant=d.get("f14_variant", "F-14BU"), link16=bool(d.get("link16", True)),
+                a10_variant=d.get("a10_variant", "A-10C"), f14_variant=d.get("f14_variant", "F-14BU"), link16=bool(d.get("link16", True)), supercarrier=bool(d.get("supercarrier", False)),
                 front=d.get("front", 0), front_days=d.get("front_days", 0))
         s.player = PlayerProfile(**d["player"]) if d.get("player") else None
         s.bases = {k: Base(**{**v, "kind": BaseKind(v["kind"])}) for k, v in d["bases"].items()}

@@ -150,6 +150,7 @@ class SupportCaps:
             self.warns.append("S188: the AWACS station is within %d nm of a red raid's route or %d nm of a red sweep's (no clear spot behind it)" % (tm.AWACS_RAID_NM, tm.AWACS_SWEEP_NM))
         self._tanker_c = None
         self._tanker_race = 30 * NM
+        self._tanker_tracks = {}                                             # RADIOFACTS: support slot -> (x, y), the middle of the tanker's track as placed
         for s in package.support:
             cls = getattr(planes, s.dcs_class)
             alt, spd, freq = s.altitude_ft * FT, s.speed_kts * KPH, plan.freq(s.slot)
@@ -197,6 +198,7 @@ class SupportCaps:
                         x, y = offset(x, y, bearing(*awacs_xy, x, y) if dist(x, y, *awacs_xy) > 1 else g.hdg + 180, 15 * NM - dist(x, y, *awacs_xy))
                     if s.slot == "TANKER1":
                         self._tanker_c = offset(x, y, g.hdg + 90, race / 2); self._tanker_race = race
+                self._tanker_tracks[s.slot] = offset(x, y, g.hdg + 90, race / 2)
                 grp = self.m.refuel_flight(self.usa, f"{s.label} 1", cls, None, pt(x, y), race_distance=race, heading=int(g.hdg + 90) % 360,
                                            altitude=alt, speed=spd, frequency=freq, tacanchannel=plan.tacan[s.slot])
                 callsigns.apply(grp, s.label, callsigns.SUPPORT_FLIGHT_NO, callsigns.TANKER); grp.units[0].name = f"{s.label} 1-1"
@@ -241,12 +243,14 @@ class SupportCaps:
         for entry in late:
             entry["t"] = int(window_end + entry["transit_s"])
             entry["flown"] = exit_s is None or entry["t"] <= float(exit_s) + LATE_TANKER_LIMIT_S
+            intel_count = len(self._red_intel)
             if entry["flown"]:
                 self._red_intel.append("%s launches after the raid is over: on station about %s (it waits on the ground while red raids and sweeps are in the air)." % (entry["label"], clock(entry["t"])))
                 self.warns.append("S193: %s is a late tanker: no covered spot is clear of this mission's red raids, so it launches about %s, when they are over and no red fighter is near its station." % (entry["label"], clock(entry["t"])))
             else:
                 self._red_intel.append("No %s this mission: the red raids are not over until too late for your flight." % entry["label"])
                 self.warns.append("S193: %s does not fly: the red raids are not over until about %s." % (entry["label"], clock(entry["t"])))
+            self._own_intel += self._red_intel[intel_count:]                 # RADIOFACTS: this line is about our own tanker
 
     def _barcap_circles(self, package, geom) -> list:
         """v0.41.138: the engage circles (x, y, radius nm) of this mission's BARCAPs (base BARCAP and carrier BARCAP), worked out the same way the flights

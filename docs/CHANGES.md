@@ -1,5 +1,101 @@
 # CHANGES.md
 
+## v0.41.854, fresh screenshots
+The README screenshots are rendered again from this version. A new one, `docs/images/sortie.png`, shows the wider sortie drawer open over the Missions page while it waits for DCS.
+
+## v0.41.853, guide updates
+The campaign guide now says that a patrol has no push time, what a ruin of an earlier strike is, and that a Su-24M supply raid carries four FAB-500 only. The guide's self-test line mentions the new time-order check.
+
+## v0.41.852, the self-test checks that times run in order
+SQE's built-in self-test now checks every mission it builds for times out of order: no route that goes back in time, push before IP before target before egress, and no TOT before its push in the briefing's package table or on kneeboard page 3. It would have caught the patrol push times fixed in v0.41.850. Nothing changes in the missions themselves.
+
+## v0.41.851, earlier strikes' ruins no longer kill live units
+Where a package in the same mission had already struck before you start, SQE marks the spot with smoke, fires and a small blast. When enemy units still stood there (a site that wakes up later, a guard), that blast killed some of them a few seconds in, with nobody firing, and the debrief counted them, even after a failed strike. Such a ruin now keeps its smoke and fires but has no blast.
+
+## v0.41.850, patrols show no push time
+The briefing's package table showed CAP flights with a TOT about a minute before their push. A CAP has no push: it flies straight to its station and is there about a minute before the package pushes. Its push now reads "-", like the support patrols, and so does any other flight with no hold. Kneeboard page 3 had the same problem for some packages and now shows the push of the flight that is last on target.
+A fighter sweep spawned in the air or from a far field could reach its station about five minutes early; it now gets there about a minute before its push, as meant.
+
+## v0.41.849, a wider sortie drawer
+The drawer with the sortie, the debrief and the night report is wider (820 instead of 600), about as wide as the old Debrief window, so the package table and results wrap less. It never grows past the main window.
+
+## v0.41.848, flight channels off the airfield towers
+Your flight's radio channel, the other flights' channels and the support channels could land on another airfield's tower frequency (in the Caucasus about half of them did), so you heard that tower on your flight channel. They now keep clear of every tower on the map.
+
+## v0.41.847, red Su-24M raids drop their whole load
+A Su-24M on a raid with plain bombs (on a supply site, for one) carried four FAB-500 and four FAB-250, but DCS's AI drops only one kind of bomb in an attack, so the FAB-500s came home. It now carries four FAB-500 and drops them all. Other red bombers' loads are unchanged.
+
+## v0.41.846, README screenshots
+The pictures in the README show the current windows: the new Overview, the mission list, New Campaign with the **Carrier** choice, and the two start settings.
+
+## v0.41.845, strikes do not wait for fighters that are not there
+A strike or close air support flight holds outside while red fighters are up near the target, and goes home when they stay too long. Red fighters that had not been called into the mission yet counted too. Only those really in the air do now. It was rare.
+
+## v0.41.844, no attack orders to jets that are not there yet
+A standby pair or a later wave waits outside the mission until it is called in. The script that sends fighters at enemy fighters counted such jets as already flying, on both sides: a waiting pair could be "sent" (with a radio message to you), its target then counted as taken, and now and then a fighter was sent at an enemy that had not arrived. Only jets that are in the mission count now.
+
+## v0.41.843, AI flights break over the field
+AI flights coming home to an airfield by day and in good weather now fly DCS's overhead break: low over the field, a break above the runway, a short final, and the jets land one at a time instead of side by side. Several flights at one field are down sooner. They keep the long straight final at night, in low cloud or haze, and at your own field around your takeoff and landing. The F-15E and the F-14B(U) always do; your own flight is not touched.
+
+## v0.41.842, the JTAC on his briefed frequency
+On close air support missions the JTAC's radio was written into the mission file a million times too high (255,500,000 MHz instead of 255.5). He is now on the frequency on your card.
+
+## v0.41.841, a quieter rejoin
+A companion app can send SQE's **Rejoin** with every rejoin order. "Wingmen: coming back to you." now shows only when a wingman was sent out on a bracket; otherwise nothing is shown. Picked from the F10 menu with nobody out, it says so.
+
+## v0.41.840, no bracket on ground-attack jobs
+When your own flight attacks the ground (strike, SEAD, CAS), **F10 > Other > Wingmen** no longer offers **Bracket Left**, **Bracket Right** and **Rejoin**: they replace your wingman's orders, and he could lose his attack order. The three Shoot calls stay. On TARCAP, sweep, escort and CAP nothing changes.
+
+## v0.41.839, send your wingman out to the side
+**F10 > Other > Wingmen** has three more calls. **Bracket Left** and **Bracket Right** send your wingman 8 nm out to that side and ahead of you, so a bandit ends up between the two of you; on the way he attacks the aircraft he meets, then he comes back to formation by himself. **Rejoin** calls him back at any time. With two or more wingmen the first stays with you and the others go.
+
+## v0.41.838, tell your wingmen when to shoot
+When you lead AI wingmen in a jet with radar missiles, **F10 > Other > Wingmen** has three calls. **Shoot Early** has them fire at maximum range, **Shoot Late** has them hold until the bandit can hardly escape, **Shoot Normal** goes back to how the mission started. Pick again at any time.
+
+## v0.41.837, radio facts for companion apps
+Each mission you fly now carries a small file, `SQE/radio.json`, with what its tower, AWACS, JTAC and tankers know, written as lines to be spoken.
+It is for companion apps only: DCS ignores it and nothing in the mission changes.
+
+## v0.41.836, the Supercarrier as a campaign choice
+New Campaign's Era Equipment group has a **Carrier** row: the free CVN-74 Stennis (the default) or the DCS Supercarrier, which needs the module. It is fixed for the campaign's life. The carrier keeps the campaign's name (Stennis on the Caucasus, Eisenhower in Syria); with the Supercarrier the ship is the CVN-75 hull, so only the painted deck number differs. Older campaigns stay on the free carrier.
+
+## v0.41.835, the War Log reads like the after-action report
+The War Log now has one heading per turn, newest first, with the turn's lines in the order they happened: your own sortie under "Your sortie", each package's result in the report's colours with its details as bullets, then "Overnight" and "Also this turn". Older saves keep their lines; those written before this version show without colours.
+
+## v0.41.834, after-action reports in the drawer, War Log links
+Skip Turn and the end of an Auto-Skip run now show their after-action report in the sortie drawer instead of a separate window. The War Log page has two links above the log, **Last debrief** and **Last report**, that open them again to read (kept until SQE closes). An Auto-Skip run that follows a flown sortie now ends on the Overview, like a sortie without one.
+
+## v0.41.833, the sortie in a drawer
+The sortie, its debrief and the night's after-action report no longer open separate windows: they slide in from the right of the main window, over the page. **Fold away** (or Esc) tucks the drawer into a narrow tab on the right edge that shows how the sortie stands (Waiting for DCS, In Flight with the airborne count, Results Ready), so you can read the Overview or the War Log while you fly and open it again with one click. After the debrief's last Continue you land on the Overview. The "Resume sortie in progress" button and the "Sortie pending" pill are gone: the tab does their job, and a campaign saved with a sortie built opens with the tab already there.
+
+## v0.41.832, Open the Tasking Order
+The Overview's tasking button now reads **Open the Tasking Order**. It still just opens the Missions page.
+
+## v0.41.831, a cleaner Overview
+The Overview now starts with this turn's tasking: a large card ("10 packages, you can fly 4") with a **Choose Your Mission** button that opens the Missions page. The front, the ground odds and both sides' force and air-defence figures sit in one compact strip under it, the figures in a small table. Colour now means something: neutral words are plain, losing is red, a figure is amber or red only when it is low, and a small up or down arrow shows how it moved since the last turn. The situation briefing opens on the first view of a turn and then folds to its "Now:" line; "Read the full briefing" opens it again.
+
+## v0.41.830, fuel counted from the field
+An AI flight that is already airborne when the mission starts now needs the fuel for its whole route from its field, not just from where it appears. A long-range escort that only fitted because of its head start now stays home, and a start setting (ramp or deck, cold or hot) no longer decides whether it flies.
+
+## v0.41.829, A-10C on the runway: ARC-210 to PRST
+With the COMM2 Tower Channel script installed, an A-10C runway start now has its ARC-210 turned from MAN to PRST once it is powered, so COMM2 sits on CH1, your flight. Ramp starts still go to CH2. Other jets are unchanged.
+
+## v0.41.828, A-10C radios
+In the A-10C, COMM1 (AWACS, tankers, JTAC) is now on the UHF ARC-164 and COMM2 (your flight, the tower, the divert) on the ARC-210, which can tune them. Until now the VHF channels sat on the UHF radio, which could not use them. The ARC-210 starts in MAN: turn it to PRST for your presets. The card names both radios. The COMM2 Tower Channel script now works in the A-10C too: on a ramp start it sets PRST and turns to CH2.
+
+## v0.41.827, COMM2 starts on the tower channel
+Settings > DCS Integration > **COMM2 Tower Channel**: install it, and on a ramp or deck start your COMM2 starts on CH2 (the tower, or carrier control on the boat) instead of your flight's CH1. Once the radio has power the script turns it one time, and only if it is still on CH1. F/A-18C, F-14B, F-14B(U) and F-16C; not the A-10C or the Flaming Cliffs jets. Runway and catapult starts are unchanged.
+
+## v0.41.826, cold start on the carrier deck
+Carrier Start has a third choice, **Deck, Cold**, the way carrier jets normally start: you start up and align on the deck, then taxi to the catapult. Your takeoff moves 15 minutes later in the F/A-18C and 17 in the F-14 (Takeoff Buffer on top), and the mission's times move with it. In the F-14, Jester takes the nav 2 minutes before your takeoff time, or once you are airborne.
+
+## v0.41.825, start on the carrier deck
+Settings > General now has **Field Start** and **Carrier Start**, separate. Carrier Start: Catapult (as before) or **Deck, Engines Running**: you taxi to the catapult yourself, which puts your takeoff 5 minutes later (Takeoff Buffer is added on top) and moves the mission's times with it. The kneeboard's TAKEOFF row and the briefing say "deck". There is no cold start on the boat, and your carrier flight stays two jets at most.
+
+## v0.41.824, start on the ramp
+Settings > General > **Your Start**: Runway (as before), Ramp with engines running, or Ramp cold. A ramp start puts your takeoff later (5 minutes to taxi, plus 4 to 12 by jet for a cold start) and your mission's times move with it; Takeoff Buffer corrects the estimate.
+Airfields only for now: on the carrier you still start on the catapult.
+
 ## v0.41.823, README screenshots
 The kneeboard picture now shows the current wingman call: just before the IP. No change in play.
 

@@ -1144,9 +1144,10 @@ if #COVER > 0 then
 end
 -- the runway queue (v0.40.7): alert groups at a field with no parking for their type wait hidden; when one is called (its trigger sets its
 -- flag) it is put on the runway, at least RWY_STAGGER_S after the last group that went from there, and at your own field only once you
--- have left the runway (or 15 minutes in)
+-- have left the runway (or PRWY_HOLD_S in: 15 minutes, longer when your own take-off is planned later than that)
 local RWYQ = { __RWYQ__ }
 local PRWY = "__PRWY__"
+local PRWY_HOLD_S = __PRWYHOLD__
 local RWY_STAGGER_S = 60
 local PHOME = __PHOME__             -- v0.41.97: your own field (nil off a carrier): a hot release there waits while you are on your way in to land
 local HOME_NM = 10
@@ -1181,7 +1182,7 @@ if #RWYQ > 0 then
           want = want and q.wt and (now - q.wt >= ALERT_TAXI_S)
         end
         local free = (not rwyLast[q.b]) or (now - rwyLast[q.b] >= RWY_STAGGER_S)
-        if q.b == PRWY and not (pl.takeoff or dead[PLAYER] or now > 900) then free = false end
+        if q.b == PRWY and not (pl.takeoff or dead[PLAYER] or now > PRWY_HOLD_S) then free = false end
         if q.t and q.b == PRWY and playerInbound() then free = false end
         if want and free then
           pcall(function() local g = Group.getByName(q.g); if g then g:activate() end end)
@@ -1292,7 +1293,8 @@ local function redFighterNear(p, r)
   pcall(function()
     for _, g in ipairs(coalition.getGroups(coalition.side.RED, Group.Category.AIRPLANE) or {}) do
       for _, u in ipairs(g:getUnits() or {}) do
-        if u:isExist() and u:inAir() and (u:hasAttribute("Fighters") or u:hasAttribute("Interceptors") or u:hasAttribute("Multirole fighters")) then
+        -- isActive: DCS lists a jet that has not been called into the mission yet, and says it is in the air
+        if u:isExist() and u:isActive() and u:inAir() and (u:hasAttribute("Fighters") or u:hasAttribute("Interceptors") or u:hasAttribute("Multirole fighters")) then
           local a = u:getPoint()
           if math.sqrt((a.x - p.x) ^ 2 + (a.z - p.z) ^ 2) <= r then found = true; return end
         end
@@ -1558,7 +1560,7 @@ local ARM_S = 240            -- v0.41.205: the distance trigger waits until the 
                              -- the lead inside the gate radius on the ramp, and the one-shot air check ran at 5 s with no red fighter up yet: XO's 2026-10-30 15:38 run)
 local WATCH_COMMIT_M = 25000 -- after a clean check the flight is watched until it is this close to the target; red fighters that come up meanwhile hold it once
 local function leadAirborne(grpName)
-  local ok, r = pcall(function() local g = Group.getByName(grpName); local u = g and g:getUnit(1); return u and u:inAir() end)
+  local ok, r = pcall(function() local g = Group.getByName(grpName); local u = g and g:getUnit(1); return u and u:isActive() and u:inAir() end)
   return ok and r or false
 end
 timer.scheduleFunction(function(_, t)

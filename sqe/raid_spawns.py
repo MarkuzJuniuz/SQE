@@ -882,7 +882,13 @@ class RaidSpawns:
             for i, u in enumerate(g.units):
                 u.name = cs[i]; u.pylons = copy.deepcopy(load); names.append(u.name); self._ulabels[u.name] = u.name.upper(); self._note_jam(u)
             g.set_skill(getattr(Skill, ai_skill(self.o, "blue", self.d), Skill.High))
-            g.set_frequency(130.0)
+            # TOWERFREQ: a fixed 130.0 was Gudauta Tower's; the radio plan's shared channel, given when the plan is made if it is not there yet
+            others_mhz = getattr(self, "_others_mhz", None)
+            if others_mhz is None:
+                g.set_frequency(130.0)
+                getattr(self, "_waiting_for_channel", []).append(g)
+            else:
+                g.set_frequency(others_mhz)
             manifest.add("friendly", f"alert_{sq.id}_{fno}", names, squadron=sq.id, callsign=label, player=False)
             if self.o.ai_despawn_on_land:
                 despawn.extend(names)
@@ -893,6 +899,7 @@ class RaidSpawns:
             alert_line = f"Alert fighters of {sq.name} ({self._short(base.name)}) are on cockpit alert and may launch to help."
             if alert_line not in self._intel:              # one line per squadron: two alert pairs of one squadron printed it twice
                 self._intel.append(alert_line)
+                self._own_intel.append(alert_line)         # RADIOFACTS: our own fighters, no threat
 
     def _raid_cap_station(self, package, geom, wps) -> None:
         """v0.41.114 (XO 2026-10-22, the Kobuleti run): a raid scramble's CAP racetrack sat on the line from the PLAYER's base to the target (37 nm west of the
