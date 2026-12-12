@@ -74,6 +74,7 @@ class RadioPlan:
     comm2: dict[int, RadioEntry] = field(default_factory=dict)
     tacan: dict[str, str] = field(default_factory=dict)       # label -> "51X"
     package_flights: list[RadioEntry] = field(default_factory=list)  # info only (kneeboard)
+    others_mhz: float = 130.0                                    # TOWERFREQ: the shared channel of the AI flights outside your package (no tower's)
 
     def where(self, label: str) -> str:
         """'COMM1 CH2' for a label, '' when the plan has no such entry."""
@@ -98,18 +99,32 @@ class FrequencyAllocator:
     def __init__(self, rng: random.Random):
         self.rng = rng
         self.used: set[float] = set()
+        # TOWERFREQ (2026-12-11): every airfield tower of the map. A flight put on one hears that tower's traffic (rig test tower-1:
+        # Viper 3's flight frequency 131.0 was Batumi Tower's). Avoided when the band has room, never a reason to fail.
+        self.towers: set[float] = set()
 
     def reserve(self, mhz: float) -> None:
         self.used.add(round(mhz, 3))
+
+    def avoid_tower(self, mhz: float) -> None:
+        self.towers.add(round(mhz, 3))
 
     def pick(self, lo: float, hi: float, step: float = 0.5) -> float:
         n = int(round((hi - lo) / step))
         for _ in range(500):
             f = round(lo + self.rng.randint(0, n) * step, 3)
+            if f in self.towers:
+                continue
             if f not in self.used and not any(abs(f - u) < 1.0 for u in self.used):
                 self.used.add(f)
                 return f
-        for k in range(n + 1):           # v0.41.9: a busy band (support CAP from folded packages): any free channel on the grid, 0.5 MHz apart
+        # v0.41.9: a busy band (support CAP from folded packages): any free channel on the grid, 0.5 MHz apart; first one that is no tower's
+        for k in range(n + 1):
+            f = round(lo + k * step, 3)
+            if f not in self.used and f not in self.towers:
+                self.used.add(f)
+                return f
+        for k in range(n + 1):
             f = round(lo + k * step, 3)
             if f not in self.used:
                 self.used.add(f)
@@ -118,8 +133,13 @@ class FrequencyAllocator:
 
 
 def build_radio_plan(package, state, atc_mhz: float, rng: random.Random,
-                     layout: RadioLayout, mcfg: RadioCfg, divert_mhz: float | None = None, divert_name: str = "", atc_vhf_mhz: float | None = None, divert_vhf_mhz: float | None = None) -> RadioPlan:
+                     layout: RadioLayout, mcfg: RadioCfg, divert_mhz: float | None = None, divert_name: str = "", atc_vhf_mhz: float | None = None, divert_vhf_mhz: float | None = None,
+                     tower_mhz: list | None = None) -> RadioPlan:
     alloc = FrequencyAllocator(rng)
+    # TOWERFREQ: the map's tower frequencies, kept off the flight, package and support channels when there is room
+    if tower_mhz:
+        for mhz in tower_mhz:
+            alloc.avoid_tower(mhz)
     alloc.reserve(atc_mhz)
     if divert_mhz:
         alloc.reserve(divert_mhz)
@@ -173,6 +193,8 @@ def build_radio_plan(package, state, atc_mhz: float, rng: random.Random,
             continue
         plan.package_flights.append(RadioEntry("PKG", alloc.pick(*spec.comm2_band_mhz, step=0.5),
                                                f.callsign, f"{f.count}x {f.aircraft} {f.role.value}"))
+    # TOWERFREQ: the AI flights outside your package shared a fixed 130.0, which is Gudauta Tower's (Caucasus). Drawn last, so the channels above stay as they were
+    plan.others_mhz = alloc.pick(*spec.comm2_band_mhz, step=0.5)
     return plan
 
 

@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.848, flight channels off the airfield towers
+Your flight's radio channel, the other flights' channels and the support channels could land on another airfield's tower frequency (in the Caucasus about half of them did), so you heard that tower on your flight channel. They now keep clear of every tower on the map.
+
 ## v0.41.847, red Su-24M raids drop their whole load
 A Su-24M on a raid with plain bombs (on a supply site, for one) carried four FAB-500 and four FAB-250, but DCS's AI drops only one kind of bomb in an attack, so the FAB-500s came home. It now carries four FAB-500 and drops them all. Other red bombers' loads are unchanged.
 
