@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.853, guide updates
+The campaign guide now says that a patrol has no push time, what a ruin of an earlier strike is, and that a Su-24M supply raid carries four FAB-500 only. The guide's self-test line mentions the new time-order check.
+
 ## v0.41.852, the self-test checks that times run in order
 SQE's built-in self-test now checks every mission it builds for times out of order: no route that goes back in time, push before IP before target before egress, and no TOT before its push in the briefing's package table or on kneeboard page 3. It would have caught the patrol push times fixed in v0.41.850. Nothing changes in the missions themselves.
 
