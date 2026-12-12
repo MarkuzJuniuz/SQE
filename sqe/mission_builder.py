@@ -333,6 +333,11 @@ def _has_untagged_flight(package) -> bool:
 # cannot reset between them.
 ELEMENT_GAP_S = 60
 
+# RUINBLAST: how far past a ruin's spread a ground unit or static keeps the ruin's scripted blast off (smoke and fires only then). JUDGMENT CALL, not
+# measured in DCS: the blasts are 40 to 120 kg (`_add_ruin` pw); from memory, a charge that size wrecks a vehicle within a few tens of metres; 60 m
+# keeps a margin while a ruin with nothing near it keeps its bang.
+RUIN_BLAST_CLEAR_M = 60
+
 
 def stagger(package, role) -> int:
     """SEAD leads the strikers by five minutes in a DEAD package (the radars must be blind before the DEAD flight commits); the sweep and the
@@ -1364,6 +1369,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         o = self.o
         sound, sound_you = sounds
         tune_flags, tune_mhz, flight_tune_flags = tune
+        self._quiet_ruin_blasts()
         for gt_ in self._gates:                                    # every SEAD flight of this mission on the site, merged packages included (they spawned above)
             gt_["seads"] = list(self._sead_grps.get(gt_["site"], []))
         landed_despawn = []
@@ -1749,6 +1755,28 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._ruin_sites.append({"x": x, "z": y, "n": 3 if ok else 1, "r": 110 if ok else 40, "p": 2 if ok else 3, "dn": 0.9 if ok else 0.6,
                                  "pw": 0 if af_ else (120 if ok else 40), "s": self.vrng.uniform(0, 6.28)})
         manifest.ruins.append({"id": xp.id, "number": xp.number})
+
+    def _quiet_ruin_blasts(self) -> None:
+        """RUINBLAST: a ruin keeps its smoke and fires but loses its blast (pw 0, as at an airfield) when a ground unit or static of this mission stands
+        within its reach. The ruin is decided while the merged packages are built; a dormant site or a later placement can still put units on that spot,
+        and the blast killed them with no shooter (XO's Viper Tide sortie 2026-12-12: three SA-2 launchers and the fuel farm guard at Gudauta, 0:04),
+        which the debrief then counts against the site even when the earlier strike had failed. Called once every group is in, before the hook is written."""
+        positions = []
+        for coalition in self.m.coalition.values():
+            for country in coalition.countries.values():
+                for attribute in ("vehicle_group", "static_group"):
+                    for group in getattr(country, attribute, []):
+                        for unit in group.units:
+                            positions.append((unit.position.x, unit.position.y))
+        for ruin in self._ruin_sites:
+            if ruin["pw"] <= 0:
+                continue
+            # the blasts sit on the ruin's centre and up to `r` metres from it (hook_lua RUINS)
+            reach_m = ruin["r"] + RUIN_BLAST_CLEAR_M
+            for x, y in positions:
+                if dist(x, y, ruin["x"], ruin["z"]) <= reach_m:
+                    ruin["pw"] = 0
+                    break
 
     def _dry_pass(self) -> None:
         """Last step before saving: any ground group with a unit (or a driving destination) in the water is moved as a whole, as little as possible,

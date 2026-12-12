@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.851, earlier strikes' ruins no longer kill live units
+Where a package in the same mission had already struck before you start, SQE marks the spot with smoke, fires and a small blast. When enemy units still stood there (a site that wakes up later, a guard), that blast killed some of them a few seconds in, with nobody firing, and the debrief counted them, even after a failed strike. Such a ruin now keeps its smoke and fires but has no blast.
+
 ## v0.41.850, patrols show no push time
 The briefing's package table showed CAP flights with a TOT about a minute before their push. A CAP has no push: it flies straight to its station and is there about a minute before the package pushes. Its push now reads "-", like the support patrols, and so does any other flight with no hold. Kneeboard page 3 had the same problem for some packages and now shows the push of the flight that is last on target.
 A fighter sweep spawned in the air or from a far field could reach its station about five minutes early; it now gets there about a minute before its push, as meant.
