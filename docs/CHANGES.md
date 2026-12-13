@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.855, F-14 stored alignment
+Your own F-14 has the stored INS alignment option set again, so on a ramp or deck cold start you can use the quick stored-heading alignment instead of the full one. AI F-14s are unchanged.
+
 ## v0.41.854, fresh screenshots
 The README screenshots are rendered again from this version. A new one, `docs/images/sortie.png`, shows the wider sortie drawer open over the Missions page while it waits for DCS.
 
