@@ -3353,6 +3353,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         for i, u in enumerate(g.units):
             u.name = cs_names[i]; names.append(u.name)
             u.pylons = copy.deepcopy(load); self._note_jam(u)
+            # the player's F-14: the INS reference is stored, so a cold start can use the quick stored-heading alignment (Heatblur manual p.1181);
+            # harmless on a hot, runway or catapult start
+            if f.is_player and f.aircraft in F14_KEYS:
+                u.set_property("INSAlignmentStored", True)
         self._jam_flight = bool(not f.tag and (self._jams.get(names[0]) or f.aircraft in NATIVE_ECM))     # S134: a jet with a jammer (the AI's or your wingmen's) keeps its run-in under a SAM launch
         run_t0 = run_t1 = None
         if f.is_player and o.ecm_script and self._jams.get(names[0]):
@@ -3369,8 +3373,6 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if o.ecm_script:
                 for un_ in names:
                     self._jamw[un_] = (run_t0, run_t1)
-            if f.is_player and f.aircraft in F14_KEYS:
-                u.set_property("INSAlignmentStored", True)
         g.set_skill(getattr(Skill, ai_skill(self.o, "blue", self.d), Skill.High))
         # v0.41.11: every AI flight goes home on bingo fuel; v0.41.16: your own flight too (it applies to your AI wingmen: in the v0.41.14 run they
         # queued at the tanker until they flamed out)
