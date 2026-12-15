@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.857, no script error box without the DCS patch
+When DCS's MissionScripting.lua is not patched, flights that finish a job or recover no longer throw "attempt to call global SQE_PASSED / SQE_RECOVER" error boxes in the mission. Results still cannot be saved until the file is patched.
+
 ## v0.41.856, each flight's own egress time
 The briefing's package table has an EGR column: every flight's own egress time, next to its push and TOT. A strike, SEAD or CAS flight's is its time over its own egress point; a TARCAP, sweep or escort's is when it leaves its station; a support patrol shows "-". The self-test checks that no flight's egress comes before its TOT.
 

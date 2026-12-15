@@ -1090,7 +1090,10 @@ def check_hook_lua():
         first = r.split(" | ")[0]
         assert not (first.startswith("EVENT ERRORS") and "global '" in first), (ac, first[:300])
         n += 1
-    print(f"[hook] {n} real hooks compile and run under the stub DCS")
+        # an unpatched MissionScripting.lua (no io / lfs): waypoint scripts still call SQE_PASSED and SQE_RECOVER, so the early return must define them
+        sanitized = hook_lua_sim.run_sanitized(hook)
+        assert sanitized == "SQE_PASSED=function SQE_RECOVER=function", (ac, sanitized[:300])
+    print(f"[hook] {n} real hooks compile and run under the stub DCS, and define their stubs without io / lfs")
 
 
 def _mission_scripts(node, found):

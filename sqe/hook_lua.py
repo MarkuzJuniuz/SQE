@@ -4,6 +4,9 @@ LUA_HOOK = r'''
 if not (io and lfs) then
   env.warning("SQE: io/lfs are sanitized; patch Scripts/MissionScripting.lua (SQE Settings has a helper)")
   trigger.action.outText("SQE: results cannot be saved (MissionScripting.lua not patched)", 30)
+  -- waypoint scripts of the mission call these two globals: without the stubs each call is a "attempt to call global (a nil value)" error box
+  function SQE_PASSED(gname) end
+  function SQE_RECOVER(gname) end
   return
 end
 local DIR = lfs.writedir() .. "SQE"
