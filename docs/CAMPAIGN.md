@@ -448,6 +448,9 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   target's radars to be down and fighters to be clear before going in (CAS and strikes), then resumes.
 * **Only a flight that holds has a push.** A patrol (CAP), or a station flight coming from far away or already in the air, flies
   straight to its station and is there about a minute before the package pushes; the briefing's package table shows its push as "-".
+* **Each flight has its own egress time** in the package table (EGR): a strike, SEAD or CAS flight's is its time over its own
+  egress point; a TARCAP, sweep or escort's is when it leaves its station. A support patrol has none ("-"). Yours is the Egress
+  of your own timeline.
 * **Your flight** is built the same way and then skips most of the AI's scripted tasks, because a person cannot be
   scripted. The mission is otherwise the same whether the AI or a person flies it: job, package, loadout, timing, route
   shape.

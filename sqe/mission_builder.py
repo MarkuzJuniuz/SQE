@@ -737,7 +737,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 g, tot_f = self._spawn_raid_sead(package, f, plan, geom, idx, ptot, manifest, despawn)
                 if g is None:
                     continue
-                pkg_table.append({"callsign": f.callsign, "role": "SEAD", "push": "-", "tot": clock(tot_f) if tot_f else "-", "you": False})
+                pkg_table.append({"callsign": f.callsign, "role": "SEAD", "push": "-", "tot": clock(tot_f) if tot_f else "-", "you": False, "flight": id(f)})
                 continue
             g, tot_f = self._spawn_flight((pkg_p if f.is_player else package), f, plan, (geom_p if f.is_player else geom), tanker_xy, hav_xy, push_of(f), (tgt.eta_s if f.is_player else ptot), rtb_s, idx, manifest, despawn)
             if f.is_player:
@@ -750,7 +750,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if not f.tag and id(f) not in self._no_push_flights:
                 push_text = clock(push_of(f))
             pkg_table.append({"callsign": f.callsign, "role": task_label(f, package.objective), "push": push_text,
-                              "tot": clock(tot_f) if tot_f else "-", "you": f.is_player})
+                              "tot": clock(tot_f) if tot_f else "-", "you": f.is_player, "flight": id(f)})
         self._resolve_escorts()
         whois = self._datalinks(package)
 
@@ -776,6 +776,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._stage_front_battles(package, manifest, tx, ty, [(w_.x, w_.y) for w_ in pw], tgt.eta_s)             # S81: the ground war on the map, under any flight
         self._extend_support_caps(merged, rtb_s, manifest, despawn)
         self._extend_station_holds(striker_tots, merged, tx, ty, ptot)
+        self._fill_egress(pkg_table, egr.eta_s, clock)                     # FLIGHTEGR: only now are the station holds final
         self._finish_late_tankers(manifest, clock)               # S193 PR 3: when a late tanker may launch (after the raids are spawned)
         self._add_commit_scripts()                               # S158 / S160: after the holds are extended, so each commit window ends with its hold
         manifest.cur_pkg = ""
@@ -1005,6 +1006,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self._relief_names = []                                              # relief flights built so far (their callsigns are taken)
         self._ct_flight = {}                                                 # id(orbit task) -> callsign of the support CAP it belongs to
         self._striker_egr = []                                               # v0.41.40: [((x, y), egress time)] of this mission's strikers
+        self._flight_egr = {}                                                # FLIGHTEGR: id(flight) -> its own egress time (its EGR point, or when it leaves its station), for the package table
         self._no_push_flights = set()                                        # TOTPUSH: id(flight) of the flights built so far with no hold, so no timed push
         self._home_s = {}                                                    # id(flight) -> when that flight is home (its spawned route), for the kneeboard's DONE column of the other packages
         self._striker_wps = {}                                               # S86: package id -> its STRIKE / CAS flights' (natural pace) waypoints, for the time the strikers first cross the covering SAMs' reach
@@ -1054,6 +1056,22 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             rule_ = triggers.TriggerStart(comment="SQE support CAP rotation")
             rule_.add_action(action.DoScript(String(RELIEF_ON_LUA)))
             self.m.triggerrules.triggers.append(rule_)
+
+    def _fill_egress(self, pkg_table, player_egr_s, clock):
+        """FLIGHTEGR (XO 2026-12-15: every flight has its own TOT and egress): each package table row gets that flight's own egress time.
+        An attack flight's is its planned time over its own EGR point; a station flight's (TARCAP, sweep, escort) is when it leaves station,
+        its hold's end after `_extend_holds`; yours is your timeline's Egress. A support patrol or a flight with neither shows "-"."""
+        for hold in self._holds:
+            flight_id = hold.get("flight")
+            if flight_id is not None and not hold.get("you"):
+                self._flight_egr[flight_id] = float(hold["end"])
+        for row in pkg_table:
+            egress_s = self._flight_egr.get(row.pop("flight", None))         # the link is only needed here
+            if row["you"]:
+                egress_s = player_egr_s
+            row["egr"] = "-"
+            if egress_s:
+                row["egr"] = clock(egress_s)
 
     def _extend_station_holds(self, striker_tots, merged, tx, ty, ptot):
         """v0.41.38 (XO 2026-10-20): a TARCAP / escort stays until the LAST ground-attack flight of its own package is off target (+ the usual after-time),
@@ -2701,7 +2719,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         hold_end = self._hold_end(stw, tot_s, getattr(f, "hold_short", False)) if stw is not None else None
         if f.is_player and not self.o.player_is_ai and not f.tag and stw is not None and hold_end is not None:
             # S141d: a person's own station flight has no engage task, but its time on station is extended like an AI flight's (`_extend_holds`): the card shows when to leave
-            self._you_hold = {"cts": [], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": True, "gate_s": self._gate_slack_s(package),
+            self._you_hold = {"cts": [], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": True, "gate_s": self._gate_slack_s(package), "flight": id(f),
                               "first": stw.action == "SWEEP",
                               "after": SWEEP_AFTER_TOT_S if stw.action == "SWEEP" else TARCAP_AFTER_TOT_S if stw.action == "TARCAP" else ESCORT_AFTER_TOT_S}
         self._engage_tasks(package, f, g, wps, stw, hold_end, cap_zone, stop, tot_s, geom, base)
@@ -2736,6 +2754,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if tw is not None and f.role in (Role.STRIKE, Role.SEAD, Role.CAS):
             egr_ = next((w.eta_s for w in wps if w.name == "EGR"), None)          # v0.41.40: when this striker is OUT, for the escorts to wait on
             self._striker_egr.append(((geom.tx, geom.ty), float(egr_ if egr_ is not None else tw.eta_s + 180)))
+            if egr_ is not None and egr_ > tw.eta_s:
+                self._flight_egr[id(f)] = float(egr_)                   # FLIGHTEGR: its own planned time over its EGR point
         if not f.tag:
             self._home_s[id(f)] = self._home_time(wps, stw, hold_end, stop, base)
         # TOTPUSH: only a flight that holds has a timed push (it leaves the hold to cross PUSH on time). One with no hold (a patrol, a station flight
@@ -3477,7 +3497,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 after_tot_s = SWEEP_AFTER_TOT_S
             elif stw.action == "TARCAP":
                 after_tot_s = TARCAP_AFTER_TOT_S
-            hold_ = {"cts": [zct_], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": bool(f.is_player),
+            hold_ = {"cts": [zct_], "starts": [], "tgt": (geom.tx, geom.ty), "end": int(hold_end), "eta": int(stw.eta_s), "you": bool(f.is_player), "flight": id(f),
                      "gate_s": self._gate_slack_s(package),     # v0.41.315: the strikers may sit at a gate this long before TOT; the cover stays for it
                      "first": stw.action == "SWEEP",           # v0.41.13: a sweep holds until the FIRST package it covers is over the target
                      "after": after_tot_s}
