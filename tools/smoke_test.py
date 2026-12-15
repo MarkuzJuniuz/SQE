@@ -9,7 +9,7 @@ Five jets are built once (`builds()`, lazy) and read by the missions and .miz ch
 One exception to "structure, never values" (SMOKETGT, XO 2026-12-05): `check_strike_targets` (`--only targets`) checks that every stationary strike's TGT points sit on the
 objects they name in the .miz, for every player strike jet; a correctness bound, not a tunable.
 A second one (TIMEORDER, XO 2026-12-12): times run in ORDER, never checked for their values: routes never go backwards, MSHL <= PUSH <= IP <= TGT <= EGR,
-the briefing's package table and kneeboard page 3 show no TOT before its push. It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
+the briefing's package table and kneeboard page 3 show no TOT before its push (and no EGR before its TOT, FLIGHTEGR). It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
 import json
 import os
 import shutil
@@ -560,7 +560,7 @@ def _tot_before_push(push_text, tot_text):
 
 
 def _table_rows(z):
-    """[(row text, push text, TOT text)] of the briefing's package table, read from the .miz's own text."""
+    """[(row text, push text, TOT text, EGR text)] of the briefing's package table, read from the .miz's own text (EGR is None on a row without one)."""
     rows = []
     for member in z.namelist():
         if not member.startswith("l10n/") or not member.endswith("dictionary"):
@@ -571,14 +571,17 @@ def _table_rows(z):
                 continue
             push_at = words.index("push")
             tot_at = words.index("TOT")
+            egr_text = None
+            if "EGR" in words and words.index("EGR") + 1 < len(words):
+                egr_text = words[words.index("EGR") + 1]
             if push_at + 1 < len(words) and tot_at + 1 < len(words):
-                rows.append((" ".join(words[:2]), words[push_at + 1], words[tot_at + 1]))
+                rows.append((" ".join(words[:2]), words[push_at + 1], words[tot_at + 1], egr_text))
     return rows
 
 
 def _order_problems(z, routes, page3, label):
     """The time-order rules on one built mission. R: a flight's route times never go backwards. N: MSHL <= PUSH <= IP <= TGT <= EGR and CAP1 <= CAP2 where both
-    are on one route. T: every package-table row with a push has its TOT at or after it. P: the same for kneeboard page 3's lines. -> ([message], routes checked)."""
+    are on one route. T: every package-table row with a push has its TOT at or after it. E: its EGR at or after its TOT. P: the same for kneeboard page 3's lines. -> ([message], routes checked)."""
     bad = []
     for callsign, points in routes:
         for i in range(1, len(points)):
@@ -605,9 +608,12 @@ def _order_problems(z, routes, page3, label):
                 bad.append(f"{label} {callsign}: N, {b} at {first_eta[b]:.0f} s before {a} at {first_eta[a]:.0f} s")
         if "CAP1" in first_eta and "CAP2" in first_eta and first_eta["CAP2"] < first_eta["CAP1"] - ORDER_ROUNDING_S:
             bad.append(f"{label} {callsign}: N, CAP2 before CAP1")
-    for row, push_text, tot_text in _table_rows(z):
+    for row, push_text, tot_text, egr_text in _table_rows(z):
         if _tot_before_push(push_text, tot_text):
             bad.append(f"{label} {row}: T, package table TOT {tot_text} before push {push_text}")
+        # FLIGHTEGR: a flight's own egress is never before its own TOT (the same test: an earlier time before a later one)
+        if egr_text is not None and _tot_before_push(tot_text, egr_text):
+            bad.append(f"{label} {row}: E, package table EGR {egr_text} before TOT {tot_text}")
     for line in page3:
         if _tot_before_push(line.get("push"), line.get("tot")):
             bad.append(f"{label} {line.get('line')}: P, page 3 TOT {line.get('tot')} before push {line.get('push')}")

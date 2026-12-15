@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.856, each flight's own egress time
+The briefing's package table has an EGR column: every flight's own egress time, next to its push and TOT. A strike, SEAD or CAS flight's is its time over its own egress point; a TARCAP, sweep or escort's is when it leaves its station; a support patrol shows "-". The self-test checks that no flight's egress comes before its TOT.
+
 ## v0.41.855, F-14 stored alignment
 Your own F-14 has the stored INS alignment option set again, so on a ramp or deck cold start you can use the quick stored-heading alignment instead of the full one. AI F-14s are unchanged.
 
