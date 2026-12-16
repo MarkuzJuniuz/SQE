@@ -65,7 +65,7 @@ SU25_SUPPLY = True            # v0.41.359 (campaign rules plan Phase 10c): a Su-
                               # when no Su-25 wing reaches (Su-25 radius 160 nm against the Su-24M's 300). The Su-25 raid goes UNESCORTED when no blue fighter squadron can reach the site's field (`plan_raid`). Judgment call.
 POOL_RAIDS = True             # S46 (XO 2026-11-12, "pool two nearby wings, even if they're not fully identical, as long as they come in bigger numbers"): a supply / garrison / field / troop raid whose lead wing cannot fill the size drawn takes a second wing's jets too (`_pool_partners`), and so do the escorts (`_pool_escorts`); False = single-wing raids as before
 POOL_NM = 150                 # ...the partner wing lies within this many nm of the lead wing (and in reach of the target); judgment call, measured (`.private/probes/s43`, L3 seeds 1 to 10, days 1 to 10, supply raids red >= blue: 60 nm 37%, 100 nm 39%, 150 nm 48%; the wings lie in a west cluster Gudauta / Sochi / Maykop / Krymsk and an east one Nalchik / Beslan / Minvody)
-POOL_KINDS = ("supply", "garrison", "field", "sector")   # ...for these kinds of aim (SEAD raids are not pooled)
+POOL_KINDS = ("supply", "garrison", "field", "sector")   # ...for these kinds of aim (a SEAD raid is pooled by its own switch, SEAD_POOL)
 POOL_ESCORTS = True           # ...and the escorts are pooled the same way
 ESC_POOL_NM = 300             # ...the partner escort wing lies within this many nm of the lead escort wing (judgment call, measured: the escort pool is what lifts supply raids from 24% to 40 to 50% red >= blue; 100 nm leaves most raids short of escorts because the Mozdok escort squadron is a lone wing) S195 PR 2 (XO 2026-11-25, "frag BCD"): 300 (was 200): a Su-27's reach is 400 nm x 0.85 = 340 nm (`loadouts.ENEMY_RADIUS_NM`), a MiG-29S 270 x 0.85 = 230 nm still limits by type; so the far Su-27 wings can top up the escorts and the sweep of a raid on a front field
 POOL_PARTNERS = 1             # ...one partner wing for the raiders, one for the escorts (judgment call; the plan's `pool` / `esc_pool` lists leave room for more)
@@ -1119,7 +1119,7 @@ def plan_second_layer(state, d, first_aim: str, first_oid: str, second_oid: str,
 
 def plan_flank_raid(state, d, first_aim: str, first_plan: dict, oid: str, turn: int, first_oid: str = ""):
     """S186 (XO 2026-11-24, option B): the flank raid behind a SEAD raid. `first_aim` is the Patriot site the SEAD raid (`first_plan`) goes for; the flank raid is an ordinary bomber raid on that site's field (the runway),
-    booked from the jets the SEAD raid left, whose way in is `SEAD_FLANK_OFF_DEG` to `SEAD_FLANK_OFF_DEG` + 40 round from the SEAD raid's, on the side nearer the raiding wing's own field (the flatter bend).
+    booked from the jets the SEAD raid left, whose way in is `SEAD_FLANK_OFF_DEG` (100) to 180 degrees round from the SEAD raid's: in 10 degree steps, a seeded random side tried first, the first way in that crosses no other live Patriot's ring.
     -> (base, plan) or None: switch off, Level below `SEAD_FLANK_MIN_LEVEL`, not a Patriot site, or no wing can field a bomber raid. The plan carries `flank_of` (the SEAD raid's objective id)
     and an explicit `brg`; the war sim counts the field's air defence at `SEAD_FLANK_AD_SHARE` against it. Nothing is booked when None."""
     if not SEAD_FLANK:
@@ -1292,9 +1292,9 @@ def raid_cost(plan: dict, d) -> int:
 def turn_raids(state, d, rng: random.Random, turn: int, planned: bool = True) -> tuple:
     """-> (objectives of the raids red plans THIS turn; number of unwarned raids that could not be built, settled overnight). S37: by JET BUDGET, not by dice: the turn earns raid credit (`raid_income`,
     `RAID_SHARE` of red's free attack jets) and red builds raids (`pick_aim`, `plan_raid`) while the credit is above zero, at most `RAID_MAX_PER_TURN`; each raid costs the jets it books (the raiders, or the SEAD jets of a SAM raid)
-    and the rest is carried to the next turn (`raids["credit"]`). It stops at the first aim or wing that cannot be had. The same seed gives the same answer. Each raid is booked as it is planned and its plan
+    and the rest is carried to the next turn (`raids["credit"]`). It stops when there is no aim left, or after three aims no wing could field. The same seed gives the same answer. Each raid is booked as it is planned and its plan
     is kept in `state.raids["booked"]`. Ids are obj-t<turn>-r<n>, and obj-t<turn>-s<n> for an unwarned one (`Session.plan_turn` reads "-s<n>" as "no warning"). A raid no wing can field is a surprise with the
-    level's `raid_surprise` chance (settled overnight). `planned` False (a night turn with night ops off: nothing is planned in it and nothing is booked): the credit buys surprises at the level's mean raid size,
+    level's `raid_surprise` chance (settled overnight). On top, outside RAID_MAX_PER_TURN: the Tu-22M3 land strike, the Kh-59M, second-layer and flank raids behind a warned SEAD raid, and the AWACS dash. `planned` False (a night turn with night ops off: nothing is planned in it and nothing is booked): the credit buys surprises at the level's mean raid size,
     settled overnight."""
     # TUSTRIKE (XO 2026-12-05: "no more quiet days"): red raids on the warning day before a carrier raid too (v0.41.109 to .787 returned nothing that day)
     credit, _inc = _credit_start(state, d, turn)

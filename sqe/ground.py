@@ -1363,7 +1363,8 @@ def _settle(state, sq, dist_m: float) -> str:
         return ""
     n = FALL_MOVE_TURNS[0] if dist_m / 1000.0 < FALL_MOVE_NEAR_KM else FALL_MOVE_TURNS[1]
     sq.reserve, sq.available, sq.rest_days, sq.move_days, sq.move_until = sq.available, 0, 0, 0, state.turn + n
-    return f"; back in the line in {n * 2} hours"
+    hours = n * clock.TURN_MIN // 60
+    return f"; back in the line in {hours} hours"
 
 
 def return_squadrons(state, bid: str) -> list:

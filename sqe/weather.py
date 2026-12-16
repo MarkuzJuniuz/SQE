@@ -158,6 +158,9 @@ def _state_on(campaign_id: str, start: date, k: int, clim: dict) -> int:
 # Judgment calls: 70-120 kept (the true runway ends of the blue ILS fields are 066-136, so it is within 66 deg of all of them; only 076 at Kutaisi was flown);
 # no ground-speed floor (SQE's aloft/ground ratio is 1.8, the probe's winning case had 1.67, a ratio of 6.7 lost); the other fields' ILS ends were not flown.
 ILS_WIND = (70.0, 120.0)
+# ILSWIND: a map file with its own `ils_runway` table (Syria) has ILS ends pointing every way, so no single window suits them. There the wind comes from the ILS runway of the
+# player's field, this many degrees either side (judgment call: half the width of ILS_WIND, so the headwind part stays above 0.9).
+ILS_FIELD_SPREAD_DEG = 25.0
 WIND_SCATTER_DEFAULT = 30.0     # +/- degrees of seeded day-to-day scatter round the monthly direction (judgment call, used when a pack gives none)
 # Low visibility (S63): the FAA marginal-VFR boundary, ceiling below 3,000 ft or visibility below 5 statute miles (AIM 7-1-7 flight categories; from memory, firm),
 # so the ILS runway is kept whenever an approach may need the ILS. Cover 0.5 = broken or overcast (a ceiling); 8.0 km is 5 statute miles.
@@ -189,11 +192,37 @@ def _wind_dir_fixed(clim: dict, month: int) -> float:
     return float(table[month - 1]) if table else sum(ILS_WIND) / 2
 
 
-def _ground_dir(wx: "Wx", campaign_id: str, k: int, clim: dict) -> None:
-    """S63: in low visibility the ground layer's direction is a seeded one inside ILS_WIND (its own generator, so no other draw shifts); the layers aloft keep wind_from.
+def landing_field(state, package) -> str:
+    """ILSWIND: the DCS airport name of the field the player lands at: the base of the flight they fly; before a flight is picked, the base of their own squadron. "" for a carrier."""
+    base_id = ""
+    flight = package.player_flight
+    if flight is not None:
+        base_id = flight.base_id
+    elif state.player is not None and state.player.squadron_id in state.squadrons:
+        base_id = state.squadrons[state.player.squadron_id].base_id
+    base = state.bases.get(base_id)
+    if base is None or not base.airport:
+        return ""
+    return base.airport
+
+
+def _ground_dir(wx: "Wx", campaign_id: str, k: int, clim: dict, pack: dict, field_name: str) -> None:
+    """S63: in low visibility the ground layer's direction is a seeded one inside a window (its own generator, so no other draw shifts); the layers aloft keep wind_from.
+    ILSWIND: the window is centred on the ILS runway of the player's field when the pack's own `ils_runway` table has that field, else it is ILS_WIND.
     A pack with no regional table already has every layer inside ILS_WIND."""
-    if clim.get("wind_from_deg") and low_visibility(wx):
-        wx.ground_from = round(ILS_WIND[0] + (ILS_WIND[1] - ILS_WIND[0]) * _rng(campaign_id, "ilsw", k).random()) % 360
+    if not low_visibility(wx):
+        return
+    runway_number = (pack.get("ils_runway") or {}).get(field_name)
+    if runway_number is not None:
+        lowest = runway_number * 10.0 - ILS_FIELD_SPREAD_DEG
+        highest = runway_number * 10.0 + ILS_FIELD_SPREAD_DEG
+    elif clim.get("wind_from_deg"):
+        lowest = ILS_WIND[0]
+        highest = ILS_WIND[1]
+    else:
+        return
+    draw = _rng(campaign_id, "ilsw", k).random()
+    wx.ground_from = round(lowest + (highest - lowest) * draw) % 360
 
 
 def _anchor(campaign_id: str, k: int, state: str, clim: dict, month: int) -> dict:
@@ -244,8 +273,8 @@ def _finish(state: str, a: dict, b: dict | None, f: float, hour: float, temp_mon
               temp_c=round(temp_month + mix("dt"), 1), preset=preset, base_m=round(base_m), mode=mode)
 
 
-def forecast(mode: str, campaign_id: str, start: date, day: int, hour: float, pack: dict, ils_low_vis: bool = False) -> Wx:
-    """The weather at local `hour` on campaign day `day` (1-based) for the active theatre pack."""
+def forecast(mode: str, campaign_id: str, start: date, day: int, hour: float, pack: dict, ils_low_vis: bool = False, field_name: str = "") -> Wx:
+    """The weather at local `hour` on campaign day `day` (1-based) for the active theatre pack. `field_name`: the field the player lands at (`landing_field`), for the ILS wind."""
     k = max(0, int(day) - 1)
     d = start + timedelta(days=k)
     temp = float(pack["temp_c"][d.month - 1])
@@ -257,7 +286,7 @@ def forecast(mode: str, campaign_id: str, start: date, day: int, hour: float, pa
         state = {"scattered": "SCATTERED", "broken": "BROKEN", "overcast": "OVERCAST", "rain": "RAIN", "storm": "STORM"}.get(mode, "CLEAR")
         wx = _finish(state, _fixed(state, clim, d.month), None, 0.0, hour, temp, mode, rng)
         if ils_low_vis:
-            _ground_dir(wx, campaign_id, k, clim)
+            _ground_dir(wx, campaign_id, k, clim, pack, field_name)
         return wx
     s0 = _state_on(campaign_id, start, k, clim)
     s1 = _state_on(campaign_id, start, k + 1, clim)
@@ -267,14 +296,15 @@ def forecast(mode: str, campaign_id: str, start: date, day: int, hour: float, pa
     s = int(round(s0 + (s1 - s0) * f))
     wx = _finish(STATES[s], a, b, f, hour, temp, mode, rng)
     if ils_low_vis:
-        _ground_dir(wx, campaign_id, k, clim)
+        _ground_dir(wx, campaign_id, k, clim, pack, field_name)
     return wx
 
 
-def for_package(state, mode: str, pack: dict, hhmm: str, ils_low_vis: bool = False) -> Wx:
-    """Weather for a campaign state at a package start time ('HH:MM' local)."""
+def for_package(state, mode: str, pack: dict, package, ils_low_vis: bool = False) -> Wx:
+    """Weather for a campaign state at a package's start time ('HH:MM' local)."""
+    hhmm = package.start
     hh, mm = int(hhmm[:2]), int(hhmm[3:5])
-    return forecast(mode, state.campaign_id, _start(state), state.day, hh + mm / 60.0, pack, ils_low_vis)
+    return forecast(mode, state.campaign_id, _start(state), state.day, hh + mm / 60.0, pack, ils_low_vis, landing_field(state, package))
 
 
 def _start(state) -> date:

@@ -594,7 +594,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             """The mission clock time (hh:mm:ss) `seconds` after the start."""
             return (start + datetime.timedelta(seconds=seconds)).strftime("%H:%M:%S")
         date_str = start.strftime("%d %b %Y").upper()
-        self.wx = weather.for_package(st, o.weather_mode, theatres.active(), package.start, bool(o.ils_low_vis))
+        self.wx = weather.for_package(st, o.weather_mode, theatres.active(), package, bool(o.ils_low_vis))
         self.wx_notes = []
         self._weather(m, date)
 
@@ -3340,7 +3340,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                                     speed=s0.speed_kts * KPH, maintask=MAIN_TASK[f.role], group_size=f.count)
             first = 1
         if (not f.tag or getattr(f, "relief", None)) and not f.is_player and act_s > 0 and not (self._hot is not None and g.late_activation):
-            self._late(g, act_s, "support relief" if f.tag else "activate")                                # they 'depart' on their own schedule, not at mission start
+            label = "activate"
+            tanker_flag = None
+            if f.tag:
+                label = "support relief"
+            if f.tag == "TKR_HVAACAP":
+                tanker_flag = getattr(self, "_late_tanker_flag", None)     # LATETANKER: a relief of a late tanker's guard waits for its time AND for the tanker
+            self._late(g, act_s, label, tanker_flag)                       # they 'depart' on their own schedule, not at mission start
         if getattr(f, "relief", None) and f.relief.get("flag") and not f.is_player:
             self._late_flag(g, f.relief["flag"])                # v0.41.79: a replacement waits hidden until the hook calls it
         if (first == 1 and (not f.tag or getattr(f, "relief", None))) or (f.is_player and self.o.player_is_ai):   # face the way they are going (in-flight groups spawn pointing north); S170: the stand-in too
@@ -3456,8 +3462,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             if w_.name == "CAP2":
                 track_end = (w_.x, w_.y)
                 break
-        if f.tag == "TKR_HVAACAP" and getattr(self, "_late_tanker_flag", None):
-            self._late_flag(g, self._late_tanker_flag)            # S193 PR 3: the tanker's guard launches with the late tanker (same flag)
+        if f.tag == "TKR_HVAACAP" and getattr(self, "_late_tanker_flag", None) and getattr(f, "relief", None) is None:
+            # S193 PR 3: the tanker's guard launches with the late tanker (same flag). LATETANKER: only the first pair; its standby waits for the hook's own flag, its reliefs
+            # for their time and the tanker's flag together (`_make_group`)
+            self._late_flag(g, self._late_tanker_flag)
         if f.tag in ("HVAACAP", "TKR_HVAACAP"):
             # S235: the AWACS sends this guard at fighters closing on what it guards (the AWACS for an HVAACAP, the tanker for a TKR_HVAACAP)
             guarded_kind = "awacs"
@@ -4964,10 +4972,13 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         trig.add_action(action.ActivateGroup(g.id))
         self.m.triggerrules.triggers.append(trig)
 
-    def _late(self, g, seconds, label="activate"):
+    def _late(self, g, seconds, label="activate", flag=None):
+        """The group appears `seconds` into the mission; with a `flag` only once that flag is set too."""
         g.late_activation = True
         trig = triggers.TriggerOnce(comment=f"{label} {g.name}")
         trig.add_condition(condition.TimeAfter(int(seconds)))
+        if flag:
+            trig.add_condition(condition.FlagIsTrue(int(flag)))
         trig.add_action(action.ActivateGroup(g.id))
         self.m.triggerrules.triggers.append(trig)
 
@@ -5106,8 +5117,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                         back_ += 1.0
                     # v0.41.118 (XO 2026-10-22 run: a red Su-27 pair killed two Hornets at the HARM point 36 nm from the TARCAP and was not engaged for 150 s):
                     # from there the TARCAP moves toward the middle of the shooters' launch points, 1 nm at a time, until it is TARCAP_NEAR_NM from it, never
-                    # closer than TARCAP_BEHIND_NM to the JSOW point and never into a SAM ring (the step back's rings, but an SA-10 at SA10_AVOID_NM (35 nm, the reach measured in
-                    # the runs) instead of its 48 nm table ring + 5, which held the TARCAP 53 nm from the SA-10 while the HARM point is 36 nm from it)
+                    # closer than TARCAP_BEHIND_NM to the JSOW point and never into a SAM ring (the step back's rings, but an SA-10 at SA10_STATION_NM (45 nm, the 35 nm reach measured in
+                    # the runs plus 10) instead of its 48 nm table ring + 5, which held the TARCAP 53 nm from the SA-10 while the HARM point is 36 nm from it)
                     near_nm_ = (TARCAP_NEAR_STRIKE_NM if package.objective.type == ObjectiveType.STRIKE else TARCAP_NEAR_NM) + back_extra_
                     # S231b: a type with a measured missile range holds that far from the shooters (the F-14's stand-back is inside its own figure)
                     if measured_nm is not None:

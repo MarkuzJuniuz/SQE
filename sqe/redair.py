@@ -4,7 +4,7 @@ Red plans each turn on its own, from its READY fighters, as blue's standing patr
 
 * CAP pairs: a share of the BARCAP areas that can be up this turn (`RED_CAP_SHARE`, day / night, seeded) gets one pair, on a station in front of its own base toward the
   nearest friendly airfield (barcap.py). A pair of a short-legged type costs two (a second pair relieves it in the first later wave that opens as it leaves).
-* Sweeps (Level 2 and 3): a pair that patrols over a contested sector of the front for 90 minutes, a seeded chance each day turn (`SWEEPS_PER_DAY` a day).
+* Sweeps (Level 2 and 3): a pair that patrols over a contested sector of the front for 90 minutes, `SWEEPS_PER_DAY` a day, spread evenly over the day turns (`fraction.whole_units`).
 * The pairs are drawn from a ledger of each fighter squadron's ready jets less the reaction reserve (reserve.py) BEFORE anything else, and every pair planned in a turn is
   committed to refit at the end of the turn (Session._sorties), so a red jet that flew is not ready again until its refit is over.
 * The day's flights accumulate in `state.red_air["flights"]` (reset by `begin_day`); a replan of a turn replaces its own entries.
@@ -32,7 +32,7 @@ REL_NM = 110                                                   # a patrol statio
 BEHIND_NM = 20                                                 # v0.41.74: a patrol whose station lies further than this BEYOND the target (along the way in) is not in the fight: it guards its own rear field
 ROUTE_NM = 45                                                  # ...or this close to a point on the route
 DAILY_SORTIES = 2                                              # per serviceable airframe per day: a day cap on the raids and the abstract strikes (patrols, sweeps and raids draw their jets per turn since v0.41.340 / 341)
-SWEEPS_PER_DAY = {1: 0, 2: 1, 3: 2}                            # sweeps a day by level (the v0.41.110 doctrine); each day turn plans one with chance SWEEPS_PER_DAY / DAY_TURNS (judgment call)
+SWEEPS_PER_DAY = {1: 0, 2: 1, 3: 2}                            # sweeps a day by level (the v0.41.110 doctrine); each day turn adds SWEEPS_PER_DAY / DAY_TURNS and one flies when the carried sum reaches 1 (judgment call)
 DAY_TURNS = clock.DAY_MIN // clock.TURN_MIN - len(clock.NIGHT_START_HOURS)     # 6 turns of a day are not night turns
 # share of the BARCAP areas that can be up that get a pair in a turn, by level: (day turn, night turn). The v0.41.110 patrol shares were 0.20 / 0.40 / 0.55 of the wing's day budget; the
 # night values are the plan's own (section 4 Phase 5). Seeded per turn. Judgment call (plan sections 4 and 6; XO tunes it in Phase 13).
@@ -238,7 +238,7 @@ def plan_turn(state, d, turn: int | None = None, t0: int | None = None, rng: ran
         flights.append(alert_flight)
     g = state.ground or {}
     contested = [i for i, (r, b) in enumerate(zip(g.get("red", []), g.get("blue", []))) if r >= 15 and b >= 15]
-    sw_p = 0.0 if night else SWEEPS_PER_DAY[lvl] / max(1, DAY_TURNS)         # the day's sweeps spread over its day turns by a seeded chance (judgment call)
+    sw_p = 0.0 if night else SWEEPS_PER_DAY[lvl] / max(1, DAY_TURNS)         # the day's sweeps spread over its day turns, the fraction carried (judgment call)
     if contested and sw_p > 0 and fraction.whole_units(state, "red_sweep", turn, sw_p) >= 1:      # S207e: the day's sweeps come round by the carried fraction
         owner = {q.id: (w, q) for w in state.enemy_air for q in w.sqns}
         spare = [owner[sid] for sid in sorted(led.free) if led.room(sid, NWAVES) >= 2]
