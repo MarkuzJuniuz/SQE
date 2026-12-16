@@ -3543,7 +3543,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             # the Sukhumi SA-10 and lost Venom 9-2. Let red come out to it.
             d10_ = 999.0 - SA10_REACH_NM
             for a in st.assets.values():
-                if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25:
+                if a.variant in tm.UMBRELLA_VARIANTS and not a.sam_out:
                     room_nm = dist(stn_.x, stn_.y, a.x, a.y) / NM - samtier.get(a.variant, "fighter_nm")
                     if room_nm < d10_:
                         d10_ = room_nm
@@ -4151,7 +4151,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         scr_ = pts_[-1] if getattr(pts_[-1], "name", "") == "SCRUB" else None
         ke_, avd_ = self._home_via.get(g.name, (None, []))                    # S140b1: the turn points between the route end and the SCRUB point are part of the way home
         path = [(a_.x, a_.y)] + (list(avd_) if scr_ is not None else []) + ([(scr_.position.x, scr_.position.y)] if scr_ is not None else []) + [rcv_xy]
-        sites = [a for a in self.state.assets.values() if a.kind == AssetKind.SAM and a.variant in HOME_SAM_VARIANTS and not a.destroyed and not a.suppressed]
+        sites = [a for a in self.state.assets.values() if a.kind == AssetKind.SAM and a.variant in HOME_SAM_VARIANTS and not a.sam_out and not a.suppressed]
         rings = [(a.x, a.y, (tm.RANGE_NM.get(a.variant, 0) + HOME_RING_MARGIN_NM) * NM) for a in sites]
         ex = home_floor_exit(path, rings)
         if ex is None:
@@ -4306,7 +4306,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if not relief.available():
             return wps
         st = self.state
-        live = [a for a in st.assets.values() if a.kind == AssetKind.SAM and not a.destroyed and a.health > 0.25 and not getattr(a, "suppressed", False)]
+        live = [a for a in st.assets.values() if a.kind == AssetKind.SAM and not a.sam_out and not getattr(a, "suppressed", False)]
         rv = [(a.x, a.y, AVOID_NM[a.variant], a.variant) for a in live if a.variant in AVOID_NM]
         sr = [(a.x, a.y, (tm.RANGE_NM.get(a.variant, 0) + HOME_RING_MARGIN_NM), a.variant) for a in live if a.variant in HOME_SAM_VARIANTS and tm.RANGE_NM.get(a.variant, 0) > 0]
         out, i = [], 0
@@ -4852,7 +4852,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 g.add_nav_target_point(self._pt(w.x, w.y), code)
                 ntp.append((code, w.name, w.x, w.y))
         sam = [(math.hypot(a.x - geom.tx, a.y - geom.ty), a) for a in self.state.assets.values()
-               if a.kind == AssetKind.SAM and not a.destroyed and tm.RANGE_NM.get(a.variant, 0) >= 10 and math.hypot(a.x - geom.tx, a.y - geom.ty) <= 80 * NM]
+               if a.kind == AssetKind.SAM and not a.sam_out and tm.RANGE_NM.get(a.variant, 0) >= 10 and math.hypot(a.x - geom.tx, a.y - geom.ty) <= 80 * NM]
         if sam:
             nearest_sam_entry = None
             for sam_entry in sam:
@@ -5038,7 +5038,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         tid_ = package.objective.target_id
         tt_ = self.state.assets.get(tid_) if tid_ else None
         geom.jsow_keep = [(a.x, a.y, samtier.get(a.variant, "jsow_keep_nm")) for a in self.state.assets.values()            # every live SA-10 near the target, itself included (v0.41.46: 40 nm, as the loop used to force)
-                          if tt_ is not None and a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and not getattr(a, "suppressed", False)
+                          if tt_ is not None and a.variant in tm.UMBRELLA_VARIANTS and not a.sam_out and not getattr(a, "suppressed", False)
                           and dist(a.x, a.y, tt_.x, tt_.y) <= (samtier.get(a.variant, "reach_km") / 1.852 + samtier.get(a.variant, "harm_nm")) * NM]
         # v0.41.46: the target site's own live SAMs too (SA-11 20 nm, SA-6 16, SA-2 26, SA-3 15: AVOID_NM, reach plus margin): the 2026-10-20 run's JSOW point sat
         # 19.6 nm from the Gudauta SA-11 it was shooting at and lost two jets to it
@@ -5046,7 +5046,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             own_ = tm.cluster_ids(tt_)
             geom.jsow_keep += [(a.x, a.y, AVOID_NM[a.variant]) for a in self.state.assets.values()
                                if a.id in own_ and a.kind == AssetKind.SAM and a.variant in AVOID_NM and a.variant not in tm.UMBRELLA_VARIANTS
-                               and not a.destroyed and a.health > 0.05 and not getattr(a, "suppressed", False)]
+                               and not a.sam_out and not getattr(a, "suppressed", False)]
         # v0.41.11: every other live SA-10 within 150 nm: AI strike / SEAD / CAS routes bend around it (routes.avoid_circles)
         um_ = tm.umbrella_site(self.state, tt_) if tt_ is not None else None             # the one the HARMs go for: the flights must come to it
         # v0.41.20: every live medium / long-range SAM (SA-2/3/6/11/10), each by its own reach (AVOID_NM). A site whose circle holds the target
@@ -5055,7 +5055,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         geom.shared = {}                                                                   # S140b2: the package's one PUSH -> IP detour (`routes.shared_leg`)
         geom.all_rings = list(self._zone_sams(package, True))                              # S140b1: every live ring, for the transit, fighter and home legs (the target's own included)
         geom.sa10_avoid = [(a.x, a.y, AVOID_NM[a.variant]) for a in self.state.assets.values()
-                           if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.destroyed and a.health > 0.25 and not getattr(a, "suppressed", False)
+                           if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.sam_out and not getattr(a, "suppressed", False)
                            and a.id not in (tid_, getattr(um_, "id", None)) and dist(a.x, a.y, tx, ty) <= 150 * NM
                            and dist(a.x, a.y, tx, ty) > (AVOID_NM[a.variant] + 3) * NM]
         pts = [geom.push, geom.ip, (tx, ty)]

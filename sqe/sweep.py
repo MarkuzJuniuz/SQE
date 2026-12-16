@@ -35,7 +35,7 @@ WINDOW_AFTER_MIN = 60        # ...to this long after it (the sweep's time out, o
 
 def _sams(state) -> list:
     return [a for a in state.assets.values()
-            if a.kind == AssetKind.SAM and not a.destroyed and a.health > 0.25 and not getattr(a, "suppressed", False)]
+            if a.kind == AssetKind.SAM and not a.sam_out and not getattr(a, "suppressed", False)]
 
 
 def in_open(state, x, y) -> bool:

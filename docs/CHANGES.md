@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.859, a knocked-out SAM site is really out
+A red SAM site at 30 % health or less now stands in the mission without its radars and holds fire, with everything in its group, until it has repaired itself. Before, it could still shoot, while your route might be planned straight through its ring.
+Planning uses that one limit everywhere: routes, fighter stations, tanker and AWACS tracks, escorts and follow-up strikes ignore a site that is out. The threat list, the kneeboard and the map rings leave it out, and the overview shows it as "out of action, under repair".
+
 ## v0.41.858, five small fixes
 In low cloud or visibility the ground wind now favours the ILS runway of your own home field. On Syria it used to favour the end without an ILS at Akrotiri, Larnaca, Paphos and Muwaffaq Salti; the Caucasus is unchanged.
 A tanker that waits for the red raids to end no longer launches long after you are home, whatever job you fly, and the relief and standby pairs of its guard no longer appear together with the first pair.

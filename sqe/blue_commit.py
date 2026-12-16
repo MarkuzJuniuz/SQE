@@ -71,7 +71,7 @@ def red_sam_circles(state) -> list:
     its scramble_nm (the defender-station margin), the rest at their ring + SAM_RING_MARGIN_NM. Map x / y of SQE are DCS x / z."""
     circles = []
     for asset in state.assets.values():
-        if asset.kind != AssetKind.SAM or asset.destroyed or asset.health <= 0.25:
+        if asset.kind != AssetKind.SAM or asset.sam_out:
             continue
         if getattr(asset, "suppressed", False):
             continue

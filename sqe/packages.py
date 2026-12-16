@@ -404,7 +404,7 @@ class PackageBuilder:
         if key not in self._rt:
             if self._rings is None:
                 self._rings = [(a.x, a.y, AVOID_NM[a.variant]) for a in self.state.assets.values()
-                               if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.destroyed and a.health > 0.25 and not getattr(a, "suppressed", False)]
+                               if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.sam_out and not getattr(a, "suppressed", False)]
             rings = [r for r in self._rings if math.hypot(target_xy[0] - r[0], target_xy[1] - r[1]) >= r[2] * NM]
             d = math.hypot(base_xy[0] - target_xy[0], base_xy[1] - target_xy[1])
             if 0 < end_nm * NM < d:
@@ -445,7 +445,11 @@ class PackageBuilder:
         if obj.type in _FLEET:
             return False
         a = self.state.assets[obj.target_id]
-        return any(not self.state.assets[d].destroyed for d in a.defended_by)
+        for defender_id in a.defended_by:
+            defender = self.state.assets[defender_id]
+            if not defender.destroyed and not defender.sam_out:
+                return True
+        return False
 
     def _a10_supply_strike(self, obj, n_fl: int) -> bool:
         """v0.41.360 (campaign rules plan Phase 10c part 2): may an A-10C squadron fly the STRIKE slot of this job? Only a plain supply strike (fuel / depot; no aim, no follow-after: not a runway
@@ -468,8 +472,8 @@ class PackageBuilder:
             return []
         r = (tm.RANGE_NM.get("SA-15", 8) + TOR_ESCORT_RUNIN_NM) * NM
         return [x for x in self.state.assets.values()
-                if x.kind == AssetKind.SAM and x.variant == "SA-15" and not x.id.startswith("fsam_") and not x.destroyed and not getattr(x, "suppressed", False)
-                and x.health > ground.DOWN_HEALTH and math.hypot(x.x - a.x, x.y - a.y) <= r]
+                if x.kind == AssetKind.SAM and x.variant == "SA-15" and not x.id.startswith("fsam_") and not x.sam_out and not getattr(x, "suppressed", False)
+                and math.hypot(x.x - a.x, x.y - a.y) <= r]
 
     def _is_arty(self, obj) -> bool:
         """S233d: the objective's target is red's guns behind a sector."""
