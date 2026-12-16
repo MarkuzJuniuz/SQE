@@ -63,7 +63,7 @@ def covering_sams(state, a, short: bool = False) -> list:
     from . import threatmap as tm
     out = []
     for x in state.assets.values():
-        if x.kind != AssetKind.SAM or x.destroyed or x.health <= ground.DOWN_HEALTH or getattr(x, "suppressed", False):
+        if x.kind != AssetKind.SAM or x.sam_out or getattr(x, "suppressed", False):
             continue
         if x.variant not in GATE_VARIANTS and not (short and x.variant in SHORT_GATE and not x.id.startswith("fsam_")):
             continue
@@ -669,7 +669,7 @@ def arty_radar_cover(state, a) -> list:
     from . import threatmap as tm
     out = []
     for x in state.assets.values():
-        if x.kind != AssetKind.SAM or x.variant not in ARTY_RADAR_SHORT or x.destroyed or x.health <= ground.DOWN_HEALTH or getattr(x, "suppressed", False):
+        if x.kind != AssetKind.SAM or x.variant not in ARTY_RADAR_SHORT or x.sam_out or getattr(x, "suppressed", False):
             continue
         if math.hypot(x.x - a.x, x.y - a.y) <= tm.RANGE_NM.get(x.variant, 0) * 1852:
             out.append(x)
@@ -788,9 +788,9 @@ def follow_ready(state, obj) -> bool:
 
 
 def site_blind_today(state, sid: str) -> bool:
-    """For a follow job: is this long-reach site gone, already blinded, or hit today by a SEAD / standoff package with a verdict of success?"""
+    """For a follow job: is this long-reach site gone or out, already blinded, or hit today by a SEAD / standoff package with a verdict of success?"""
     a = state.assets.get(sid)
-    if a is None or a.destroyed or a.suppressed:
+    if a is None or a.sam_out or a.suppressed:
         return True
     return bool(((state.raids or {}).get("sead") or {}).get(sid) and sead_stage_in_plan(state, sid, SEAD_AIMS))
 
@@ -946,7 +946,7 @@ class WarSimulator:
                     strength += blue_barcap.PATROL_RAID_WEIGHT * ROLE_WEIGHT[Role.CAP]
                     fighter_part += blue_barcap.PATROL_RAID_WEIGHT * ROLE_WEIGHT[Role.CAP]
         live_ = [state.assets[x] for x in (pkg.extra.get("prep_sites") or []) if x in state.assets
-                 and not state.assets[x].destroyed and state.assets[x].health > 0.25 and not getattr(state.assets[x], "suppressed", False)]
+                 and not state.assets[x].sam_out and not getattr(state.assets[x], "suppressed", False)]
         if live_:                                                          # v0.41.305 (XO 2026-11-05: "the war planner takes into account what happened on those packages"): each SAM site still threatening the lane (the SEAD / DEAD packages ahead of the raid did not take it down) costs blue's fighters reach
             strength *= max(RAID_SAM_FLOOR, 1.0 - RAID_SAM_PRESSURE * len(live_))
         layer_live = 0                                                     # S183 rule 2: wave 2 of a layered SEAD raid meets the outer Patriot too when wave 1 did not bring it down (the same pressure per live site as the prep sites)

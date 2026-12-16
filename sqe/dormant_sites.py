@@ -32,9 +32,11 @@ class DormantSites:
         g = self.groups_by_asset.get(a.id)
         if g is None:
             return None
-        g.late_activation = True
         if free:                                  # an added group (S89 F): the unit limits ignore it
             self._tag_dormant(g)
+        if a.sam_out:                             # SAMDOWN: it stands there silent from the start, nothing wakes it
+            return g
+        g.late_activation = True
         self._dormant_sites.append((a, g, ring_nm))
         return g
 
@@ -190,7 +192,7 @@ class DormantSites:
         left = [t for t in self._dormant_sites if not any(_covered(d, t[0]) for d in ewr_dets)]     # no EWR covers these
         extra_dets, klass = [], None
         if left:
-            sams = [a for a in self._dormant_assets(AssetKind.SAM) if tm.RANGE_NM.get(a.variant, 0) > 0]
+            sams = [a for a in self._dormant_assets(AssetKind.SAM) if tm.RANGE_NM.get(a.variant, 0) > 0 and not a.sam_out]
             def sam_range_nm(asset):
                 return tm.RANGE_NM[asset.variant]
 

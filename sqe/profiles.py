@@ -64,7 +64,7 @@ def covering(state, pts, tgt, skip=()) -> list:
     """Live SAM/AAA sites whose ring reaches the route from the PUSH on: [(asset, variant, where)]."""
     out = []
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed or a.id in skip:               # any site with a unit left counts (a mop-up target at 11% still shoots)
+        if a.kind != AssetKind.SAM or a.sam_out or a.id in skip:               # SAMDOWN: a site that is out is silent in the mission
             continue
         r = tm.RANGE_NM.get(a.variant, 0)
         if r <= 0:
@@ -221,7 +221,7 @@ def cas_floor(state, pts, column=None):
     S92: `column` = column_ad_units of the target's own group; the air defence travelling with it counts too (the higher floor wins)."""
     radar, guns = [], []
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed or getattr(a, "suppressed", False) or a.variant not in CAS_HIGH_RADAR + CAS_HIGH_GUNS:
+        if a.kind != AssetKind.SAM or a.sam_out or getattr(a, "suppressed", False) or a.variant not in CAS_HIGH_RADAR + CAS_HIGH_GUNS:
             continue
         r = tm.RANGE_NM.get(a.variant, 0)
         if r <= 0 or tm.poly_dist(a.x, a.y, pts) > (r + CAS_HIGH_MARGIN_NM) * NM:
@@ -255,7 +255,7 @@ def standoff(state, pts, alt_ft: int, margin_nm: float = STANDOFF_MARGIN_NM):
     target) or None when the route is clear of live SAM cover, the flight already starts inside it, or the stop would be hardly short of the target."""
     sites = []
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed:                  # any site with a unit left shoots: a mop-up target at 11% still has its radar and launchers
+        if a.kind != AssetKind.SAM or a.sam_out:                  # SAMDOWN: a site that is out is silent in the mission
             continue
         r = tm.RANGE_NM.get(a.variant, 0)
         if r <= 0 or not hits(a.variant, alt_ft):
@@ -300,7 +300,7 @@ def _long_range_threat(state, tgt, alt_ft):
     """The live long-range SAM (reach >= LONG_RANGE_NM, able to engage alt_ft) whose ring covers the target, longest reach first. -> (asset, nm) or None"""
     best = None
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed or getattr(a, "suppressed", False):
+        if a.kind != AssetKind.SAM or a.sam_out or getattr(a, "suppressed", False):
             continue
         r = tm.RANGE_NM.get(a.variant, 0)
         if r < LONG_RANGE_NM or not hits(a.variant, alt_ft):
@@ -323,7 +323,7 @@ def _nearest_enemy_field(state, x, y):
 def _cover_sites(state, alt_ft, margin_nm=STANDOFF_MARGIN_NM):
     out = []
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed:
+        if a.kind != AssetKind.SAM or a.sam_out:
             continue
         r = ring_nm(a.variant, alt_ft)                      # S168: the ring against a jet at this altitude (the SA-11 reaches 24 to 26 nm up high, not 18)
         if r > 0 and hits(a.variant, alt_ft):

@@ -370,7 +370,10 @@ class SiteSpawns:
             tgt = st.assets[obj.target_id]
             def distance_to_target(asset):
                 return dist(asset.x, asset.y, tgt.x, tgt.y)
-            dfn = sorted((st.assets[i] for i in tgt.defended_by if not st.assets[i].destroyed), key=distance_to_target)
+            def live_first_then_near(asset):
+                # SAMDOWN: a site that is out never takes the place of one that can shoot
+                return (asset.sam_out, distance_to_target(asset))
+            dfn = sorted((st.assets[i] for i in tgt.defended_by if not st.assets[i].destroyed), key=live_first_then_near)
             relevant = [tgt] + dfn[:2]                                                   # the two nearest defenders; more only costs VR frame rate
             relevant += [g for g in st.assets.values() if g.guards == tgt.id]            # a SAM site's dug-in garrison is part of its cluster
             relevant += fol_
@@ -469,8 +472,12 @@ class SiteSpawns:
             return
         if column:
             base_count = max(1, round(len(g.units) / max(0.05, a.health)))                      # the count at full health, so losses read back as health
-        if a.kind == AssetKind.SAM and (a.suppressed or a.id in self._blind_site):
+        if a.sam_out:
+            self._silence_site(g)
+        if a.kind == AssetKind.SAM and (a.suppressed or a.sam_out or a.id in self._blind_site):
             radars = TRACK_RADARS | SEARCH_RADARS
+            if a.sam_out and not a.suppressed and a.id not in self._blind_site:
+                radars = radars - {"Tor 9A331"}          # SAMDOWN: a Tor is radar and launcher in one: it stays on the map, held silent by its orders
             gone = [u for u in g.units if utype(u) in radars]
             for u in gone:
                 g.units.remove(u)
@@ -490,6 +497,12 @@ class SiteSpawns:
         if a.kind == AssetKind.ARMOR:
             self.armor_id, self.armor_center = a.id, (cx, cy)
         self._site_manifest(a, g, names, base_count, primary, manifest, bld)
+
+    def _silence_site(self, g):
+        """SAMDOWN: the orders of a SAM site that is out: hold fire, alarm state green (radars off). Taking the radar vehicles away is not enough: a Buk, Osa or Tunguska launcher
+        carries its own radar, a Strela-1 or an Igla needs none. The order is the whole group's, so the site's Shilka is silent too."""
+        g.points[0].tasks.append(task.OptROE(task.OptROE.Values.WeaponHold))
+        g.points[0].tasks.append(task.OptAlarmState(1))
 
     def _site_heading_form(self, a, garrison, cx, cy):
         """The heading and formation of a site's group (draws from `vrng`): a column or garrison faces the nearest blue airfield, anything else points at random."""

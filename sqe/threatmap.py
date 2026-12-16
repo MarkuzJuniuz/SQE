@@ -21,7 +21,7 @@ def umbrella_site(state, target_asset, reach_km: float | None = None):
         return None
     best, bd = None, None
     for a in state.assets.values():
-        if a.id == target_asset.id or a.variant not in UMBRELLA_VARIANTS or a.destroyed:
+        if a.id == target_asset.id or a.variant not in UMBRELLA_VARIANTS or a.sam_out:
             continue
         d = math.hypot(a.x - target_asset.x, a.y - target_asset.y)
         if d <= (samtier.get(a.variant, "reach_km") if reach_km is None else reach_km) * 1000 and (bd is None or d < bd):
@@ -33,7 +33,7 @@ SERIOUS_NM = 8          # shorter-ranged systems do not block routes (they only 
 def rings(state, min_range: float = SERIOUS_NM) -> list:
     out = []
     for a in state.assets.values():
-        if a.kind == AssetKind.SAM and not a.destroyed and a.health > 0.30:
+        if a.kind == AssetKind.SAM and not a.sam_out:
             r = RANGE_NM.get(a.variant, 0)
             if r >= min_range:
                 out.append((a, r * NM))
@@ -77,7 +77,7 @@ def raid_inbound_sites(state, target_xy, brg, bomber_wing_id) -> list:
     w1 = offset(dx, dy, brg, min(RAID_THREAT_OUT_NM * NM, 0.9 * dist(ba.x, ba.y, dx, dy)))
     out = []
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed or a.health <= 0.25 or getattr(a, "suppressed", False):
+        if a.kind != AssetKind.SAM or a.sam_out or getattr(a, "suppressed", False):
             continue
         r = raid_avoid_nm(a.variant)
         if r > 0 and seg_dist(a.x, a.y, dx, dy, w1[0], w1[1]) < r * NM:
@@ -605,9 +605,10 @@ def corridor_sam_sites(state, polyline, target_asset, margin_nm: float = 10, max
             out.append(a)
         elif r >= SERIOUS_NM * NM and poly_dist(a.x, a.y, polyline) < r + margin_nm * NM:
             route.append((r - poly_dist(a.x, a.y, polyline), a))
-    def first_field(row):
-        return row[0]
-    route.sort(key=first_field, reverse=True)
+    def live_first_then_deepest(row):
+        # SAMDOWN: a site that is out never takes the place of one that can shoot
+        return (not row[1].sam_out, row[0])
+    route.sort(key=live_first_then_deepest, reverse=True)
     return out + [a for _, a in route[:max_route]]
 
 
@@ -657,7 +658,7 @@ def field_detect_nm(field_xy, target_xy, state=None) -> float:
     r = max(25.0, min(FIELD_DETECT_NM, 0.6 * d + 15.0))
     if _LEAD_NM:
         r = max(r, min(r + _LEAD_NM, 0.85 * d + 15.0))              # never past what the fight's own distance justifies
-    if state is not None and any(a.variant in UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.30
+    if state is not None and any(a.variant in UMBRELLA_VARIANTS and not a.sam_out
                                  and math.hypot(a.x - field_xy[0], a.y - field_xy[1]) / NM <= FIELD_SAM_NM for a in state.assets.values()):
         r = max(r, FIELD_SAM_DETECT_NM)
     return r
@@ -906,7 +907,7 @@ def divert_threat_circles(state) -> list:
     column air defence (fsam_) included, since a jet going home can be low (XO 2026-12-02: Two lost to a column Osa on its way to the divert). Suppressed sites count: they wake up."""
     circles = []
     for asset in state.assets.values():
-        if asset.kind != AssetKind.SAM or asset.destroyed or asset.health <= 0.25:
+        if asset.kind != AssetKind.SAM or asset.sam_out:
             continue
         ring = ring_nm(asset.variant)
         if not ring:

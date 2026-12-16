@@ -34,7 +34,7 @@ BLUE_COVER_PAT_NM = 30.0   # ...covers this far, 10 nm inside the Patriot's 40 (
 def red_covered(state, x, y, extra_nm: float = 0.0) -> bool:
     """Is (x, y) inside the reach of a live red SAM of 3 nm or more (an SA-10 by its practical umbrella), plus `extra_nm` of room beyond it?"""
     for a in state.assets.values():
-        if a.kind != AssetKind.SAM or a.destroyed or a.health <= 0.25 or getattr(a, "suppressed", False):
+        if a.kind != AssetKind.SAM or a.sam_out or getattr(a, "suppressed", False):
             continue
         if a.variant in tm.UMBRELLA_VARIANTS:
             reach = samtier.get(a.variant, "reach_km") / 1.852
