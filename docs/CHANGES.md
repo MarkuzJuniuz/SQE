@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.860, COMM2 starts on your flight
+On a ramp or deck start your COMM2 now stays on CH1, your flight, so you can check in with your wingmen before you call the tower on CH2 yourself. On a cold start SQE touches no radio.
+The script "COMM2 Tower Channel" in Settings > DCS Integration is now called **A-10C Radio Preset** and only serves the A-10C: with the engines running it turns the ARC-210 from MAN to PRST, CH1. An installed copy keeps working as it is. A request left over from an earlier mission is cleared at mission start.
+
 ## v0.41.859, a knocked-out SAM site is really out
 A red SAM site at 30 % health or less now stands in the mission without its radars and holds fire, with everything in its group, until it has repaired itself. Before, it could still shoot, while your route might be planned straight through its ring.
 Planning uses that one limit everywhere: routes, fighter stations, tanker and AWACS tracks, escorts and follow-up strikes ignore a site that is out. The threat list, the kneeboard and the map rings leave it out, and the overview shows it as "out of action, under repair".
