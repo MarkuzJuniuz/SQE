@@ -1236,8 +1236,9 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
 
     def _add_tower_channel(self, pf, pspec, plan):
         """RADIO2CH1 (XO 2026-12-16, replaces TOWERCH2's CH2 rule): COMM2 starts on CH1, your flight, so you can call your wingmen first and then go to the tower
-        yourself. Every jet but the A-10C already stands on CH1; the A-10C's ARC-210 starts in MAN on 133.000. So only an A-10C with its engines running (runway or
-        hot ramp) asks the export script on this PC to turn the switch to PRST: the request names CH1 twice. On a cold start SQE touches no radio.
+        yourself. Two jets need the export script on this PC for that, with their engines running (runway or hot ramp): the A-10C's ARC-210 starts in MAN on 133.000
+        (the switch to PRST), and the F-16C starts with CH1's numbers dialled by hand on both radios (VIPERPRESET: preset 1 keyed in on the ICP; its request also
+        names COMM1's CH1). The request names CH1 twice. On a cold start SQE touches no radio.
         Every other mission empties the request file: one left over from an earlier mission with the same frequencies would still turn the knob to CH2."""
         if not self.o.radio_tower or pf is None or not pf.is_player or self.o.player_is_ai:
             return
@@ -1247,6 +1248,10 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if pf.aircraft in SWAPPED_RADIO_JETS and engines_running and flight is not None:
             flight_hz = round(flight.mhz * 1e6)
             line = "SQERADIO|%s|%d|%d\\n" % (pspec.dcs_type.id, flight_hz, flight_hz)
+        comm1 = plan.comm1.get(1)
+        if pf.aircraft == "F-16C" and engines_running and flight is not None and comm1 is not None:
+            flight_hz = round(flight.mhz * 1e6)
+            line = "SQERADIO|%s|%d|%d|%d\\n" % (pspec.dcs_type.id, flight_hz, flight_hz, round(comm1.mhz * 1e6))
         script = ("-- SQE radio preset (RADIO2CH1): the request for Scripts\\sqe_radio_export.lua on this PC; empty: nothing to turn\n"
                   "if io and lfs then\n"
                   "  local file = io.open(lfs.writedir() .. [[Logs\\SQE_radio.req]], \"w\")\n"

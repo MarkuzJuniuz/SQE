@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.861, the F-16C's radios start on their channels
+On a runway or hot ramp start the F-16C had the right frequencies, but dialled by hand: the DED showed 251.50 instead of channel 1. The radio script in Settings > DCS Integration, now called **Radio Presets (A-10C, F-16C)**, keys in channel 1 on both radios with the ICP in the first seconds of the flight. A radio you have already changed is left alone, and a cold start is still all yours.
+Press **Update Radio Preset Script** in Settings, then generate the mission.
+
 ## v0.41.860, COMM2 starts on your flight
 On a ramp or deck start your COMM2 now stays on CH1, your flight, so you can check in with your wingmen before you call the tower on CH2 yourself. On a cold start SQE touches no radio.
 The script "COMM2 Tower Channel" in Settings > DCS Integration is now called **A-10C Radio Preset** and only serves the A-10C: with the engines running it turns the ARC-210 from MAN to PRST, CH1. An installed copy keeps working as it is. A request left over from an earlier mission is cleared at mission start.
