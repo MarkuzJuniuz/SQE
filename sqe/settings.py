@@ -221,7 +221,7 @@ class _ExportScript:
 _ECM = _ExportScript("--[[SQE ECM EXPORT]]", "sqe_ecm_export.lua", "SQE_ecm.flag")
 _F14_TURNPOINTS = _ExportScript("--[[SQE F14 TURNPOINTS EXPORT]]", "sqe_f14_turnpoints_export.lua", "SQE_turnpoints.req")
 _F14_RADAR = _ExportScript("--[[SQE F14 RADAR EXPORT]]", "sqe_f14_radar_export.lua", "SQE_radar.req")      # S219: RIO Radar ("Hunt Bandit")
-_RADIO = _ExportScript("--[[SQE RADIO EXPORT]]", "sqe_radio_export.lua", "SQE_radio.req")      # TOWERCH2: COMM2 to the tower channel on a ramp or deck start
+_RADIO = _ExportScript("--[[SQE RADIO EXPORT]]", "sqe_radio_export.lua", "SQE_radio.req")      # RADIO2CH1: the A-10C's ARC-210 to PRST, CH1 (was TOWERCH2)
 ECM_LINE = _ECM.line
 
 

@@ -39,8 +39,6 @@ from .words import strength_word
 TUNE_PARAMS = {"F-16C": ("COMM1_FREQ",), "A-10C": ("UHF_FREQ",), "A-10C2": ("UHF_FREQ",), "FA-18C": ("COMM1_FREQ", "COMM2_FREQ"), "F-14BU": ("COMM1_FREQ", "COMM2_FREQ"), "F-14B": ("COMM1_FREQ", "COMM2_FREQ")}   # v0.41.215: the player's radios SQE can read (XO's probes 2026-10-28 / 30); the F-15C (FC3) has none
 # S261: jets whose radio that holds the flight frequency (COMM2, the VHF band) SQE can read. The F-16C and A-10C carry it on the VHF radio, which reads nothing: no check, always tuned
 FLIGHT_TUNE_READABLE = ("FA-18C", "F-14B", "F-14BU")
-# TOWERCH2: jets whose COMM2 `data/sqe_radio_export.lua` can turn to CH2 (the A-10C II's COMM2 is its UHF radio, which cannot tune the VHF tower; FC3 jets have no cockpit to click)
-TOWER_CH2_JETS = ("FA-18C", "F-14B", "F-14BU", "F-16C", "A-10C", "A-10C2")
 AWACS_PICTURE_MIN_NM = 10      # AWACSREACH step 6a: the briefing says where the AWACS picture ends only when it ends at least this far short of the target (judgment call)
 TUNE_BAND_MHZ = 0.05           # v0.41.215: tuned = within this much of the AWACS frequency (judgment call; the probe used 0.1)
 from .debrief import Manifest, install_hook, site_targets
@@ -1237,36 +1235,27 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         return kn_rows, hand_rows
 
     def _add_tower_channel(self, pf, pspec, plan):
-        """TOWERCH2 (XO 2026-12-09): on a ramp or deck start, ask the COMM2 Tower Channel export script on this PC to turn your COMM2 from CH1 (flight) to CH2
-        (tower / carrier control) once the radio has power. DCS has no mission field for the selected channel, and moving the group frequency would move your
-        wingmen's calls too, so a script on your PC turns the knob. The mission only writes the request (aircraft type, both frequencies in Hz)."""
+        """RADIO2CH1 (XO 2026-12-16, replaces TOWERCH2's CH2 rule): COMM2 starts on CH1, your flight, so you can call your wingmen first and then go to the tower
+        yourself. Every jet but the A-10C already stands on CH1; the A-10C's ARC-210 starts in MAN on 133.000. So only an A-10C with its engines running (runway or
+        hot ramp) asks the export script on this PC to turn the switch to PRST: the request names CH1 twice. On a cold start SQE touches no radio.
+        Every other mission empties the request file: one left over from an earlier mission with the same frequencies would still turn the knob to CH2."""
         if not self.o.radio_tower or pf is None or not pf.is_player or self.o.player_is_ai:
             return
-        if pf.aircraft not in TOWER_CH2_JETS:
-            return
-        ramp = self._start_kind == player_start.HOT or self._start_kind == player_start.COLD
-        # A10PRST-RUNWAY (XO 2026-12-09): the A-10C's ARC-210 starts in MAN even on a runway start, so there the request asks for CH1 (both frequencies the
-        # flight's): the script only turns it to PRST. Other jets already start on CH1 on the runway: no request.
-        runway_prst = self._start_kind == player_start.RUNWAY and pf.aircraft in SWAPPED_RADIO_JETS
-        if not ramp and not runway_prst:
-            return
+        line = ""
+        engines_running = self._start_kind == player_start.HOT or self._start_kind == player_start.RUNWAY
         flight = plan.comm2.get(1)
-        tower = plan.comm2.get(2)
-        if flight is None or tower is None:
-            return
-        target = tower
-        if runway_prst:
-            target = flight
-        line = "SQERADIO|%s|%d|%d" % (pspec.dcs_type.id, round(flight.mhz * 1e6), round(target.mhz * 1e6))
-        script = ("-- SQE COMM2 Tower Channel (TOWERCH2): the request for Scripts\\sqe_radio_export.lua on this PC\n"
+        if pf.aircraft in SWAPPED_RADIO_JETS and engines_running and flight is not None:
+            flight_hz = round(flight.mhz * 1e6)
+            line = "SQERADIO|%s|%d|%d\\n" % (pspec.dcs_type.id, flight_hz, flight_hz)
+        script = ("-- SQE radio preset (RADIO2CH1): the request for Scripts\\sqe_radio_export.lua on this PC; empty: nothing to turn\n"
                   "if io and lfs then\n"
                   "  local file = io.open(lfs.writedir() .. [[Logs\\SQE_radio.req]], \"w\")\n"
                   "  if file then\n"
-                  "    file:write(\"" + line + "\\n\")\n"
+                  "    file:write(\"" + line + "\")\n"
                   "    file:close()\n"
                   "  end\n"
                   "end\n")
-        rule = triggers.TriggerStart(comment="SQE COMM2 tower channel")
+        rule = triggers.TriggerStart(comment="SQE radio preset")
         rule.add_action(action.DoScript(String(script)))
         self.m.triggerrules.triggers.append(rule)
 
