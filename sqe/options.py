@@ -34,7 +34,7 @@ class MissionOptions:
     player_is_ai: bool = False          # test: your own flight is built as an AI flight (no player / client slot) and gets the AI behaviour too (stand-off, engage window)
     fighter_standoff: bool = True       # AI escorts and sweeps stop short of live SAM cover instead of flying into it
     weather_mode: str = "clear"         # see weather.py: clear | procedural | scattered | broken | overcast | rain | storm
-    ils_low_vis: bool = True            # S63: in low ceiling / visibility the ground wind favours each ILS runway (weather.low_visibility, weather._ground_dir)
+    ils_low_vis: bool = True            # S63: in low ceiling / visibility the ground wind favours your home field's ILS runway (weather.low_visibility, weather._ground_dir)
     reactive: bool = True               # extra enemy fighters / blue alert pairs that launch during the sortie (reactive.py)
     ai_land_carrier: str = "always"     # v0.41.18: AI recovery short of a carrier: always | home (your deck only) | never
     ai_land_field: str = "never"        # v0.41.18: the same for airfields

@@ -92,7 +92,7 @@ class AppSettings:
     ai_skill_blue: str = "level"           # ...and Blue's AI flights ("level" = High); see difficulty.ai_skill
     # S88 R3 (XO 2026-11-18): the two Tactical Edge switches are per campaign now (`state.ground`), no longer settings; an old settings file's keys for them are ignored on load (the load filter drops unknown keys)
     weather_mode: str = "clear"            # "clear" | "procedural" | a fixed weather: scattered, broken, overcast, rain, storm
-    ils_low_vis: bool = True               # S63 (XO 2026-11-12): in low ceiling or visibility the ground wind is turned to favour each blue field's ILS runway (DCS lights the ILS only on the active runway, picked by the low-level wind); good weather keeps the real wind
+    ils_low_vis: bool = True               # S63 (XO 2026-11-12): in low ceiling or visibility the ground wind is turned to favour your home field's ILS runway (DCS lights the ILS only on the active runway, picked by the low-level wind); good weather keeps the real wind
     ruins: bool = True                    # earlier packages' targets show as smoking ruins (and struck flights head home)
     target_area_radius_nm: int = 15             # S139b (was merge_radius_nm): the target area round your target (supply sites, CAS sectors, ruins, the Missions list nesting, plan-time grouping); no longer limits what FLY merges (v0.41.131: 15, was 25)
     merge_later_min: int = 30             # v0.41.131: packages that start up to this many minutes AFTER yours fly with you (5 minute steps in Settings, 0 to 240 since S139b)
@@ -109,7 +109,7 @@ class AppSettings:
     ecm_status: bool = True               # v0.41.213: show the on-screen ECM messages (needs ecm_script)
     ecm_script: bool = False              # SQE's own jamming model in the mission hook; off = DCS's own ECM, used by the AI when locked
     carcasses: bool = True                # burnt-out wrecks at damaged and destroyed ground sites near your route
-    dormant_sites: bool = False           # S89 (Experimental): red SAM sites on your route start asleep and wake when a detector sees blue; they count 10% toward the unit limit
+    dormant_sites: bool = False           # S89 (Experimental): red SAM sites on your route start asleep and wake when a detector sees blue; only the sites added on top of the usual mission are free of the unit limit (mission_builder.DORMANT_WEIGHT 0)
     wreck_static_weight_pct: int = 25    # one wreck or one live static building (a fuel farm's tank, a depot's warehouse) counts this % of a live unit toward the unit limit (v0.41.221; renamed in refactor week)
     unit_cap_v2: bool = False             # the old default (150) has been moved to the new one (250) once
     fighter_engage_nm: int = 40           # AI escorts and sweeps chase no further than this (0 = unlimited)

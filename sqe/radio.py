@@ -169,7 +169,7 @@ def build_radio_plan(package, state, atc_mhz: float, rng: random.Random,
         if label == "AWACS" and s:
             note = "Picture / bogey dope"
         if label == "JTAC":
-            callsign = f"Axeman {package.number}-1"
+            callsign = f"Axeman {callsigns.jtac_number(package.number)}-1"
             note = f"Laser {package.jtac_laser_code}"
             plan.tacan.pop("JTAC", None)
         plan.comm1[ch] = RadioEntry(label, f, callsign, note)

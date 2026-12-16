@@ -1,5 +1,11 @@
 # CHANGES.md
 
+## v0.41.858, five small fixes
+In low cloud or visibility the ground wind now favours the ILS runway of your own home field. On Syria it used to favour the end without an ILS at Akrotiri, Larnaca, Paphos and Muwaffaq Salti; the Caucasus is unchanged.
+A tanker that waits for the red raids to end no longer launches long after you are home, whatever job you fly, and the relief and standby pairs of its guard no longer appear together with the first pair.
+The JTAC's callsign in DCS now matches your COMMS card: Axeman and the package number, or Axeman 1-1 for package 10 and up.
+In the war behind your sorties, a follow-up strike with its own SEAD escort now uses the success rate measured in DCS, like the other follow-up strikes. The log line for a squadron that changed field gives the right number of hours.
+
 ## v0.41.857, no script error box without the DCS patch
 When DCS's MissionScripting.lua is not patched, flights that finish a job or recover no longer throw "attempt to call global SQE_PASSED / SQE_RECOVER" error boxes in the mission. Results still cannot be saved until the file is patched.
 

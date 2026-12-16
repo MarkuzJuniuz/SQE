@@ -14,6 +14,15 @@ TANKER = {"Texaco": 1, "Arco": 2, "Shell": 3}
 AWACS = {"Overlord": 1, "Magic": 2, "Wizard": 3, "Focus": 4, "Darkstar": 5}
 # S262: the flight number every tanker / AWACS group flies with ("Shell 1-1"); the COMMS card uses the same, so the card says what DCS says on the radio
 SUPPORT_FLIGHT_NO = 1
+JTAC = {"Axeman": 1}             # the FAC task's callsign id
+JTAC_NUMBER_MAX = 9              # DCS flight numbers go from 1 to 9; what it does with a higher one in a FAC task is not known here
+
+
+def jtac_number(package_number: int) -> int:
+    """JTACNAME: the number the JTAC calls himself by ("Axeman 3-1"): his package's number, or 1 when that is above 9. The FAC task and the COMMS card both use it."""
+    if 1 <= package_number <= JTAC_NUMBER_MAX:
+        return package_number
+    return 1
 
 
 def table(aircraft_key: str) -> dict:

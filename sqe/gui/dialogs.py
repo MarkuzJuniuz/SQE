@@ -310,7 +310,7 @@ class SettingsDialog(QDialog):
             "On: red SAM sites on your route, red supply guards and the defences of blue airfields without flights start asleep. A detector (an early-warning radar, a red patrol or the longest-range SAM site) or an enemy aircraft coming near wakes them; "
             "30 seconds after no enemy is near they go back to sleep and wake again when one returns. On top of the usual mission, every other red radar (live) and SAM site (asleep) in the war is added, and they do not count toward the unit limits, so the mission can be much heavier. Off: as before, only the sites near your route and target are built, all live from the start, and blue fields without flights have no defences.")
         self.ilslv = tick("Keep ILS Runways Active in Low Visibility", getattr(settings, "ils_low_vis", True),
-            "DCS lights the ILS only on the runway it counts as active, and the low-level wind picks that runway. When ceiling or visibility is low, the ground wind is turned to favour each field's "
+            "DCS lights the ILS only on the runway it counts as active, and the low-level wind picks that runway. When ceiling or visibility is low, the ground wind is turned to favour your home field's "
             "ILS runway; the wind aloft keeps the season's real direction. In good weather the wind is left as it is.")
         self.awt = tick("Radio Calls Need a Tuned Radio", getattr(settings, "awacs_tuned", True),           # v0.41.215 (XO); S261: the flight frequency too
             "On: you hear the AWACS, and the other flights' reports (on station, pushing, a site down), only while one of your radios is on the AWACS frequency (it is in your comms plan); "

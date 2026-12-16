@@ -882,17 +882,10 @@ class WarSimulator:
             air *= STANDOFF_AIR_FACTOR                    # v0.41.298: released outside the fighters' reach
         defense = sam + air
         if obj.type == ObjectiveType.STRIKE and obj.aim == "SEAD":
-            # v0.41.144: a supply strike under escortable SAM cover goes in at the SEAD flight's own chance (the salvo-size rule of sead_p: the HARMs
-            # against the covering sites' weight), not worse than the plain strike odds (judgment call; the roll rates are unchanged)
-            t = state.assets[obj.target_id]
-            cov = covering_sams(state, t)
-            s_sead = sum(f.count * ROLE_WEIGHT[Role.SEAD] for f in pkg.flights if f.role == Role.SEAD)
-            site = sum((1.0 + 0.8 * self.d.iads) * x.health for x in cov)
-            p_s = min(0.95, s_sead / (s_sead + site)) if (s_sead and site) else (0.95 if s_sead else 0.0)
-            p_e = max(p_s, strength / (strength + defense) if strength + defense else 0.0) if cov else (strength / (strength + defense) if strength + defense else 0.0)
-            if not is_follow_attack(obj):
-                return measured_p(SEAD_ESCORT_STRIKE_HIT, self.d.variance), strength, defense       # S251 stage 4: measured
-            return max(0.02, min(0.98, p_e + tempo.get(state, "STRIKE"))), strength, defense
+            # a supply strike that goes in with its own SEAD flight. S251 stage 4: both rates are measured; the losses still come from strength against defense
+            if is_follow_attack(obj):
+                return measured_p(FOLLOW_ATTACK_HIT, self.d.variance), strength, defense       # FOLLOWODDS: a follow-up strike (it read an older formula here)
+            return measured_p(SEAD_ESCORT_STRIKE_HIT, self.d.variance), strength, defense
         p0 = strength / (strength + defense) if strength + defense else 0.0
         p = max(0.02, min(0.98, p0 + tempo.get(state, tempo.kind_of(obj.type))))
         if is_follow_attack(obj):

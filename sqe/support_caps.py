@@ -239,10 +239,12 @@ class SupportCaps:
             window_end = max(arrivals) + LATE_TANKER_EGRESS_S
         else:
             window_end = float(getattr(self, "_last_striker_s", None) or 0.0) + LATE_TANKER_EGRESS_S
-        exit_s = getattr(self, "_exit_s", None)
+        exit_s = getattr(self, "_exit_s", None)              # when a station flight leaves its station
+        if exit_s is None:
+            exit_s = self._p_times[1]                        # LATETANKER: any other job: the planned landing
         for entry in late:
             entry["t"] = int(window_end + entry["transit_s"])
-            entry["flown"] = exit_s is None or entry["t"] <= float(exit_s) + LATE_TANKER_LIMIT_S
+            entry["flown"] = entry["t"] <= float(exit_s) + LATE_TANKER_LIMIT_S
             intel_count = len(self._red_intel)
             if entry["flown"]:
                 self._red_intel.append("%s launches after the raid is over: on station about %s (it waits on the ground while red raids and sweeps are in the air)." % (entry["label"], clock(entry["t"])))
