@@ -426,7 +426,7 @@ class SettingsDialog(QDialog):
                 "dedicated server on this PC. Takes effect when DCS starts.")
         # RADIO2CH1: the A-10C's ARC-210 to its presets (until v0.41.859: COMM2 to the tower channel, TOWERCH2); installed or not is the whole setting (no checkbox), like RIO Enhancements
         v.addSpacing(10)
-        v.addWidget(QLabel("A-10C Radio Preset"))
+        v.addWidget(QLabel("Radio Presets (A-10C, F-16C)"))
         self.radio_state = QLabel(); v.addWidget(self.radio_state)
         self.radio_inst = QPushButton("Install Radio Preset Script"); self.radio_rem = QPushButton("Remove")
         # Fixed width, for the same reason as the jammer button above.
@@ -447,7 +447,7 @@ class SettingsDialog(QDialog):
         self.radio_inst.clicked.connect(install_radio); self.radio_rem.clicked.connect(remove_radio)
         r = QHBoxLayout(); r.addWidget(self.radio_inst); r.addWidget(self.radio_rem); r.addStretch(1); v.addLayout(r)
         hint(v, "For the A-10C you fly. Its ARC-210 (COMM2) starts on manual, 133.000. With the engines running (runway, or ramp with engines on) the script turns it to PRST one time, so "
-                "COMM2 stands on CH1, your flight; a channel you picked yourself is left alone. On a cold start you set your radios yourself. The other jets start on CH1 without it. "
+                "COMM2 stands on CH1, your flight; a channel you picked yourself is left alone. On a cold start you set your radios yourself. For the F-16C it keys channel 1 in on both radios (ICP, about ten seconds). The other jets start on CH1 without it. "
                 "It copies sqe_radio_export.lua into Saved Games\\DCS\\Scripts and adds one line to the end of Export.lua there "
                 "(a backup, Export.lua.sqe.bak, is saved first). Remove takes it out again. Install it before you generate the mission. Needs mission scripting access; single player or the "
                 "dedicated server on this PC. Takes effect when DCS starts.")
@@ -515,9 +515,9 @@ class SettingsDialog(QDialog):
     def _radio_do(self, fn):
         ok, msg = fn(S.native(self.saves.text()))
         if ok:
-            QMessageBox.information(self, "A-10C Radio Preset", msg)
+            QMessageBox.information(self, "Radio Presets (A-10C, F-16C)", msg)
         else:
-            QMessageBox.warning(self, "A-10C Radio Preset", msg)
+            QMessageBox.warning(self, "Radio Presets (A-10C, F-16C)", msg)
         self._refresh()
 
     def _rio_do(self, fn):
