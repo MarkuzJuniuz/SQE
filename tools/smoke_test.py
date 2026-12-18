@@ -1058,6 +1058,14 @@ def check_strike_targets():
     target_report(parts)
 
 
+def check_kneeboard_notes():
+    """MAPSECOND: page 1's note on where the target's coordinates are names their page and gives no page number: the pages were moved once and the number stayed."""
+    from sqe import kneeboard
+    note = kneeboard._tgt_note({}, True)
+    assert note and not any(letter.isdigit() for letter in note), f"page 1's target note points to a page by number: {note}"
+    print("[kneeboard] the target note names its page without a number")
+
+
 def check_hook_lua():
     """The real built hook compiles and survives hit / eject / dead events under the stub DCS (tools/hook_lua_sim.py). Catches a local declared after the
     code that reads it ("attempt to index global 'DMGL'"). Needs lupa (dev only)."""
@@ -1202,6 +1210,7 @@ CHECKS = [
     check_waypoint_locks,
     check_strike_targets,
     check_hook_lua,
+    check_kneeboard_notes,
     check_mission_lua,
     check_soak,
 ]
@@ -1210,7 +1219,7 @@ CHECKS = [
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
 GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_dialogs", "check_main_window"],
-          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_mission_lua"]]
+          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
 

@@ -153,7 +153,8 @@ def _tgt_note(r, has_target):
     if r.get("bld"):
         parts.append(r["bld"])                  # TGTKIND: "Building A: Chemical tank." first
     if has_target:
-        parts.append("TGT LAT/LONG - PG 2.")
+        # The page by name: its number depends on the jet (the plain F-14B may have an extra page before it).
+        parts.append("TGT LAT/LONG - SEE FUEL / CODES PAGE.")
     for x in (r.get("win", ""), r.get("note", "")):
         if x:
             parts.append(x if x.endswith(".") else x + ".")
