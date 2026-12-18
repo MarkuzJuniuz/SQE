@@ -1,17 +1,18 @@
-"""Kneeboard page 4: a north-up map of the sortie with the route, the bullseye's bearing lines and range rings, the enemy SAM rings and a scale.
+"""Kneeboard page 4: a north-up map of the sortie with the route, the bullseye's bearing lines and range rings, the enemy SAM rings, place names and a scale.
 
 It is there to learn bullseye calls on, so it never says where a called contact is.
 Bearings run from the map's own north: DCS's radio calls do too (measured 2026-12-18 on the Caucasus: 10 "on station at bullseye" calls of tankers and AWACS
-at their orbit point, all within 1 degree of the map bearing). SQE's own shot calls are magnetic, so the page says how far those differ.
+at their orbit point, all within 1 degree of the map bearing), and so do SQE's shot calls (hook_lua.py).
 Coordinates are DCS's: x north, y east, metres."""
 from __future__ import annotations
 import math
 from PIL import Image, ImageDraw
-from . import kneeboard, runways, theatres
-from .models import AssetKind
+from . import kneeboard, theatres
+from .models import AssetKind, BaseKind
 from .routes import NM, ring_nm
 
-SMALLEST_RING_NM = 8           # the same limit as the map in SQE's window: guns, shoulder-fired missiles and short-range sites have no ring
+SMALLEST_RING_NM = 8           # the same limit as the map in SQE's window: the SA-15 (8 nm) has a ring; guns, shoulder-fired missiles and smaller sites have none
+SAME_PLACE_NM = 15             # a town this close to an airfield of the same name is not named a second time
 SMALLEST_SPAN_NM = 40          # a short route is not blown up further than this
 MARGIN_PART = 0.09             # room left round the route, as a part of the map's width and height
 SPOKE_STEP = 30                # degrees between two bearing lines
@@ -23,11 +24,38 @@ MERGE_PIXELS = 12              # route points closer than this on the page share
 
 SEA, LAND, COAST, BORDER = (205, 221, 230), (240, 236, 222), (120, 135, 140), (165, 155, 140)
 ROUTE, BULL, SAM = (20, 20, 20), (25, 75, 165), (185, 30, 30)
+FIELD, TOWN = (70, 85, 70), (105, 105, 100)
 
 
-def map_facts(state, rows, n_route, labels, card_rows, bullseye) -> dict:
+def _airfields(state) -> list:
+    """Every airfield of both sides: [(name, x, y)]. A ship is left out: it moves."""
+    fields = []
+    for base in state.bases.values():
+        if base.kind == BaseKind.AIRFIELD:
+            fields.append((base.name.removesuffix(" AB"), base.x, base.y))
+    for asset in state.assets.values():
+        if asset.kind == AssetKind.AIRFIELD:
+            fields.append((asset.name, asset.x, asset.y))
+    return fields
+
+
+def _towns(airfields) -> list:
+    """The theatre's bigger towns, most important first: [(name, x, y)], without those whose airfield already carries the name."""
+    towns = []
+    for name, x, y in theatres.places():
+        named_already = False
+        for field_name, field_x, field_y in airfields:
+            if name.lower() in field_name.lower() and math.hypot(x - field_x, y - field_y) < SAME_PLACE_NM * NM:
+                named_already = True
+        if not named_already:
+            towns.append((name, x, y))
+    return towns
+
+
+def map_facts(state, rows, n_route, labels, card_rows, bullseye, in_mission, blind) -> dict:
     """What the page draws. `rows`: the builder's waypoint rows (name, x, y, ...), the first `n_route` are the route; `labels`: row index -> the name on
-    the card; `card_rows`: page 1's table, for the jet's own waypoint numbers."""
+    the card; `card_rows`: page 1's table, for the jet's own waypoint numbers. `in_mission`: ids of the sites this mission really has; `blind`: ids of
+    those built without their radars."""
     points = []
     for i in range(n_route):
         name = labels.get(i, rows[i][0])
@@ -37,10 +65,15 @@ def map_facts(state, rows, n_route, labels, card_rows, bullseye) -> dict:
     for asset in state.assets.values():
         if asset.kind != AssetKind.SAM or asset.destroyed or asset.sam_out:
             continue
+        if asset.suppressed or asset.id in blind:        # its radars are gone: it cannot shoot in this mission, and routes may cross it
+            continue
+        if asset.id not in in_mission:                   # the campaign has more sites than one mission can hold
+            continue
         reach_nm = ring_nm(asset.variant)
         if reach_nm and reach_nm >= SMALLEST_RING_NM:
             sams.append({"name": asset.variant, "x": asset.x, "y": asset.y, "nm": reach_nm})
-    return {"points": points, "bullseye": bullseye, "sams": sams, "geo": theatres.geo(), "mag_var": runways.mag_var_deg()}
+    airfields = _airfields(state)
+    return {"points": points, "bullseye": bullseye, "sams": sams, "geo": theatres.geo(), "airfields": airfields, "towns": _towns(airfields)}
 
 
 class _View:
@@ -210,17 +243,18 @@ class _Words:
         self._write(text, left, top, wide, high, color)
         return True
 
-    def _write(self, text, left, top, wide, high, color):
+    def _write(self, text, left, top, wide, high, color, bold=True):
         self.taken.append((left - 2, top - 1, left + wide + 2, top + high + 1))
-        self.draw.text((left, top), text, font=kneeboard._font(kneeboard.VALUE, True), fill=color, stroke_width=2, stroke_fill=kneeboard.BG)
+        self.draw.text((left, top), text, font=kneeboard._font(kneeboard.VALUE, bold), fill=color, stroke_width=2, stroke_fill=kneeboard.BG)
 
-    def put(self, text, centre, color, away=8, must=False):
-        """Write `text` beside the pixel `centre`. Without a free spot: left out, or with `must` on the first spot."""
-        wide = kneeboard._font(kneeboard.VALUE, True).getlength(text)
+    def put(self, text, centre, color, away=8, must=False, bold=True, gaps=(0, 14, 28)):
+        """Write `text` beside the pixel `centre`, `away` pixels off plus one of the `gaps`. Without a free spot: left out, or with `must` on the first spot."""
+        wide = kneeboard._font(kneeboard.VALUE, bold).getlength(text)
         high = kneeboard.VALUE
         across, down = centre
         spots = []
-        for gap in (away, away + 14, away + 28):
+        for more in gaps:
+            gap = away + more
             spots.append((across + gap, down - high / 2))
             spots.append((across - gap - wide, down - high / 2))
             spots.append((across - wide / 2, down - gap - high))
@@ -242,8 +276,17 @@ class _Words:
             chosen = inside[0]
         if chosen is None:
             return False
-        self._write(text, chosen[0], chosen[1], wide, high, color)
+        self._write(text, chosen[0], chosen[1], wide, high, color, bold)
         return True
+
+
+def _place_names(words, view, places, color, bold, mark):
+    """Names of airfields or towns, each with its small mark. A name without a free spot right beside its place is left out, and so is its mark:
+    the route, the bullseye and the SAM sites come first."""
+    for name, x, y in places:
+        pixel = view.pixel(x, y)
+        if view.holds(pixel[0], pixel[1], 6) and words.put(name, pixel, color, away=6, bold=bold, gaps=(0,)):
+            mark(pixel)
 
 
 def _spoke_number(words, view, bull, spoke):
@@ -397,13 +440,17 @@ def draw_map(form, facts: dict) -> None:
             if written < 2 and view.holds(across, down, 14) and words.put_on(str(miles), (across, down), BULL):
                 written += 1
 
+    def field_mark(pixel):
+        draw.rectangle([pixel[0] - 3, pixel[1] - 3, pixel[0] + 3, pixel[1] + 3], fill=kneeboard.BG, outline=FIELD, width=2)
+
+    def town_mark(pixel):
+        draw.ellipse([pixel[0] - 2, pixel[1] - 2, pixel[0] + 2, pixel[1] + 2], fill=TOWN)
+
+    # last, so they only take the room that is left
+    _place_names(words, view, facts["airfields"], FIELD, True, field_mark)
+    _place_names(words, view, facts["towns"], TOWN, False, town_mark)
+
     form.y = frame[3] + 8
     form.line(f"Blue: bullseye. Rings every {step_nm} nm, bearings from map north, as DCS calls them.", color=kneeboard.DIM, gap=4)
-    turn = round(facts["mag_var"])
-    if turn:
-        word = "less"
-        if turn < 0:
-            word = "more"
-        form.line(f"SQE's own shot calls are magnetic: {abs(turn)}\u00b0 {word}.", color=kneeboard.DIM, gap=4)
-    form.line("Red: enemy SAM sites at mission start, with the range your route keeps clear of. They can fire from farther out.", color=kneeboard.DIM, gap=4)
-    form.line("Guns, shoulder-fired missiles and short-range SAMs are not shown.", color=kneeboard.DIM, gap=4)
+    form.line("Red: enemy SAM sites in this mission, radars up at the start. They can fire from a little outside the ring.", color=kneeboard.DIM, gap=4)
+    form.line("Not shown: guns, shoulder-fired missiles, SAMs under 8 nm. Squares: airfields.", color=kneeboard.DIM, gap=4)

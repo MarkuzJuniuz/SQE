@@ -1,8 +1,8 @@
 # CHANGES.md
 
 ## v0.41.862, a map on the kneeboard
-Your kneeboard has a fourth page: a north-up map of the sortie, for every jet. It shows your route with the waypoint numbers of your jet, the bullseye with a bearing line every 30 degrees and range rings, the enemy SAM sites with their range, and a scale in nautical miles.
-The bearings run from map north, like DCS's own radio calls. SQE's on-screen shot calls are magnetic and read 6 degrees less on the Caucasus, 4 on Syria; the page says so.
+Your kneeboard has a fourth page: a north-up map of the sortie, for every jet. It shows your route with the waypoint numbers of your jet, the bullseye with a bearing line every 30 degrees and range rings, the enemy SAM sites of the mission with their range, the airfields and bigger towns by name, and a scale in nautical miles. A site whose radars are out has no ring.
+The bearings run from map north, like DCS's own radio calls. SQE's on-screen shot calls ("Fox 3, group bullseye ...", and the heading of a bomb release) now do the same; they were magnetic, 6 degrees less on the Caucasus and 4 on Syria.
 
 ## v0.41.861, the F-16C's radios start on their channels
 On a runway or hot ramp start the F-16C had the right frequencies, but dialled by hand: the DED showed 251.50 instead of channel 1. The radio script in Settings > DCS Integration, now called **Radio Presets (A-10C, F-16C)**, keys in channel 1 on both radios with the ICP in the first seconds of the flight. A radio you have already changed is left alone, and a cold start is still all yours.

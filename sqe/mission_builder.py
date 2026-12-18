@@ -821,7 +821,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             sounds = self._squelch(td)
             self._install_mission_hook(package, pf, pbase, manifest, despawn, calls, sounds, awacs_label, merged, ptot, tune)
             route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line,
-                     "map": kneeboard_map.map_facts(st, rows, n_route, labels, kn_rows, (bx, by))}
+                     "map": kneeboard_map.map_facts(st, rows, n_route, labels, kn_rows, (bx, by), set(self.groups_by_asset), self._blind_site)}
             ctx = self._kneeboard_context(package, pf, pspec, pbase, div, plan, x, whois, text["threats"], merged, route, tx, ty)
             for pg in render_pages(td, ctx):
                 m.add_aircraft_kneeboard(pspec.dcs_type, pg)
@@ -1434,8 +1434,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                           "cvrec": self._wing_recovery(pbase, ptot), "recov": list(self._recov),
                           "phome": home_point,
                           "rwys": runways.fields_for_hook(st, self.t), "craters": self._crater_blasts,
-                          "blue_places": self._blue_places(),
-                          "magvar": runways.mag_var_deg()})          # S184: bullseye bearings in the shot calls are magnetic (the pack's `mag_var_deg`, east positive)
+                          "blue_places": self._blue_places()})
 
     def _numbering_note(self, pspec) -> str:
         """How this jet numbers its waypoints, for the card."""

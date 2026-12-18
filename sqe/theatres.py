@@ -356,3 +356,15 @@ def geo() -> dict:
     if not p.is_file():
         p = DATA / d["geo"]
     return json.loads(p.read_text(encoding="utf-8"))
+
+
+def places() -> list:
+    """The bigger towns of the active theatre, most important first: [(name, x north, y east)]. Empty for a pack without a `<id>_places.json`."""
+    d = active()
+    path = Path(d["_dir"]) / (d["id"] + "_places.json")
+    if not path.is_file():
+        return []
+    towns = []
+    for name, x, y in json.loads(path.read_text(encoding="utf-8"))["towns"]:
+        towns.append((name, float(x), float(y)))
+    return towns
