@@ -1314,7 +1314,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         if tanker_channel:
             channel_text = f" ({tanker_channel})"
         return (f"Tanker {tanker.label}: TACAN {plan.tacan.get('TANKER1', '')}, {plan.freq('TANKER1'):.3f} MHz{channel_text}, "
-                f"{tanker.altitude_ft:,} ft, {tanker.speed_kts} kt. It is not a waypoint: find it on the A/A TACAN.")
+                f"{tanker.altitude_ft:,} ft, {tanker.speed_kts} kt.")
 
     def _briefing_facts(self, package, pf, pspec, pbase, div, plan, whois, pkg_table, merged, n_def, date_str, bullseye, tx, ty, manifest) -> dict:
         """What the briefing and the kneeboard print beside the route: codes, fuel, weather, intel, target, tanker and AWACS lines."""
