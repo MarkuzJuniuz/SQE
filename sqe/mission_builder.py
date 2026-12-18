@@ -626,6 +626,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         manifest = Manifest(st.campaign_id, st.sortie_counter + 1, package.id, st.day)
         manifest.cur_pkg = package.id
         self.groups_by_asset, self.flight_groups = {}, []; self._armor_comps = {}
+        self._radars_out = set()                       # ids of the SAM sites built without their radars, over every package of this mission
         self._support_units = {}                       # v0.41.87: support asset key -> its aircraft's unit name in this mission
         self._hvaa_groups = []                         # S176b: the group names of blue's tankers and AWACS in this mission (they may pull back from enemy fighters)
         self._patriot_faced = {}                       # S179c: Patriot group id -> "target" / "cover": the sites already turned to face a red raid of this mission
@@ -821,7 +822,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             sounds = self._squelch(td)
             self._install_mission_hook(package, pf, pbase, manifest, despawn, calls, sounds, awacs_label, merged, ptot, tune)
             route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line,
-                     "map": kneeboard_map.map_facts(st, rows, n_route, labels, kn_rows, (bx, by), set(self.groups_by_asset), self._blind_site)}
+                     "map": kneeboard_map.map_facts(st, rows, n_route, labels, kn_rows, (bx, by), set(self.groups_by_asset), self._radars_out)}
             ctx = self._kneeboard_context(package, pf, pspec, pbase, div, plan, x, whois, text["threats"], merged, route, tx, ty)
             for pg in render_pages(td, ctx):
                 m.add_aircraft_kneeboard(pspec.dcs_type, pg)

@@ -478,6 +478,7 @@ class SiteSpawns:
             radars = TRACK_RADARS | SEARCH_RADARS
             if a.sam_out and not a.suppressed and a.id not in self._blind_site:
                 radars = radars - {"Tor 9A331"}          # SAMDOWN: a Tor is radar and launcher in one: it stays on the map, held silent by its orders
+            self._radars_out.add(a.id)
             gone = [u for u in g.units if utype(u) in radars]
             for u in gone:
                 g.units.remove(u)

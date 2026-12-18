@@ -28,13 +28,16 @@ FIELD, TOWN = (70, 85, 70), (105, 105, 100)
 
 
 def _airfields(state) -> list:
-    """Every airfield of both sides: [(name, x, y)]. A ship is left out: it moves."""
+    """Every airfield of both sides once: [(name, x, y)]. A ship is left out: it moves. A captured field is a base of ours and still one of the enemy's
+    assets: the base stands for it."""
     fields = []
+    listed_airports = set()
     for base in state.bases.values():
         if base.kind == BaseKind.AIRFIELD:
             fields.append((base.name.removesuffix(" AB"), base.x, base.y))
+            listed_airports.add(base.airport)
     for asset in state.assets.values():
-        if asset.kind == AssetKind.AIRFIELD:
+        if asset.kind == AssetKind.AIRFIELD and (asset.airport is None or asset.airport not in listed_airports):
             fields.append((asset.name, asset.x, asset.y))
     return fields
 

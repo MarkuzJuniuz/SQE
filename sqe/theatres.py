@@ -359,9 +359,11 @@ def geo() -> dict:
 
 
 def places() -> list:
-    """The bigger towns of the active theatre, most important first: [(name, x north, y east)]. Empty for a pack without a `<id>_places.json`."""
+    """The bigger towns of the active theatre, most important first: [(name, x north, y east)]. Empty when neither the pack's folder nor SQE's own data has a `<id>_places.json`."""
     d = active()
     path = Path(d["_dir"]) / (d["id"] + "_places.json")
+    if not path.is_file():
+        path = DATA / (d["id"] + "_places.json")
     if not path.is_file():
         return []
     towns = []
