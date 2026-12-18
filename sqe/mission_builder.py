@@ -54,6 +54,7 @@ from .site_layout import SiteLayout
 from .site_spawns import SiteSpawns   # it reads SUPPLY_BUILDINGS, ENEMY_FIGHTERS, TRACK_RADARS and SEARCH_RADARS from this module (imports above look unused to pyflakes: keep them)
 from .strike_tasks import StrikeTasks, DEAD_GATE_KM, SEAD_WAVE_KM, TRACK_RADARS, SEARCH_RADARS, KPH
 from . import kneeboard
+from . import kneeboard_map
 from .kneeboard import latlon, render_pages
 from .loadouts import LoadoutLibrary, ENEMY_FIGHTERS, JSOW_FLIGHT_KITS, LASER_BOMB_JETS, PEN_REACH
 from .models import SEAD_AIMS, AssetKind, BaseKind, ObjectiveType, Role, tag_label, task_label
@@ -625,6 +626,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         manifest = Manifest(st.campaign_id, st.sortie_counter + 1, package.id, st.day)
         manifest.cur_pkg = package.id
         self.groups_by_asset, self.flight_groups = {}, []; self._armor_comps = {}
+        self._radars_out = set()                       # ids of the SAM sites built without their radars, over every package of this mission
         self._support_units = {}                       # v0.41.87: support asset key -> its aircraft's unit name in this mission
         self._hvaa_groups = []                         # S176b: the group names of blue's tankers and AWACS in this mission (they may pull back from enemy fighters)
         self._patriot_faced = {}                       # S179c: Patriot group id -> "target" / "cover": the sites already turned to face a red raid of this mission
@@ -819,7 +821,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         with tempfile.TemporaryDirectory(prefix="sqe_kb_") as td:
             sounds = self._squelch(td)
             self._install_mission_hook(package, pf, pbase, manifest, despawn, calls, sounds, awacs_label, merged, ptot, tune)
-            route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line}
+            route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line,
+                     "map": kneeboard_map.map_facts(st, rows, n_route, labels, kn_rows, (bx, by), set(self.groups_by_asset), self._radars_out)}
             ctx = self._kneeboard_context(package, pf, pspec, pbase, div, plan, x, whois, text["threats"], merged, route, tx, ty)
             for pg in render_pages(td, ctx):
                 m.add_aircraft_kneeboard(pspec.dcs_type, pg)
@@ -1432,8 +1435,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                           "cvrec": self._wing_recovery(pbase, ptot), "recov": list(self._recov),
                           "phome": home_point,
                           "rwys": runways.fields_for_hook(st, self.t), "craters": self._crater_blasts,
-                          "blue_places": self._blue_places(),
-                          "magvar": runways.mag_var_deg()})          # S184: bullseye bearings in the shot calls are magnetic (the pack's `mag_var_deg`, east positive)
+                          "blue_places": self._blue_places()})
 
     def _numbering_note(self, pspec) -> str:
         """How this jet numbers its waypoints, for the card."""
@@ -1489,6 +1491,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 "turnpoint_line": route["turnpoint_line"],
                 "radar_line": route["radar_line"],
                 "hand_table": route["hand_table"],
+                "map": route["map"],
                 "nav": nav}
 
     def _skip_landing(self, base) -> bool:

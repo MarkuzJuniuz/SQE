@@ -21,7 +21,6 @@ local AITEST = __AITEST__            -- all-AI test: nobody sits in a flight, so
 local CALLS = { __CALLS__ }
 local UFLT = { __UFLT__ }
 local SAMNUM = { __SAMNUM__ }      -- S184: { part of a DCS type name, the SA number as spoken }, first match wins: the system in a MAGNUM call
-local MAGVAR = __MAGVAR__          -- S184: the theatre's magnetic variation, degrees east: bullseye bearings are magnetic (brevity: BULLSEYE)
 local BTGT = { __BTGT__ }            -- S149: unit name -> the target point of a striker (bomb) flight; a bomb leaving farther than BOMB_FAR_M from it is a jettison, not a release
 local BOMB_FAR_M = __BOMBFAR__ * 1000
 local ENEMYAIR = { __ENEMYAIR__ }
@@ -284,13 +283,14 @@ end
 -- S184: the shot call by the book. Air Control Communication (ATP 3-52.4, 2024): "Fighters should communicate GROUP BULLSEYE, altitude, and HOSTILE in the
 -- shot transmission", example "RAPTOR 1, FOX 3 LEAD GROUP BULLSEYE 1-2-5/27, TWENTY-NINE THOUSAND, HOSTILE."; SEAD example "STORM 2, MAGNUM ELEVEN
 -- BULLSEYE 3-6-0/32." (the system by its SA number). Brevity (ATP 1-02.1, 2023): BULLSEYE = bearing (magnetic) and range (nautical miles).
+-- SHOTCALLNORTH (XO 2026-12-18 "follow DCS"): the book says magnetic, DCS's own radio calls run from map north, and so do these.
 -- The bearing is spoken digit by digit. SQE has no group names (LEAD, WEST ...): the call says "group". Anything missing: the plain word.
 local function bullseyeOf(p)
   local ok, ref = pcall(function() return coalition.getMainRefPoint(coalition.side.BLUE) end)
   if not ok or not ref then return nil end
   local dx = p.x - ref.x
   local dz = p.z - ref.z
-  local bearing = math.deg(math.atan2(dz, dx)) - MAGVAR
+  local bearing = math.deg(math.atan2(dz, dx))
   bearing = math.floor(bearing + 0.5) % 360
   if bearing == 0 then bearing = 360 end
   local range_nm = math.floor(math.sqrt(dx * dx + dz * dz) / 1852 + 0.5)
@@ -298,10 +298,10 @@ local function bullseyeOf(p)
   return "bullseye " .. string.sub(digits, 1, 1) .. "-" .. string.sub(digits, 2, 2) .. "-" .. string.sub(digits, 3, 3) .. "/" .. range_nm
 end
 -- S190 (XO 2026-11-24): "Bombs away" by the brevity manual. ATP 1-02.1 (25 April 2025): "[number, weapon type] AWAY ... At minimum, number or weapon type required. NOTE: Include
--- launch location in BULLSEYE format and weapons track direction when appropriate." The call says the launch location (the shooter's bullseye) and the weapon's track as a magnetic
+-- launch location in BULLSEYE format and weapons track direction when appropriate." The call says the launch location (the shooter's bullseye) and the weapon's track as a map
 -- heading, digit by digit ("heading 2-7-0"): the weapon's own velocity at the release, else the line from the shooter to the weapon's target. Anything missing: what is known, else the plain word.
 local function headingWord(dx, dz)
-  local heading = math.deg(math.atan2(dz, dx)) - MAGVAR
+  local heading = math.deg(math.atan2(dz, dx))
   heading = math.floor(heading + 0.5) % 360
   if heading == 0 then heading = 360 end
   local digits = string.format("%03d", heading)
