@@ -3,6 +3,7 @@ Page 1: comms ladder + waypoints (numbered the way YOUR jet's cockpit numbers th
 Page 1 (plain F-14A / B, S175): a route point the jet cannot hold has its position on a line under its row; Page 1b only when those lines do not fit.
 Page 2: fuel, codes, weather, target lat/long, bullseye, package who's-who (with Link 16 STNs).
 Page 3: the other packages in the mission (own push / TOT), threats near the target, intelligence.
+Page 4: a north-up map with the route, the bullseye's bearings and ranges, enemy SAM rings and a scale (kneeboard_map.py).
 Every clock time is hh:mm:ss. Text wraps only at logical breaks (after a comma or a sentence), never inside an item."""
 from __future__ import annotations
 import re
@@ -344,4 +345,11 @@ def render_pages(outdir, ctx: dict) -> list:
     for l in ctx.get("intel", []):
         f.line(l, color=DIM, gap=7)
     pages.append(f.save(outdir / "3_other_threats_intel.png"))
+
+    # ------------------------------------------------ page 4: the map
+    if ctx.get("map"):
+        from . import kneeboard_map              # here, not at the top: that file uses this one's fonts and colours
+        f = _Form(head)
+        kneeboard_map.draw_map(f, ctx["map"])
+        pages.append(f.save(outdir / "4_map.png"))
     return pages

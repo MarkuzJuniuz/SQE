@@ -54,6 +54,7 @@ from .site_layout import SiteLayout
 from .site_spawns import SiteSpawns   # it reads SUPPLY_BUILDINGS, ENEMY_FIGHTERS, TRACK_RADARS and SEARCH_RADARS from this module (imports above look unused to pyflakes: keep them)
 from .strike_tasks import StrikeTasks, DEAD_GATE_KM, SEAD_WAVE_KM, TRACK_RADARS, SEARCH_RADARS, KPH
 from . import kneeboard
+from . import kneeboard_map
 from .kneeboard import latlon, render_pages
 from .loadouts import LoadoutLibrary, ENEMY_FIGHTERS, JSOW_FLIGHT_KITS, LASER_BOMB_JETS, PEN_REACH
 from .models import SEAD_AIMS, AssetKind, BaseKind, ObjectiveType, Role, tag_label, task_label
@@ -819,7 +820,8 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         with tempfile.TemporaryDirectory(prefix="sqe_kb_") as td:
             sounds = self._squelch(td)
             self._install_mission_hook(package, pf, pbase, manifest, despawn, calls, sounds, awacs_label, merged, ptot, tune)
-            route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line}
+            route = {"points": pw, "table": kn_rows, "hand_table": hand_rows, "turnpoint_line": turnpoint_line, "radar_line": radar_line,
+                     "map": kneeboard_map.map_facts(st, rows, n_route, labels, kn_rows, (bx, by))}
             ctx = self._kneeboard_context(package, pf, pspec, pbase, div, plan, x, whois, text["threats"], merged, route, tx, ty)
             for pg in render_pages(td, ctx):
                 m.add_aircraft_kneeboard(pspec.dcs_type, pg)
@@ -1489,6 +1491,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
                 "turnpoint_line": route["turnpoint_line"],
                 "radar_line": route["radar_line"],
                 "hand_table": route["hand_table"],
+                "map": route["map"],
                 "nav": nav}
 
     def _skip_landing(self, base) -> bool:
