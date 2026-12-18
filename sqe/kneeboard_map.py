@@ -1,4 +1,4 @@
-"""Kneeboard page 4: a north-up map of the sortie with the route, the bullseye's bearing lines and range rings, the enemy SAM rings, place names and a scale.
+"""Kneeboard page 2: a north-up map of the sortie with the route, the bullseye's bearing lines and range rings, the enemy SAM rings, place names and a scale.
 
 It is there to learn bullseye calls on, so it never says where a called contact is.
 Bearings run from the map's own north: DCS's radio calls do too (measured 2026-12-18 on the Caucasus: 10 "on station at bullseye" calls of tankers and AWACS

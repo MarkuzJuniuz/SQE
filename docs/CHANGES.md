@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.863, the map is kneeboard page 2
+The map now comes right behind the times: page 1 comms and times, page 2 the map, page 3 fuel, codes and package, page 4 other packages, threats and intel. In the plain F-14B, the positions you enter by hand go on an extra page when page 1 has no room for them; the map then comes behind that page.
+
 ## v0.41.862, a map on the kneeboard
 Your kneeboard has a fourth page: a north-up map of the sortie, for every jet. It shows your route with the waypoint numbers of your jet, the bullseye with a bearing line every 30 degrees and range rings, the enemy SAM sites of the mission with their range, the airfields and bigger towns by name, and a scale in nautical miles. A site whose radars are out has no ring.
 The bearings run from map north, like DCS's own radio calls. SQE's on-screen shot calls ("Fox 3, group bullseye ...", and the heading of a bomb release) now do the same; they were magnetic, 6 degrees less on the Caucasus and 4 on Syria.

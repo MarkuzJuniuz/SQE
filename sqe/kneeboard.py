@@ -1,9 +1,9 @@
 """Kneeboard pages (PNG 768x1024), laid out like a printed form: shaded section bands, ruled rows, and exactly three type sizes.
 Page 1: comms ladder + waypoints (numbered the way YOUR jet's cockpit numbers them), the tolerances, the time zone and the minimum safe altitude (with the ground-height grid).
 Page 1 (plain F-14A / B, S175): a route point the jet cannot hold has its position on a line under its row; Page 1b only when those lines do not fit.
-Page 2: fuel, codes, weather, target lat/long, bullseye, package who's-who (with Link 16 STNs).
-Page 3: the other packages in the mission (own push / TOT), threats near the target, intelligence.
-Page 4: a north-up map with the route, the bullseye's bearings and ranges, enemy SAM rings and a scale (kneeboard_map.py).
+Page 2: a north-up map with the route, the bullseye's bearings and ranges, enemy SAM rings and a scale (kneeboard_map.py).
+Page 3: fuel, codes, weather, target lat/long, bullseye, package who's-who (with Link 16 STNs).
+Page 4: the other packages in the mission (own push / TOT), threats near the target, intelligence.
 Every clock time is hh:mm:ss. Text wraps only at logical breaks (after a comma or a sentence), never inside an item."""
 from __future__ import annotations
 import re
@@ -153,7 +153,8 @@ def _tgt_note(r, has_target):
     if r.get("bld"):
         parts.append(r["bld"])                  # TGTKIND: "Building A: Chemical tank." first
     if has_target:
-        parts.append("TGT LAT/LONG - PG 2.")
+        # The page by name: its number depends on the jet (the plain F-14B may have an extra page before it).
+        parts.append("TGT LAT/LONG - SEE FUEL / CODES PAGE.")
     for x in (r.get("win", ""), r.get("note", "")):
         if x:
             parts.append(x if x.endswith(".") else x + ".")
@@ -264,7 +265,14 @@ def render_pages(outdir, ctx: dict) -> list:
             f.row([(0, r["n"]), (3, label[:23]), (27, r["pos"]), (53, r["alt"])], gap=3)
         pages.append(f.save(outdir / "1b_route_points.png"))
 
-    # ------------------------------------------------ page 2: fuel, codes, weather, target, package
+    # ------------------------------------------------ page 2: the map, right behind the times (XO 2026-12-18)
+    if ctx.get("map"):
+        from . import kneeboard_map              # here, not at the top: that file uses this one's fonts and colours
+        f = _Form(head)
+        kneeboard_map.draw_map(f, ctx["map"])
+        pages.append(f.save(outdir / "2_map.png"))
+
+    # ------------------------------------------------ page 3: fuel, codes, weather, target, package
     f = _Form(head)
     f.band("FUEL")
     f.row([(0, f"BINGO {ctx['bingo']}"), (17, f"JOKER {ctx['joker']}")], True)
@@ -320,9 +328,9 @@ def render_pages(outdir, ctx: dict) -> list:
         f.row(cells, r["you"], gap=4)
     if l16:
         f.line("STN = Link 16 / SADL number.", color=DIM)
-    pages.append(f.save(outdir / "2_fuel_codes_package.png"))
+    pages.append(f.save(outdir / "3_fuel_codes_package.png"))
 
-    # ------------------------------------------------ page 3: other packages, threats, intelligence
+    # ------------------------------------------------ page 4: other packages, threats, intelligence
     f = _Form(head)
     if ctx.get("others"):
         f.band("OTHER PACKAGES - OWN PUSH / TOT")
@@ -344,12 +352,6 @@ def render_pages(outdir, ctx: dict) -> list:
         f.line(ctx["link4_line"], gap=7)                # S258: where the F-14B finds the AWACS data link frequency
     for l in ctx.get("intel", []):
         f.line(l, color=DIM, gap=7)
-    pages.append(f.save(outdir / "3_other_threats_intel.png"))
+    pages.append(f.save(outdir / "4_other_threats_intel.png"))
 
-    # ------------------------------------------------ page 4: the map
-    if ctx.get("map"):
-        from . import kneeboard_map              # here, not at the top: that file uses this one's fonts and colours
-        f = _Form(head)
-        kneeboard_map.draw_map(f, ctx["map"])
-        pages.append(f.save(outdir / "4_map.png"))
     return pages

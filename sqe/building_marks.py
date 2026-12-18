@@ -2,7 +2,7 @@
 
 Each building of the target site gets a letter: A is the building the TGT point aims at (`MissionBuilder._aim_at_a_building`), B, C, D... follow by
 farthest-point spread (each next letter is the building farthest from the ones already lettered), so the first letters of a 2- or 4-ship flight are spread
-over the site. The letters go on the F10 map as read-only blue marks ("Building A") and on kneeboard page 2 with their positions.
+over the site. The letters go on the F10 map as read-only blue marks ("Building A") and on kneeboard page 3 with their positions.
 
 DCS has no radio call "attack the mark named Building B": the player designates a building with the pod and sends a wingman with
 Engage > My Target. The marks and the card tell everyone which building is which. TGTLETTERS (XO 2026-12-05): the person's own route also gets one
