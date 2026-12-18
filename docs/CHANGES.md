@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.864, a shorter tanker line
+The tanker's line on the kneeboard and in the briefing ends after its speed: the sentence that it is not a waypoint and is found on the A/A TACAN is gone. Its TACAN channel, frequency, height and speed stay.
+
 ## v0.41.863, the map is kneeboard page 2
 The map now comes right behind the times: page 1 comms and times, page 2 the map, page 3 fuel, codes and package, page 4 other packages, threats and intel. In the plain F-14B, the positions you enter by hand go on an extra page when page 1 has no room for them; the map then comes behind that page.
 
