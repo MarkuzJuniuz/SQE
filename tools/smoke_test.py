@@ -9,7 +9,7 @@ Five jets are built once (`builds()`, lazy) and read by the missions and .miz ch
 One exception to "structure, never values" (SMOKETGT, XO 2026-12-05): `check_strike_targets` (`--only targets`) checks that every stationary strike's TGT points sit on the
 objects they name in the .miz, for every player strike jet; a correctness bound, not a tunable.
 A second one (TIMEORDER, XO 2026-12-12): times run in ORDER, never checked for their values: routes never go backwards, MSHL <= PUSH <= IP <= TGT <= EGR,
-the briefing's package table and kneeboard page 3 show no TOT before its push (and no EGR before its TOT, FLIGHTEGR). It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
+the briefing's package table and kneeboard page 4 show no TOT before its push (and no EGR before its TOT, FLIGHTEGR). It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
 import json
 import os
 import shutil
@@ -493,8 +493,8 @@ def _lock_problems(M, label):
 # ---- time order (TIMEORDER, XO 2026-12-12: "Yes, order only") ----------------------------------------------------------------------------------------------------
 # A second exception to "structure, never values", like SMOKETGT: the ORDER of times, never their values. TOTPUSH (v0.41.850): the briefing's package table showed
 # CAP flights on station before their push in about 1 of 7 rows, and an AI sweep was timed to the wrong point; nothing caught either.
-# The .miz carries times only for the person's own route (AI points have ETA 0), so the AI routes and kneeboard page 3 are read from the build itself:
-# `_order_spy` records, without changing anything, each flight's final route (`_attach_waypoints`) and page 3's lines (`_other_packages`).
+# The .miz carries times only for the person's own route (AI points have ETA 0), so the AI routes and kneeboard page 4 are read from the build itself:
+# `_order_spy` records, without changing anything, each flight's final route (`_attach_waypoints`) and page 4's lines (`_other_packages`).
 ORDER_ROUNDING_S = 2.0          # clock texts are whole seconds and route times floats: a difference this small is rounding, not a fault
 ORDER_NAMES = ("MSHL", "PUSH", "IP", "TGT", "EGR")      # where two of these are on one route, they come in this order
 _order_seen = {"routes": [], "page3": []}
@@ -581,7 +581,7 @@ def _table_rows(z):
 
 def _order_problems(z, routes, page3, label):
     """The time-order rules on one built mission. R: a flight's route times never go backwards. N: MSHL <= PUSH <= IP <= TGT <= EGR and CAP1 <= CAP2 where both
-    are on one route. T: every package-table row with a push has its TOT at or after it. E: its EGR at or after its TOT. P: the same for kneeboard page 3's lines. -> ([message], routes checked)."""
+    are on one route. T: every package-table row with a push has its TOT at or after it. E: its EGR at or after its TOT. P: the same for kneeboard page 4's lines. -> ([message], routes checked)."""
     bad = []
     for callsign, points in routes:
         for i in range(1, len(points)):
@@ -616,7 +616,7 @@ def _order_problems(z, routes, page3, label):
             bad.append(f"{label} {row}: E, package table EGR {egr_text} before TOT {tot_text}")
     for line in page3:
         if _tot_before_push(line.get("push"), line.get("tot")):
-            bad.append(f"{label} {line.get('line')}: P, page 3 TOT {line.get('tot')} before push {line.get('push')}")
+            bad.append(f"{label} {line.get('line')}: P, page 4 TOT {line.get('tot')} before push {line.get('push')}")
     return bad, len(routes)
 
 
@@ -667,7 +667,7 @@ def lock_builds(cases=None):
                         except Exception as e:                           # any other build that raises is a failure of its own, reported by the check
                             _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", e, None))
                             continue
-                        # TIMEORDER: the routes and page 3 lines of the build that made this .miz (the spy resets at each build)
+                        # TIMEORDER: the routes and page 4 lines of the build that made this .miz (the spy resets at each build)
                         seen_now = (list(_order_seen["routes"]), list(_order_seen["page3"]))
                         _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", miz, seen_now))
                 advance(s)
@@ -718,7 +718,7 @@ def lock_report(parts):
         order_bad += p[3]
         routes += p[4]
     assert not order_bad, "time order: " + "; ".join(order_bad[:12]) + (f"; ... {len(order_bad) - 12} more" if len(order_bad) > 12 else "")
-    print(f"[order] times run in order (TIMEORDER): {routes} flight routes, every package table and page 3 of the same builds; order only, no values")
+    print(f"[order] times run in order (TIMEORDER): {routes} flight routes, every package table and page 4 of the same builds; order only, no values")
 
 
 def check_waypoint_locks():

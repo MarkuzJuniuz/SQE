@@ -306,7 +306,7 @@ def carrier_station(state, b, tx, ty, min_enemy_nm) -> tuple | None:
 
 
 def other_package_name(title, description) -> str:
-    """Kneeboard page 3, OTHER PACKAGES: the package's name as the Missions list shows it, then what it does, without saying a word twice.
+    """Kneeboard page 4, OTHER PACKAGES: the package's name as the Missions list shows it, then what it does, without saying a word twice.
     "Standoff DEAD" + "Standoff DEAD: destroy ..." -> the description alone; "Base Defense: Intercept" + "Intercept a raid ..." -> "Base Defense: Intercept a raid ..."."""
     if description.lower().startswith(title.lower()):
         return description
@@ -1650,7 +1650,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
             plan2 = SimpleNamespace(package_flights=freqs, freq=package_freq, others_mhz=self._others_mhz or free_channels[0])
             tots = []
             cas_tot = None
-            # TOTPUSH: page 3's push is the own push of the flight that holds and is last on target (the strikers in a strike package). The strikers' push
+            # TOTPUSH: page 4's push is the own push of the flight that holds and is last on target (the strikers in a strike package). The strikers' push
             # itself (P0x) read after the TOT for a SEAD stage with no strikers, and a package of patrols only (no hold) has no push: "-"
             push_text = "-"
             last_holding_tot = None
@@ -2280,7 +2280,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         """VEHCLUMP (XO 2026-12-06: "Clumped vehicles only for missions where vehicles are the point"; Q1/1: the card and a mark for the person, the AI keeps its zone
         attack): on a vehicle job (CAS, or a strike on an armour column / garrison) where the person's kit carries cluster bombs, the point that covers the most soft
         vehicles within `vehicle_clump.CBU_KILL_M` (the target group as it starts). Adds an F10 mark "CBU AIM" there and a `cbu_aim` entry to the aim table.
-        -> {"pos", "text"} for kneeboard page 2, or None."""
+        -> {"pos", "text"} for kneeboard page 3, or None."""
         if pf is None or not pf.is_player or self.o.player_is_ai:
             return None
         objective = package.objective
