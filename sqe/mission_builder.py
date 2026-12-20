@@ -628,7 +628,7 @@ class MissionBuilder(StrikeTasks, FighterStations, SupportCaps, RedAirPicture, R
         self.groups_by_asset, self.flight_groups = {}, []; self._armor_comps = {}
         self._radars_out = set()                       # ids of the SAM sites built without their radars, over every package of this mission
         self._support_units = {}                       # v0.41.87: support asset key -> its aircraft's unit name in this mission
-        self._hvaa_groups = []                         # S176b: the group names of blue's tankers and AWACS in this mission (they may pull back from enemy fighters)
+        self._hvaa_groups = []                         # S176b: the `blue_commit.hvaa_row`s of blue's tankers and AWACS in this mission (they may pull back from enemy fighters)
         self._patriot_faced = {}                       # S179c: Patriot group id -> "target" / "cover": the sites already turned to face a red raid of this mission
         self.base_ad = {}                              # v0.41.84: base id -> {"pat": group, "hawk": group} (blue field air defence, the targets of a red SEAD pair)
         self._blue_site_groups = []                    # S215a: (field id, site key, group) of every blue air-defence group built (`_record_blue_sites`)
