@@ -107,9 +107,19 @@ def _lua_string(text) -> str:
     return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def hvaa_row(group) -> dict:
+    """{"g": group name, "wp": the number of the route point where its race-track starts (counted from 1, as DCS does)} of a tanker or an AWACS, for `commit_lua`."""
+    for number, route_point in enumerate(group.points, start=1):
+        for point_task in route_point.tasks:
+            if point_task.Id == "Orbit":
+                return {"g": group.name, "wp": number}
+    raise ValueError("%s has no race-track on its route" % group.name)
+
+
 def commit_lua(side, flights, sams, hvaa=None, late=None) -> str:
     """The mission script for one side ("blue" or "red").
-    `flights`: [{"g": group name, "reach": m, "t0": s, "t1": s, optional "ax", "az", "leash" (m), optional "bx", "bz" (the far end of the patrol's race-track; the leash is round the segment)}], `sams`: [(x, z, radius m)] of the ENEMY's cover."""
+    `flights`: [{"g": group name, "reach": m, "t0": s, "t1": s, optional "ax", "az", "leash" (m), optional "bx", "bz" (the far end of the patrol's race-track; the leash is round the segment)}], `sams`: [(x, z, radius m)] of the ENEMY's cover,
+    `hvaa`: the `hvaa_row`s of the side's tankers and AWACS."""
     if side == "blue":
         own, enemy, table, ewr = "BLUE", "RED", "SQE_COMMIT_BLUE", "false"
     else:
@@ -130,9 +140,9 @@ def commit_lua(side, flights, sams, hvaa=None, late=None) -> str:
         flight_rows.append("{g=%s, reach=%d, t0=%d, t1=%d, ax=%d, az=%d, bx=%d, bz=%d, leash=%d, guards=%s}" % (
             _lua_string(flight["g"]), int(flight["reach"]), int(flight["t0"]), int(flight["t1"]),
             anchor_x, anchor_z, end_x, end_z, leash, _lua_string(guards)))
-    hvaa_rows = []                  # S176b: the group names of the side's tankers and AWACS that may pull back
-    for group_name in (hvaa or []):
-        hvaa_rows.append("{g=%s}" % _lua_string(group_name))
+    hvaa_rows = []                  # S176b: the side's tankers and AWACS that may pull back, and where their track starts
+    for entry in (hvaa or []):
+        hvaa_rows.append("{g=%s, wp=%d}" % (_lua_string(entry["g"]), int(entry["wp"])))
     late_rows = []                  # S193 PR 3: tankers waiting on the ground: the flag to set, their station, the time they may open
     for entry in (late or []):
         late_rows.append("{g=%s, flag=%d, x=%d, z=%d, t=%d}" % (_lua_string(entry["g"]), int(entry["flag"]), int(entry["x"]), int(entry["z"]), int(entry["t"])))
@@ -412,6 +422,11 @@ local function hvaaTick(now, seenBySide)
           if not h.clearAt then h.clearAt = now + C.hvaaquiet end
           if now >= h.clearAt then
             pcall(function() g:getController():popTask() end)
+            -- TANKERBACK: the pop alone does not bring the route's own race-track back: the aircraft flew to the last point of its track and circled there. Sent to
+            -- the point where the track starts, it flies the track again and gives fuel (a race-track pushed from here flies right, but the tanker gives no fuel).
+            pcall(function()
+              g:getController():setCommand({id = "SwitchWaypoint", params = {fromWaypointIndex = 1, goToWaypointIndex = h.wp}})
+            end)
             h.away = false
             h.clearAt = nil
             env.info("SQECOMMIT " .. C.side .. " " .. h.g .. " returns to its track at " .. math.floor(now))

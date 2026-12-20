@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.865, a tanker that moved away comes back to its track
+A tanker that has moved away from enemy fighters now flies its straight track again once it calls "back on track", so you can refuel from it. Before, it flew to the far end of its track and turned tight circles there for the rest of the mission. The AWACS returns the same way. While the tanker is off its track it gives no fuel: wait for the "back on track" message.
+
 ## v0.41.864, a shorter tanker line
 The tanker's line on the kneeboard and in the briefing ends after its speed: the sentence that it is not a waypoint and is found on the A/A TACAN is gone. Its TACAN channel, frequency, height and speed stay.
 
