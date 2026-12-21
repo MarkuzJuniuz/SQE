@@ -1038,23 +1038,43 @@ function tryCall(i, c, now)
   end
   said[i] = true; say(c.text, c.you)
 end
+do                                                 -- a block of its own: Lua allows 200 local variables in the main script, and the hook is close to that
 local HITL = { "I'm hit.", "I've taken a hit.", "Taking damage.", "I'm hit, checking my systems.", "Hit, I'm hit." }
 local DOWNL = { "Mayday, mayday, ejecting.", "Mayday, I'm going down.", "Punching out, punching out.", "I'm hit bad, ejecting.", "Mayday, mayday, mayday, going down." }
+-- MAYDAYLATE (XO 2026-12-21: "there are times that they won't be able to say their maydays, at least until they're already on their choots"):
+-- a pilot who goes down is sometimes too busy or too hurt to call. If he ejects he calls from the parachute instead; if he does not, nobody hears him.
+local DOWN_SILENT = 1 / 3                          -- share of downed pilots with no time for a call in the jet (judgment call)
+local CHUTE_MIN_S, CHUTE_MAX_S = 6, 12             -- seconds from the ejection to the call from the parachute (judgment call)
+local CHUTEL = { "Mayday, mayday, I'm in the chute.", "Good chute. Mayday, mayday.", "I'm out, I'm in the chute." }
 local SUPL = { "I'm hit, breaking off.", "Taking damage, leaving the track.", "I'm hit." }
 local function pick(t) return t[math.random(#t)] end
 local downSaid = {}
+local downSilent = {}                     -- unit name -> true: went down without a call, and has not called from the parachute yet
 dmgCall = function(n, kind)               -- kind "hit" | "down": a blue aircraft calls its own damage, from a short random list ("*" before a label: tanker / AWACS)
   local lab = DMGL[n]
   if not DMG_ON or not lab or n == PLAYER then return end
   local sup = string.sub(lab, 1, 1) == "*"
   if sup then lab = string.sub(lab, 2) end
   if kind == "down" then
-    if downSaid[n] then return end
-    downSaid[n] = true
-    sayBy(lab, lab .. ": " .. pick(DOWNL))          -- S261: your wingman on your flight's frequency, anyone else on the AWACS one
+    if not downSaid[n] then
+      downSaid[n] = true                            -- decided once per aircraft, on its first event (hit and dead, crash, or ejection)
+      if sup or math.random() >= DOWN_SILENT then   -- never a tanker or AWACS: its loss is news you need
+        sayBy(lab, lab .. ": " .. pick(DOWNL))      -- S261: your wingman on your flight's frequency, anyone else on the AWACS one
+      else
+        downSilent[n] = true
+      end
+    end
+    if downSilent[n] and ejected[n] then            -- the ejection may come with the first event or after it
+      downSilent[n] = nil                           -- once: a second crew member's ejection adds no second call
+      local wait_s = CHUTE_MIN_S + (CHUTE_MAX_S - CHUTE_MIN_S) * math.random()
+      timer.scheduleFunction(function()
+        pcall(sayBy, lab, lab .. ": " .. pick(CHUTEL))
+      end, nil, timer.getTime() + wait_s)
+    end
   elseif throttle("dmg:" .. n, 60) then
     sayBy(lab, lab .. ": " .. pick(sup and SUPL or HITL))
   end
+end
 end
 
 pcall(function() math.randomseed(math.floor(timer.getAbsTime())) end)
