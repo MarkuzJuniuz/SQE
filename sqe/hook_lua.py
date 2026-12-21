@@ -1045,6 +1045,7 @@ local DOWNL = { "Mayday, mayday, ejecting.", "Mayday, I'm going down.", "Punchin
 -- a pilot who goes down is sometimes too busy or too hurt to call. If he ejects he calls from the parachute instead; if he does not, nobody hears him.
 local DOWN_SILENT = 1 / 3                          -- share of downed pilots with no time for a call in the jet (judgment call)
 local CHUTE_MIN_S, CHUTE_MAX_S = 6, 12             -- seconds from the ejection to the call from the parachute (judgment call)
+local HIT_HOLD_S = 2                             -- a hit is called this much later, and not at all by a pilot who went down in that time: the hit that kills comes first (judgment call)
 local CHUTEL = { "Mayday, mayday, I'm in the chute.", "Good chute. Mayday, mayday.", "I'm out, I'm in the chute." }
 local SUPL = { "I'm hit, breaking off.", "Taking damage, leaving the track.", "I'm hit." }
 local function pick(t) return t[math.random(#t)] end
@@ -1072,7 +1073,9 @@ dmgCall = function(n, kind)               -- kind "hit" | "down": a blue aircraf
       end, nil, timer.getTime() + wait_s)
     end
   elseif throttle("dmg:" .. n, 60) then
-    sayBy(lab, lab .. ": " .. pick(sup and SUPL or HITL))
+    timer.scheduleFunction(function()
+      if not downSaid[n] then pcall(sayBy, lab, lab .. ": " .. pick(sup and SUPL or HITL)) end
+    end, nil, timer.getTime() + HIT_HOLD_S)
   end
 end
 end

@@ -1,7 +1,7 @@
 # CHANGES.md
 
 ## v0.41.866, some maydays come from the parachute
-A pilot who is shot down no longer always finds the time to call. About one in three says nothing in the jet: if he ejects, his mayday comes from the parachute some seconds later, and if he does not get out, you hear nothing.
+A pilot who is shot down no longer always finds the time to call. About one in three says nothing when his jet goes down: if he ejects, his mayday comes from the parachute some seconds later, and if he does not get out, you hear nothing. A hit is now called two seconds later, so the hit that kills no longer gets an "I'm hit" first.
 
 ## v0.41.865, a tanker that moved away comes back to its track
 A tanker that has moved away from enemy fighters now flies its straight track again once it calls "back on track", so you can refuel from it. Before, it flew to the far end of its track and turned tight circles there for the rest of the mission. The AWACS returns the same way. While the tanker is off its track it gives no fuel: wait for the "back on track" message.
