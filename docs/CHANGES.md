@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.867, no "I'm hit" just before a mayday
+A hit is now called three seconds later instead of two: many pilots eject exactly two seconds after the hit, and said both.
+
 ## v0.41.866, some maydays come from the parachute
 A pilot who is shot down no longer always finds the time to call. About one in three says nothing when his jet goes down: if he ejects, his mayday comes from the parachute some seconds later, and if he does not get out, you hear nothing. A hit is now called two seconds later, so the hit that kills no longer gets an "I'm hit" first.
 
