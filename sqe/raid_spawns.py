@@ -230,7 +230,7 @@ class RaidSpawns:
         legs = [((ba.x, ba.y), w1), (w1, station)]
         best = None
         for s_ in self.state.assets.values():
-            if s_.kind != AssetKind.SAM or s_.variant not in AVOID_NM or s_.destroyed or s_.health <= 0.25:
+            if s_.kind != AssetKind.SAM or s_.variant not in AVOID_NM or s_.sam_out:
                 continue
             for a, b in legs:
                 q = proj(s_.x, s_.y, a, b)
@@ -466,7 +466,7 @@ class RaidSpawns:
     def _raid_circles(self, package) -> list:
         """(id, x, y, nm) of the live SAM circles the interceptors keep out of (the same filter as `_zone_sams` for fighters, with the site ids)."""
         return [(a.id, a.x, a.y, max(AVOID_NM[a.variant], RAID_SA11_NM) if a.variant == "SA-11" else AVOID_NM[a.variant]) for a in self.state.assets.values()
-                if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.destroyed and a.health > 0.25 and not getattr(a, "suppressed", False)]
+                if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.sam_out and not getattr(a, "suppressed", False)]
 
     def _raid_blockers(self, package, geom, hold) -> tuple:
         """v0.41.287 (XO 2026-11-04: "every SAM threatening the intercept line", not the old minimal-combo search, PR 2/v0.41.267): every live red

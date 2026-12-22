@@ -34,7 +34,7 @@ class MissionOptions:
     player_is_ai: bool = False          # test: your own flight is built as an AI flight (no player / client slot) and gets the AI behaviour too (stand-off, engage window)
     fighter_standoff: bool = True       # AI escorts and sweeps stop short of live SAM cover instead of flying into it
     weather_mode: str = "clear"         # see weather.py: clear | procedural | scattered | broken | overcast | rain | storm
-    ils_low_vis: bool = True            # S63: in low ceiling / visibility the ground wind favours each ILS runway (weather.low_visibility, weather._ground_dir)
+    ils_low_vis: bool = True            # S63: in low ceiling / visibility the ground wind favours your home field's ILS runway (weather.low_visibility, weather._ground_dir)
     reactive: bool = True               # extra enemy fighters / blue alert pairs that launch during the sortie (reactive.py)
     ai_land_carrier: str = "always"     # v0.41.18: AI recovery short of a carrier: always | home (your deck only) | never
     ai_land_field: str = "never"        # v0.41.18: the same for airfields
@@ -47,7 +47,7 @@ class MissionOptions:
     f14_script_old: bool = False        # ...but the installed copy is older than SQE's: it cannot work the waypoints (the build warns)
     f14_radar: bool = False             # S219: the F-14 RIO Radar export script is installed: the player's F-14 gets F10 > RIO Enhancements radar calls and red aircraft are named for Jester
     f14_radar_old: bool = False         # ...but the installed copy is older than SQE's (the build warns)
-    radio_tower: bool = False           # TOWERCH2: the COMM2 Tower Channel export script is installed: a ramp or deck start asks it to turn COMM2 to CH2
+    radio_tower: bool = False           # RADIO2CH1: the A-10C Radio Preset export script is installed: an A-10C or F-16C with engines running asks it for CH1
     dormant_sites: bool = False         # S89: red SAM sites on the route start late-activated and wake by detector (see `_wire_dormant`)
     carcasses: bool = True              # dead wrecks at damaged / destroyed ground sites (see carcass.py)
     wreck_static_weight: float = 0.25   # how much of a live unit one wreck or one live static building counts toward the unit limit (v0.41.221: the buildings too; renamed in S88 R2)

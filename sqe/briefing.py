@@ -18,7 +18,7 @@ def threat_sites(state, tx, ty) -> list:
     """The live SAM and radar sites near the target, nearest first: [(nm from the target, name, ring in nm or 0)]. The briefing's lines and the radio facts file read it."""
     out = []
     for a in state.assets.values():
-        if a.kind not in (AssetKind.SAM, AssetKind.EWR) or a.destroyed:
+        if a.kind not in (AssetKind.SAM, AssetKind.EWR) or a.destroyed or a.sam_out:        # SAMDOWN: a site that is out is no threat
             continue
         d = dist(a.x, a.y, tx, ty) / NM
         if d <= 60:
@@ -205,7 +205,7 @@ def build_text(state, pkg, tl: dict, plan, rng: random.Random, tgt_xy, x: dict) 
     exe = ["Package (push / TOT are staggered: TARCAP first, then SEAD and escorts, then strikers):"]
     for r in x["pkg_table"]:
         f = next(ff for ff in pkg.flights if ff.callsign == r["callsign"])
-        exe.append(f"  {f.callsign:<14} {f.count}x {AIRCRAFT[f.aircraft].display:<16} {r['role']:<8} push {r['push']}   TOT {r['tot']}" + ("   <- YOU" if f.is_player else ""))
+        exe.append(f"  {f.callsign:<14} {f.count}x {AIRCRAFT[f.aircraft].display:<16} {r['role']:<8} push {r['push']}   TOT {r['tot']}   EGR {r.get('egr', '-')}" + ("   <- YOU" if f.is_player else ""))
     launch_line = f"  Launch    {tl['launch']}"
     if tl.get("start"):
         launch_line += f"   (you start on the {tl['start']}: {tl['start_do']})"

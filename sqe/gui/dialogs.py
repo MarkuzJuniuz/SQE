@@ -310,7 +310,7 @@ class SettingsDialog(QDialog):
             "On: red SAM sites on your route, red supply guards and the defences of blue airfields without flights start asleep. A detector (an early-warning radar, a red patrol or the longest-range SAM site) or an enemy aircraft coming near wakes them; "
             "30 seconds after no enemy is near they go back to sleep and wake again when one returns. On top of the usual mission, every other red radar (live) and SAM site (asleep) in the war is added, and they do not count toward the unit limits, so the mission can be much heavier. Off: as before, only the sites near your route and target are built, all live from the start, and blue fields without flights have no defences.")
         self.ilslv = tick("Keep ILS Runways Active in Low Visibility", getattr(settings, "ils_low_vis", True),
-            "DCS lights the ILS only on the runway it counts as active, and the low-level wind picks that runway. When ceiling or visibility is low, the ground wind is turned to favour each field's "
+            "DCS lights the ILS only on the runway it counts as active, and the low-level wind picks that runway. When ceiling or visibility is low, the ground wind is turned to favour your home field's "
             "ILS runway; the wind aloft keeps the season's real direction. In good weather the wind is left as it is.")
         self.awt = tick("Radio Calls Need a Tuned Radio", getattr(settings, "awacs_tuned", True),           # v0.41.215 (XO); S261: the flight frequency too
             "On: you hear the AWACS, and the other flights' reports (on station, pushing, a site down), only while one of your radios is on the AWACS frequency (it is in your comms plan); "
@@ -424,18 +424,18 @@ class SettingsDialog(QDialog):
                 "Hunt Off lets go; one at a time (the radar leaves TWS), never a friendly. It copies two scripts into Saved Games\\DCS\\Scripts and adds their two lines to the end of Export.lua "
                 "there (a backup, Export.lua.sqe.bak, is saved first). Remove takes them out again. Install it before you generate the mission. Needs mission scripting access; single player or the "
                 "dedicated server on this PC. Takes effect when DCS starts.")
-        # TOWERCH2: COMM2 to the tower channel on a ramp or deck start; installed or not is the whole setting (no checkbox), like RIO Enhancements
+        # RADIO2CH1: the A-10C's ARC-210 to its presets (until v0.41.859: COMM2 to the tower channel, TOWERCH2); installed or not is the whole setting (no checkbox), like RIO Enhancements
         v.addSpacing(10)
-        v.addWidget(QLabel("COMM2 Tower Channel"))
+        v.addWidget(QLabel("Radio Presets (A-10C, F-16C)"))
         self.radio_state = QLabel(); v.addWidget(self.radio_state)
-        self.radio_inst = QPushButton("Install Tower Channel Script"); self.radio_rem = QPushButton("Remove")
+        self.radio_inst = QPushButton("Install Radio Preset Script"); self.radio_rem = QPushButton("Remove")
         # Fixed width, for the same reason as the jammer button above.
         self.radio_inst.ensurePolished()
         widest_radio_label = 0
-        for label_text in ("Install Tower Channel Script", "Update Tower Channel Script"):
+        for label_text in ("Install Radio Preset Script", "Update Radio Preset Script"):
             self.radio_inst.setText(label_text)
             widest_radio_label = max(widest_radio_label, self.radio_inst.sizeHint().width())
-        self.radio_inst.setText("Install Tower Channel Script")
+        self.radio_inst.setText("Install Radio Preset Script")
         self.radio_inst.setFixedWidth(widest_radio_label)
 
         def install_radio():
@@ -446,9 +446,9 @@ class SettingsDialog(QDialog):
 
         self.radio_inst.clicked.connect(install_radio); self.radio_rem.clicked.connect(remove_radio)
         r = QHBoxLayout(); r.addWidget(self.radio_inst); r.addWidget(self.radio_rem); r.addStretch(1); v.addLayout(r)
-        hint(v, "Your COMM2 starts on the tower channel (CH2: the tower at a field, carrier control on the boat) on a ramp or deck start, instead of your flight's CH1. "
-                "Once the radio has power the script turns COMM2 to CH2 one time, and only if it is still on CH1; it never touches it again. F/A-18C, F-14B, F-14B(U) and F-16C; "
-                "not the A-10C or the Flaming Cliffs jets. It copies sqe_radio_export.lua into Saved Games\\DCS\\Scripts and adds one line to the end of Export.lua there "
+        hint(v, "For the A-10C you fly. Its ARC-210 (COMM2) starts on manual, 133.000. With the engines running (runway, or ramp with engines on) the script turns it to PRST one time, so "
+                "COMM2 stands on CH1, your flight; a channel you picked yourself is left alone. On a cold start you set your radios yourself. For the F-16C it keys channel 1 in on both radios (ICP, about ten seconds). The other jets start on CH1 without it. "
+                "It copies sqe_radio_export.lua into Saved Games\\DCS\\Scripts and adds one line to the end of Export.lua there "
                 "(a backup, Export.lua.sqe.bak, is saved first). Remove takes it out again. Install it before you generate the mission. Needs mission scripting access; single player or the "
                 "dedicated server on this PC. Takes effect when DCS starts.")
         # The server option lives on this tab with the other DCS settings (it was on Mission Build).
@@ -505,19 +505,19 @@ class SettingsDialog(QDialog):
         else:
             self.rio_inst.setText("Install RIO Enhancements")
         st = S.radio_tower_state(self.saves.text())
-        self.radio_state.setText("Tower channel script: " + S.radio_tower_status(self.saves.text()))
+        self.radio_state.setText("Radio preset script: " + S.radio_tower_status(self.saves.text()))
         self.radio_inst.setEnabled(st not in ("nofolder", "ok")); self.radio_rem.setEnabled(st not in ("nofolder", "none"))
         if st == "old":
-            self.radio_inst.setText("Update Tower Channel Script")
+            self.radio_inst.setText("Update Radio Preset Script")
         else:
-            self.radio_inst.setText("Install Tower Channel Script")
+            self.radio_inst.setText("Install Radio Preset Script")
 
     def _radio_do(self, fn):
         ok, msg = fn(S.native(self.saves.text()))
         if ok:
-            QMessageBox.information(self, "COMM2 Tower Channel", msg)
+            QMessageBox.information(self, "Radio Presets (A-10C, F-16C)", msg)
         else:
-            QMessageBox.warning(self, "COMM2 Tower Channel", msg)
+            QMessageBox.warning(self, "Radio Presets (A-10C, F-16C)", msg)
         self._refresh()
 
     def _rio_do(self, fn):

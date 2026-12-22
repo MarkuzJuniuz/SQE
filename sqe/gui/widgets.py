@@ -208,10 +208,10 @@ class MapView(QWidget):
         pen = QPen(QColor(BORDER), 1); pen.setStyle(Qt.DashLine); p.setPen(pen); p.setBrush(Qt.NoBrush)
         for line in _GEO["borders"]:
             p.drawPolyline(QPolygonF([P(x, y) for x, y in line]))
-        # SAM threat rings: red (live sites; a damaged site's ring is fainter) and blue (Patriot / HAWK sites); a destroyed site has none
+        # SAM threat rings: red (live sites; a damaged site's ring is fainter) and blue (Patriot / HAWK sites); a destroyed site, or one that is out, has none
         if self.rings:
             for a in st.assets.values():
-                if a.kind == AssetKind.SAM and not a.destroyed and a.variant in RANGE_NM and RANGE_NM[a.variant] >= 8:
+                if a.kind == AssetKind.SAM and not a.sam_out and a.variant in RANGE_NM and RANGE_NM[a.variant] >= 8:
                     c = P(a.x, a.y); r = ring_nm(a.variant) * 1852 * sc; h = max(0.25, min(1.0, a.health))      # S140b1: the avoid ring, as the routes keep it
                     p.setPen(QPen(QColor(255, 93, 108, int(60 + 110 * h)), 1)); p.setBrush(QBrush(QColor(255, 93, 108, int(8 + 18 * h))))
                     p.drawEllipse(c, r, r)

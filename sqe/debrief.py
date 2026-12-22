@@ -133,11 +133,10 @@ def lua_hook(campaign_id: str, sortie: int, package_id: str, despawn_names: list
             .replace("__ALERTS__", ", ".join(f'{{g={_lq(a["g"])}, f={int(a["f"])}, b={_lq(a["b"])}, ty={_lq(a["ty"])}, sq={_lq(a.get("sq", ""))}}}' for a in (alerts or [])))
             .replace("__PHOME__", ("{ x = %.1f, z = %.1f }" % tuple((cfg or {})["phome"])) if (cfg or {}).get("phome") else "nil")
             .replace("__SAMNUM__", ", ".join("{%s, %s}" % (_lq(part), _lq(word)) for part, word in SAM_NUMBER_WORDS))
-            .replace("__MAGVAR__", "%.1f" % float((cfg or {}).get("magvar", 0.0)))
             .replace("__BLUEPLACES__", ", ".join(f"[{_lq(n_)}]=true" for n_ in (cfg or {}).get("blue_places", [])))
             .replace("__CVREC__", _cvrec_lua((cfg or {}).get("cvrec")))
             .replace("__RECOV__", _recov_lua((cfg or {}).get("recov")))
-            .replace("__CFG__", json.dumps({k: v for k, v in (cfg or {}).items() if k not in ("cvrec", "recov", "rwys", "craters", "blue_places", "magvar")}).replace("'", "")))
+            .replace("__CFG__", json.dumps({k: v for k, v in (cfg or {}).items() if k not in ("cvrec", "recov", "rwys", "craters", "blue_places")}).replace("'", "")))
 
 
 def _recov_lua(rs) -> str:

@@ -69,6 +69,27 @@ def run(src: str) -> str:
     return rt.eval("function(d) return load(d) end")(DRIVER)(src, None)
 
 
+SANITIZED_TAIL = r"""
+-- the same stub DCS, but MissionScripting.lua is not patched: io and lfs are nil, so the hook returns early
+env.io = nil
+env.lfs = nil
+local fn, err = load(src, "hook", "t", env)
+if not fn then return "COMPILE: " .. tostring(err) end
+local ok, e1 = pcall(fn)
+if not ok then return "RUN: " .. tostring(e1) end
+return "SQE_PASSED=" .. type(env.SQE_PASSED) .. " SQE_RECOVER=" .. type(env.SQE_RECOVER)
+"""
+
+
+def run_sanitized(src: str) -> str:
+    """Runs the hook with io and lfs missing (an unpatched MissionScripting.lua): -> "SQE_PASSED=function SQE_RECOVER=function" when the stubs that waypoint
+    scripts call exist, or "COMPILE: / RUN: <message>"."""
+    import lupa
+    driver = DRIVER.split("local fn, err = load(src")[0] + SANITIZED_TAIL
+    rt = lupa.LuaRuntime(unpack_returned_tuples=True)
+    return rt.eval("function(d) return load(d) end")(driver)(src, None)
+
+
 # v0.41.223: replay for the package scrub. Same stub DCS, but timer.getTime() is `now`, scheduleFunction records the function, Group.getByName gives a controller that
 # records resetTask / SwitchWaypoint, and `eject` units get an ejection event. Then the LAST function the hook scheduled while loading (the scrub trigger) is run once.
 SCRUB_TAIL = r"""

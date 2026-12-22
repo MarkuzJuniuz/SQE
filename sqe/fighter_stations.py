@@ -500,7 +500,7 @@ class FighterStations:
         st = self.state
         if getattr(self, "_rings_c", None) is None:
             self._rings_c = [(a, r_) for a, r_ in tm.rings(st, min_range=3) if a.variant not in tm.UMBRELLA_VARIANTS]
-            self._sa10_c = [a for a in st.assets.values() if a.variant in tm.UMBRELLA_VARIANTS and not a.destroyed and a.health > 0.25]
+            self._sa10_c = [a for a in st.assets.values() if a.variant in tm.UMBRELLA_VARIANTS and not a.sam_out]
         return (all(dist(x, y, a.x, a.y) >= r_ + 15 * NM for a, r_ in self._rings_c)
                 and all(dist(x, y, a.x, a.y) >= samtier.get(a.variant, "station_nm") * NM for a in self._sa10_c))
 
@@ -526,7 +526,7 @@ class FighterStations:
             if package.objective.type == ObjectiveType.CAS:
                 skip |= {x.id for x in covering_sams(st, tga_)}
         out = [(a.x, a.y, AVOID_NM[a.variant]) for a in st.assets.values()
-               if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.destroyed and a.health > 0.25 and not getattr(a, "suppressed", False)
+               if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.sam_out and not getattr(a, "suppressed", False)
                and a.id not in skip and (not long_only or a.variant in tm.UMBRELLA_VARIANTS)]      # v0.41.42: long_only = only the SA-10s keep a shooter-cover circle out
         c_[key] = out
         self._zsams_c = c_

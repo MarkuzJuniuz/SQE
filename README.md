@@ -29,6 +29,14 @@
 
 I wrote the background below back in October 2026. A LOT has changed since then. The newest stuff first:
 
+**A map on the kneeboard.** I listen to bullseye calls from the AWACS, then I try to figure out where that is. Then I remember I don't even know where the bullseye is, so this fixes that issue.
+
+**Knocked-out SAM sites stay out.** Suppressed SAM sites now really stay suppressed on the next mission when they're supposed to.
+
+**Better mayday calls.** Before, it felt like every single pilot that got shot down got to radio out like they were still inside a burning jet. Now pilots can radio their distress from their chutes.
+
+**The tanker comes back to its proper orbit.** This is a funny one, discovered while filming test runs. Before, when a tanker moved away because it sensed danger, it just kept doing circles on its last track waypoint. Tanking is already hard to do with Texaco going straight, so this had to be fixed.
+
 **Start your way.** Runway, ramp with engines running, or ramp cold. On the boat: catapult, deck with engines running, or deck cold, then taxi to the cat yourself. The mission's times move with your start, so you still make your push.
 
 **The Supercarrier.** If you own it, pick it when you start a new campaign. If not, you get the free Stennis like before.
@@ -67,7 +75,7 @@ So I remembered those Strike Fighters games. Simple randomly generated missions 
 
 That was my original inspiration for this mod. Yes, its code is written by AI. But I’m desperate. I just want “a game” inside DCS. After dozens of prompts I was able to make a… random mission generator BUT not too random. I got the background simulation to run a “war” that tracks enemy aircraft, bases and assets, along with my “squadron” and its coalition. Click FLY and I get waypoints on a kneeboard along with radio channels tuned the way I like it, similar to BMS.
 
-<p align="center"><img src="docs/images/kneeboard/1-comms-times.png" alt="Kneeboard page 1: comms and times" width="32%"> <img src="docs/images/kneeboard/2-fuel-codes-package.png" alt="Kneeboard page 2: fuel, codes, bomb plan per building and package" width="32%"> <img src="docs/images/kneeboard/3-other-threats-intel.png" alt="Kneeboard page 3: threats and intel" width="32%"></p>
+<p align="center"><img src="docs/images/kneeboard/1-comms-times.png" alt="Kneeboard page 1: comms and times" width="24%"> <img src="docs/images/kneeboard/2-map.png" alt="Kneeboard page 2: map with route, bullseye and SAM rings" width="24%"> <img src="docs/images/kneeboard/2-fuel-codes-package.png" alt="Kneeboard page 3: fuel, codes, bomb plan per building and package" width="24%"> <img src="docs/images/kneeboard/3-other-threats-intel.png" alt="Kneeboard page 4: threats and intel" width="24%"></p>
 
 At first OMG IT’S WORKING! Flies well with VR too! And the enemies are always where they should be! And I’m on a package of flights with a mission.
 

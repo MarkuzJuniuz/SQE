@@ -1,5 +1,54 @@
 # CHANGES.md
 
+## v0.41.868, guides and pictures brought up to date
+The guide describes the four kneeboard pages with the map, calls from map north, late maydays and the F-14's quick alignment. The campaign guide adds a SAM site that is out of action, a tanker that has left its track, and the wind in low cloud. The theatre guide lists the file with the town names. The sample briefing and the README screenshots come from this version; `docs/images/kneeboard/2-map.png` is new.
+
+## v0.41.867, no "I'm hit" just before a mayday
+A hit is now called three seconds later instead of two: many pilots eject exactly two seconds after the hit, and said both.
+
+## v0.41.866, some maydays come from the parachute
+A pilot who is shot down no longer always finds the time to call. About one in three says nothing when his jet goes down: if he ejects, his mayday comes from the parachute some seconds later, and if he does not get out, you hear nothing. A hit is now called two seconds later, so the hit that kills no longer gets an "I'm hit" first.
+
+## v0.41.865, a tanker that moved away comes back to its track
+A tanker that has moved away from enemy fighters now flies its straight track again once it calls "back on track", so you can refuel from it. Before, it flew to the far end of its track and turned tight circles there for the rest of the mission. The AWACS returns the same way. While the tanker is off its track it gives no fuel: wait for the "back on track" message.
+
+## v0.41.864, a shorter tanker line
+The tanker's line on the kneeboard and in the briefing ends after its speed: the sentence that it is not a waypoint and is found on the A/A TACAN is gone. Its TACAN channel, frequency, height and speed stay.
+
+## v0.41.863, the map is kneeboard page 2
+The map now comes right behind the times: page 1 comms and times, page 2 the map, page 3 fuel, codes and package, page 4 other packages, threats and intel. In the plain F-14B, the positions you enter by hand go on an extra page when page 1 has no room for them; the map then comes behind that page.
+
+## v0.41.862, a map on the kneeboard
+Your kneeboard has a fourth page: a north-up map of the sortie, for every jet. It shows your route with the waypoint numbers of your jet, the bullseye with a bearing line every 30 degrees and range rings, the enemy SAM sites of the mission with their range, the airfields and bigger towns by name, and a scale in nautical miles. A site whose radars are out has no ring.
+The bearings run from map north, like DCS's own radio calls. SQE's on-screen shot calls ("Fox 3, group bullseye ...", and the heading of a bomb release) now do the same; they were magnetic, 6 degrees less on the Caucasus and 4 on Syria.
+
+## v0.41.861, the F-16C's radios start on their channels
+On a runway or hot ramp start the F-16C had the right frequencies, but dialled by hand: the DED showed 251.50 instead of channel 1. The radio script in Settings > DCS Integration, now called **Radio Presets (A-10C, F-16C)**, keys in channel 1 on both radios with the ICP in the first seconds of the flight. A radio you have already changed is left alone, and a cold start is still all yours.
+Press **Update Radio Preset Script** in Settings, then generate the mission.
+
+## v0.41.860, COMM2 starts on your flight
+On a ramp or deck start your COMM2 now stays on CH1, your flight, so you can check in with your wingmen before you call the tower on CH2 yourself. On a cold start SQE touches no radio.
+The script "COMM2 Tower Channel" in Settings > DCS Integration is now called **A-10C Radio Preset** and only serves the A-10C: with the engines running it turns the ARC-210 from MAN to PRST, CH1. An installed copy keeps working as it is. A request left over from an earlier mission is cleared at mission start.
+
+## v0.41.859, a knocked-out SAM site is really out
+A red SAM site at 30 % health or less now stands in the mission without its radars and holds fire, with everything in its group, until it has repaired itself. Before, it could still shoot, while your route might be planned straight through its ring.
+Planning uses that one limit everywhere: routes, fighter stations, tanker and AWACS tracks, escorts and follow-up strikes ignore a site that is out. The threat list, the kneeboard and the map rings leave it out, and the overview shows it as "out of action, under repair".
+
+## v0.41.858, five small fixes
+In low cloud or visibility the ground wind now favours the ILS runway of your own home field. On Syria it used to favour the end without an ILS at Akrotiri, Larnaca, Paphos and Muwaffaq Salti; the Caucasus is unchanged.
+A tanker that waits for the red raids to end no longer launches long after you are home, whatever job you fly, and the relief and standby pairs of its guard no longer appear together with the first pair.
+The JTAC's callsign in DCS now matches your COMMS card: Axeman and the package number, or Axeman 1-1 for package 10 and up.
+In the war behind your sorties, a follow-up strike with its own SEAD escort now uses the success rate measured in DCS, like the other follow-up strikes. The log line for a squadron that changed field gives the right number of hours.
+
+## v0.41.857, no script error box without the DCS patch
+When DCS's MissionScripting.lua is not patched, flights that finish a job or recover no longer throw "attempt to call global SQE_PASSED / SQE_RECOVER" error boxes in the mission. Results still cannot be saved until the file is patched.
+
+## v0.41.856, each flight's own egress time
+The briefing's package table has an EGR column: every flight's own egress time, next to its push and TOT. A strike, SEAD or CAS flight's is its time over its own egress point; a TARCAP, sweep or escort's is when it leaves its station; a support patrol shows "-". The self-test checks that no flight's egress comes before its TOT.
+
+## v0.41.855, F-14 stored alignment
+Your own F-14 has the stored INS alignment option set again, so on a ramp or deck cold start you can use the quick stored-heading alignment instead of the full one. AI F-14s are unchanged.
+
 ## v0.41.854, fresh screenshots
 The README screenshots are rendered again from this version. A new one, `docs/images/sortie.png`, shows the wider sortie drawer open over the Missions page while it waits for DCS.
 

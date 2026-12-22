@@ -180,7 +180,7 @@ def cover_count(state, a) -> int:
     from . import threatmap as tm
     n = 0
     for s in state.assets.values():
-        if s.kind != AssetKind.SAM or s.destroyed or s.health <= 0.25:
+        if s.kind != AssetKind.SAM or s.sam_out:
             continue
         r = tm.RANGE_NM.get(s.variant, 0)
         if r > 0 and (s is a or math.hypot(s.x - a.x, s.y - a.y) <= r * NM):

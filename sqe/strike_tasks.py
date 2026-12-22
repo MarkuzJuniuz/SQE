@@ -142,7 +142,7 @@ class StrikeTasks:
         gsite_ = obj_.target_id
         if fol_:
             from .war import after_sites, site_blind_today
-            live_ = [x for x in after_sites(obj_) if x in self.state.assets and not self.state.assets[x].destroyed]
+            live_ = [x for x in after_sites(obj_) if x in self.state.assets and not self.state.assets[x].sam_out]
             gsite_ = next((x for x in live_ if not site_blind_today(self.state, x)), live_[0] if live_ else "")
         air_only_ = (not fol_) and obj_.type in (ObjectiveType.STRIKE, ObjectiveType.CAS) and f.role in (Role.STRIKE, Role.CAS) and (obj_.aim != "STANDOFF" or not any(getattr(x_, "kit", "") for x_ in package.flights))      # v0.41.203: the fighters-clear gate on its own; S60: a stand-off EWR strike a person flies (no kit flight, plain GBUs) keeps it
         if (not f.tag and ((obj_.type == ObjectiveType.DEAD and obj_.aim not in SEAD_AIMS) or fol_ or air_only_) and gsite_ and tot_s is not None
@@ -332,7 +332,7 @@ class StrikeTasks:
         tga_ = st.assets[tid]
         um_ = tm.umbrella_site(st, tga_)
         skip = tm.cluster_ids(tga_) | ({um_.id} if um_ else set())
-        sams = [a for a in st.assets.values() if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.destroyed and a.health > 0.25
+        sams = [a for a in st.assets.values() if a.kind == AssetKind.SAM and a.variant in AVOID_NM and not a.sam_out
                 and not getattr(a, "suppressed", False) and a.id not in skip]
         jn = max(8.0, min(JSOW_LAUNCH_NM, geom.d / NM * 0.8 - 6))
         def slack(deg):
@@ -364,7 +364,7 @@ class StrikeTasks:
         t, out = self.state.assets[tid], []
         for aid, g in self.groups_by_asset.items():
             a = self.state.assets.get(aid)
-            if a is None or aid == tid or a.variant not in TOR_VARIANTS or a.destroyed:
+            if a is None or aid == tid or a.variant not in TOR_VARIANTS or a.sam_out:
                 continue
             near = dist(a.x, a.y, t.x, t.y) <= TOR_COVER_KM * 1000
             if not near and leg and len(leg) >= 2:

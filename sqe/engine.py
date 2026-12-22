@@ -928,7 +928,7 @@ class Session(Merging, SeadTiming):
             if mode == "clear":
                 continue
             pkg = Package.from_dict(pd)
-            wx = W.for_package(st, mode, pack, pkg.start, bool(getattr(self.settings, 'ils_low_vis', True)))
+            wx = W.for_package(st, mode, pack, pkg, bool(getattr(self.settings, 'ils_low_vis', True)))
             res = W.assess(wx, pkg.objective.type.value, pkg.flights, self.loadouts, AIRCRAFT)
             ex["wx"] = wx.to_dict()
             if res["notes"]:

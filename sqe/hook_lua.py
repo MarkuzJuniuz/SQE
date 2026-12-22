@@ -4,6 +4,9 @@ LUA_HOOK = r'''
 if not (io and lfs) then
   env.warning("SQE: io/lfs are sanitized; patch Scripts/MissionScripting.lua (SQE Settings has a helper)")
   trigger.action.outText("SQE: results cannot be saved (MissionScripting.lua not patched)", 30)
+  -- waypoint scripts of the mission call these two globals: without the stubs each call is a "attempt to call global (a nil value)" error box
+  function SQE_PASSED(gname) end
+  function SQE_RECOVER(gname) end
   return
 end
 local DIR = lfs.writedir() .. "SQE"
@@ -18,7 +21,6 @@ local AITEST = __AITEST__            -- all-AI test: nobody sits in a flight, so
 local CALLS = { __CALLS__ }
 local UFLT = { __UFLT__ }
 local SAMNUM = { __SAMNUM__ }      -- S184: { part of a DCS type name, the SA number as spoken }, first match wins: the system in a MAGNUM call
-local MAGVAR = __MAGVAR__          -- S184: the theatre's magnetic variation, degrees east: bullseye bearings are magnetic (brevity: BULLSEYE)
 local BTGT = { __BTGT__ }            -- S149: unit name -> the target point of a striker (bomb) flight; a bomb leaving farther than BOMB_FAR_M from it is a jettison, not a release
 local BOMB_FAR_M = __BOMBFAR__ * 1000
 local ENEMYAIR = { __ENEMYAIR__ }
@@ -281,13 +283,14 @@ end
 -- S184: the shot call by the book. Air Control Communication (ATP 3-52.4, 2024): "Fighters should communicate GROUP BULLSEYE, altitude, and HOSTILE in the
 -- shot transmission", example "RAPTOR 1, FOX 3 LEAD GROUP BULLSEYE 1-2-5/27, TWENTY-NINE THOUSAND, HOSTILE."; SEAD example "STORM 2, MAGNUM ELEVEN
 -- BULLSEYE 3-6-0/32." (the system by its SA number). Brevity (ATP 1-02.1, 2023): BULLSEYE = bearing (magnetic) and range (nautical miles).
+-- SHOTCALLNORTH (XO 2026-12-18 "follow DCS"): the book says magnetic, DCS's own radio calls run from map north, and so do these.
 -- The bearing is spoken digit by digit. SQE has no group names (LEAD, WEST ...): the call says "group". Anything missing: the plain word.
 local function bullseyeOf(p)
   local ok, ref = pcall(function() return coalition.getMainRefPoint(coalition.side.BLUE) end)
   if not ok or not ref then return nil end
   local dx = p.x - ref.x
   local dz = p.z - ref.z
-  local bearing = math.deg(math.atan2(dz, dx)) - MAGVAR
+  local bearing = math.deg(math.atan2(dz, dx))
   bearing = math.floor(bearing + 0.5) % 360
   if bearing == 0 then bearing = 360 end
   local range_nm = math.floor(math.sqrt(dx * dx + dz * dz) / 1852 + 0.5)
@@ -295,10 +298,10 @@ local function bullseyeOf(p)
   return "bullseye " .. string.sub(digits, 1, 1) .. "-" .. string.sub(digits, 2, 2) .. "-" .. string.sub(digits, 3, 3) .. "/" .. range_nm
 end
 -- S190 (XO 2026-11-24): "Bombs away" by the brevity manual. ATP 1-02.1 (25 April 2025): "[number, weapon type] AWAY ... At minimum, number or weapon type required. NOTE: Include
--- launch location in BULLSEYE format and weapons track direction when appropriate." The call says the launch location (the shooter's bullseye) and the weapon's track as a magnetic
+-- launch location in BULLSEYE format and weapons track direction when appropriate." The call says the launch location (the shooter's bullseye) and the weapon's track as a map
 -- heading, digit by digit ("heading 2-7-0"): the weapon's own velocity at the release, else the line from the shooter to the weapon's target. Anything missing: what is known, else the plain word.
 local function headingWord(dx, dz)
-  local heading = math.deg(math.atan2(dz, dx)) - MAGVAR
+  local heading = math.deg(math.atan2(dz, dx))
   heading = math.floor(heading + 0.5) % 360
   if heading == 0 then heading = 360 end
   local digits = string.format("%03d", heading)
@@ -1035,23 +1038,46 @@ function tryCall(i, c, now)
   end
   said[i] = true; say(c.text, c.you)
 end
+do                                                 -- a block of its own: Lua allows 200 local variables in the main script, and the hook is close to that
 local HITL = { "I'm hit.", "I've taken a hit.", "Taking damage.", "I'm hit, checking my systems.", "Hit, I'm hit." }
 local DOWNL = { "Mayday, mayday, ejecting.", "Mayday, I'm going down.", "Punching out, punching out.", "I'm hit bad, ejecting.", "Mayday, mayday, mayday, going down." }
+-- MAYDAYLATE (XO 2026-12-21: "there are times that they won't be able to say their maydays, at least until they're already on their choots"):
+-- a pilot who goes down is sometimes too busy or too hurt to call. If he ejects he calls from the parachute instead; if he does not, nobody hears him.
+local DOWN_SILENT = 1 / 3                          -- share of downed pilots with no time for a call in the jet (judgment call)
+local CHUTE_MIN_S, CHUTE_MAX_S = 6, 12             -- seconds from the ejection to the call from the parachute (judgment call)
+local HIT_HOLD_S = 3                             -- a hit is called this much later, and not at all by a pilot who went down in that time. Measured (71 shot down, 2026-12-21): the AI ejects 0.0, 1.0 or 2.0 s after the hit that kills
+local CHUTEL = { "Mayday, mayday, I'm in the chute.", "Good chute. Mayday, mayday.", "I'm out, I'm in the chute." }
 local SUPL = { "I'm hit, breaking off.", "Taking damage, leaving the track.", "I'm hit." }
 local function pick(t) return t[math.random(#t)] end
 local downSaid = {}
+local downSilent = {}                     -- unit name -> true: went down without a call, and has not called from the parachute yet
 dmgCall = function(n, kind)               -- kind "hit" | "down": a blue aircraft calls its own damage, from a short random list ("*" before a label: tanker / AWACS)
   local lab = DMGL[n]
   if not DMG_ON or not lab or n == PLAYER then return end
   local sup = string.sub(lab, 1, 1) == "*"
   if sup then lab = string.sub(lab, 2) end
   if kind == "down" then
-    if downSaid[n] then return end
-    downSaid[n] = true
-    sayBy(lab, lab .. ": " .. pick(DOWNL))          -- S261: your wingman on your flight's frequency, anyone else on the AWACS one
+    if not downSaid[n] then
+      downSaid[n] = true                            -- decided once per aircraft, on its first event (hit and dead, crash, or ejection)
+      if sup or math.random() >= DOWN_SILENT then   -- never a tanker or AWACS: its loss is news you need
+        sayBy(lab, lab .. ": " .. pick(DOWNL))      -- S261: your wingman on your flight's frequency, anyone else on the AWACS one
+      else
+        downSilent[n] = true
+      end
+    end
+    if downSilent[n] and ejected[n] then            -- the ejection may come with the first event or after it
+      downSilent[n] = nil                           -- once: a second crew member's ejection adds no second call
+      local wait_s = CHUTE_MIN_S + (CHUTE_MAX_S - CHUTE_MIN_S) * math.random()
+      timer.scheduleFunction(function()
+        pcall(sayBy, lab, lab .. ": " .. pick(CHUTEL))
+      end, nil, timer.getTime() + wait_s)
+    end
   elseif throttle("dmg:" .. n, 60) then
-    sayBy(lab, lab .. ": " .. pick(sup and SUPL or HITL))
+    timer.scheduleFunction(function()
+      if not downSaid[n] then pcall(sayBy, lab, lab .. ": " .. pick(sup and SUPL or HITL)) end
+    end, nil, timer.getTime() + HIT_HOLD_S)
   end
+end
 end
 
 pcall(function() math.randomseed(math.floor(timer.getAbsTime())) end)

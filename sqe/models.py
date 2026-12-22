@@ -112,6 +112,9 @@ class Squadron:
         """S22: the jets the squadron HAS (ready + in refit + resting + held replacements). GUI tables only; the war and planners read `available`."""
         return self.available + len(self.refit) + self.reserve + self.held
 
+DOWN_HEALTH = 0.30            # v0.41.145: a depot, fuel farm, SAM site or garrison at or under this health counts as down (not offered as a target, no longer gates; SAMDOWN: a SAM site cannot shoot)
+
+
 @dataclass
 class EnemyAsset:
     id: str
@@ -137,6 +140,12 @@ class EnemyAsset:
     @property
     def destroyed(self) -> bool:
         return self.health <= 0.05
+
+    @property
+    def sam_out(self) -> bool:
+        """SAMDOWN (XO 2026-12-16): a red SAM site at or under DOWN_HEALTH is really out, until it has repaired itself: it stands in the mission but cannot shoot, and routes, stations
+        and gates ignore it. A destroyed one is out too; `suppressed` is its own thing. Not for blue's batteries: those go by their parts (`battery_parts.can_fire`)."""
+        return self.kind == AssetKind.SAM and self.health <= DOWN_HEALTH
 
 
 @dataclass

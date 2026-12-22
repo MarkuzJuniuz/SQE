@@ -15,6 +15,10 @@
 --                 the flight), then the channel knob one step up (CH2). It is touched only while it is still on that untouched 133.000 (or on CH1).
 --                 On a runway start (A10PRST-RUNWAY) the request asks for CH1 (both frequencies the same): only the switch to PRST, no channel step.
 --
+-- VIPERPRESET (XO 2026-12-16): today's missions ask for CH1 only (both frequencies the same), with engines running. The F-16C then starts with the right numbers dialled
+-- by hand (the DED shows 251.50, not 1), so both radios are put on preset 1 with the ICP: COM1, 1, ENTR, RTN, then COM2, 1, ENTR, RTN. The request's third number is
+-- COMM1's CH1. A radio that already shows a preset, or stands on another frequency, is left as it is.
+--
 -- HOW TO INSTALL: SQE does it for you (Settings > DCS integration > COMM2 Tower Channel). By hand: copy THIS file to Saved Games\DCS\Scripts\sqe_radio_export.lua and add
 -- at the END of Saved Games\DCS\Scripts\Export.lua (create it if it does not exist; this file chains the previous export functions instead of replacing them):
 --   --[[SQE RADIO EXPORT]]dofile(lfs.writedir() .. [[Scripts\sqe_radio_export.lua]])
@@ -38,6 +42,20 @@ local JETS = {
     { device = 17, command = 3004, value = 1.0, release = 0.0 },     -- 2
     { device = 17, command = 3016, value = 1.0, release = 0.0 },     -- ENTR
     { device = 17, command = 3032, value = -1.0, release = 0.0 },    -- RTN
+  }, ch1_panels = {
+    -- both radios on preset 1; the label is the name of the line on the DED that shows the preset's number or the frequency
+    { name = "COMM1", radio = 36, label = "Selected UHF Frequency", presses = {
+      { device = 17, command = 3012, value = 1.0, release = 0.0 },   -- COM1
+      { device = 17, command = 3003, value = 1.0, release = 0.0 },   -- 1
+      { device = 17, command = 3016, value = 1.0, release = 0.0 },   -- ENTR
+      { device = 17, command = 3032, value = -1.0, release = 0.0 },  -- RTN
+    } },
+    { name = "COMM2", radio = 38, label = "Selected VHF Frequency", presses = {
+      { device = 17, command = 3013, value = 1.0, release = 0.0 },   -- COM2
+      { device = 17, command = 3003, value = 1.0, release = 0.0 },   -- 1
+      { device = 17, command = 3016, value = 1.0, release = 0.0 },   -- ENTR
+      { device = 17, command = 3032, value = -1.0, release = 0.0 },  -- RTN
+    } },
   } },
   -- ARC-210 (device 55); rig probe 2026-12-09: master switch arg 551, MAN = 0.3 and PRST = 0.2 on the secondary switch (Button_44), the channel knob (Button_27) +0.1 = one up
   ["A-10C_2"] = { radio = 55, power_arg = 551, start_hz = 133000000, settle = 12, ch1_presses = 1, presses = {
@@ -54,6 +72,7 @@ local CHECK_AFTER_S = 2           -- after the last press, look at the frequency
 local SAME_HZ = 5000              -- two frequencies closer than this count as the same
 local RETRY_S = 10                -- the radio still on CH1 after the presses (the panel not working yet on a cold start): try again this much later
 local TRIES_MAX = 12              -- ...at most this many times in all
+local PANEL_TRIES_MAX = 3         -- a radio that still shows a frequency after the keys: at most this many times in all
 local WAIT_NOTE_S = 60            -- while COMM2 has no power, a line in the log this often
 
 local state = {}
@@ -63,7 +82,7 @@ local previous_after_frame = LuaExportAfterNextFrame
 
 local function reset()
   state = { next_poll = 0, done = false, powered_at = nil, presses = nil, step = 0, due = 0, held = nil, check_at = nil, request = nil, log_started = false,
-            tries = 0, retry_at = nil, wait_note_at = 0, press_limit = 0 }
+            tries = 0, retry_at = nil, wait_note_at = 0, press_limit = 0, press_list = nil, panel = 1, panel_tries = 0 }
 end
 reset()
 
@@ -105,7 +124,9 @@ local function find_request(jet_type)
     for line in string.gmatch(text, "[^\r\n]+") do
       local kind, flight_hz, tower_hz = string.match(line, "^SQERADIO|([^|]+)|(%d+)|(%d+)")
       if kind == jet_type then
-        return { path = path, flight_hz = tonumber(flight_hz), tower_hz = tonumber(tower_hz) }
+        -- the third number (VIPERPRESET): COMM1's CH1; older missions have none
+        local comm1_hz = string.match(line, "^SQERADIO|[^|]+|%d+|%d+|(%d+)")
+        return { path = path, flight_hz = tonumber(flight_hz), tower_hz = tonumber(tower_hz), comm1_hz = tonumber(comm1_hz or "") }
       end
     end
   end
@@ -144,6 +165,18 @@ local function page_shown(words)
   return false
 end
 
+-- what the line with this label shows on the cockpit displays ("1" or "251.50"), or nil
+local function shown_at(label)
+  for number = 0, LAST_INDICATION do
+    local ok, text = pcall(list_indication, number)
+    if ok and type(text) == "string" then
+      local value = string.match(text, label .. "[\r\n]+([^\r\n]*)")
+      if value then return (string.gsub(value, "%s", "")) end
+    end
+  end
+  return nil
+end
+
 local function same(a, b)
   return math.abs(a - b) < SAME_HZ
 end
@@ -172,7 +205,7 @@ local function press(item, value)
 end
 
 -- the presses, one at a time: down, (hold), up, (gap), the next one
-local function run_presses(now, jet)
+local function run_presses(now)
   if now < state.due then return end
   if state.held then
     press(state.held, state.held.release)
@@ -182,7 +215,7 @@ local function run_presses(now, jet)
   end
   state.step = state.step + 1
   local item = nil
-  if state.step <= state.press_limit then item = jet.presses[state.step] end
+  if state.step <= state.press_limit then item = state.press_list[state.step] end
   if not item then
     state.presses = nil
     state.check_at = now + CHECK_AFTER_S
@@ -200,6 +233,45 @@ local function run_presses(now, jet)
   end
 end
 
+-- the radios of a jet with ch1_panels (the F-16C), one after the other: preset 1 on each (VIPERPRESET)
+local function tick_panels(now, jet)
+  if not page_shown(jet.page) then return end
+  local panel = jet.ch1_panels[state.panel]
+  if not panel then
+    finish("CH1 asked: done")
+    return
+  end
+  local wanted_hz = state.request.flight_hz
+  if panel.name == "COMM1" then wanted_hz = state.request.comm1_hz end
+  local shown = shown_at(panel.label) or ""
+  local preset = string.match(shown, "^%d%d?$")
+  local hz = radio_hz({ radio = panel.radio }) or 0
+  local result = nil
+  if preset == "1" then
+    result = "on CH1"
+  elseif preset then
+    result = "on preset " .. preset .. ": left as it is"
+  elseif not wanted_hz then
+    result = "not in the request: left as it is"
+  elseif not same(hz, wanted_hz) then
+    result = string.format("on %.3f MHz, not CH1's %.3f: left as it is", hz / 1e6, wanted_hz / 1e6)
+  elseif state.panel_tries >= PANEL_TRIES_MAX then
+    result = "NOT on CH1, the DED shows " .. shown
+  end
+  if result then
+    log(panel.name .. " " .. result)
+    state.panel = state.panel + 1
+    state.panel_tries = 0
+    return
+  end
+  state.panel_tries = state.panel_tries + 1
+  state.press_list = panel.presses
+  state.press_limit = #panel.presses
+  state.presses = true
+  state.step = 0
+  state.due = now
+end
+
 local function tick()
   local now = LoGetModelTime() or 0
   if state.done then return end
@@ -208,7 +280,7 @@ local function tick()
   local jet = JETS[tostring(me.Name)]
   if not jet then return end
   if state.presses then
-    run_presses(now, jet)
+    run_presses(now)
     return
   end
   if now < state.next_poll then return end
@@ -217,6 +289,10 @@ local function tick()
   if state.check_at then
     if now < state.check_at then return end
     state.check_at = nil
+    if jet.ch1_panels and asked_channel() == "CH1" then
+      tick_panels(now, jet)
+      return
+    end
     local hz = radio_hz(jet) or 0
     if same(hz, state.request.tower_hz) then
       finish(string.format("COMM2 on %s: %.3f MHz", asked_channel(), hz / 1e6))
@@ -238,8 +314,9 @@ local function tick()
     if not state.request then return end
     log(string.format("request: %s, flight %.3f, tower %.3f", tostring(me.Name), state.request.flight_hz / 1e6, state.request.tower_hz / 1e6))
     -- how many presses: all of them for CH2; for CH1 only the jet's ch1_presses
+    state.press_list = jet.presses
     state.press_limit = #jet.presses
-    if asked_channel() == "CH1" then
+    if asked_channel() == "CH1" and not jet.ch1_panels then
       state.press_limit = jet.ch1_presses or 0
       if state.press_limit == 0 then
         finish("CH1 asked: nothing to do in this jet")
@@ -263,6 +340,10 @@ local function tick()
   local settle = POWER_SETTLE_S
   if jet.settle then settle = jet.settle end
   if now - state.powered_at < settle then return end
+  if jet.ch1_panels and asked_channel() == "CH1" then
+    tick_panels(now, jet)
+    return
+  end
   -- on the jet's own start frequency the radio is not on a preset yet (the A-10C's MAN 133.000), even if the asked channel has the same number
   local on_start = jet.start_hz and same(hz, jet.start_hz)
   if same(hz, state.request.tower_hz) and not on_start then

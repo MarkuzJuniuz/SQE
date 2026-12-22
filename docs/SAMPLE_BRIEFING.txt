@@ -1,81 +1,74 @@
 1. SITUATION
-12 JUN 2006. Operation IRON TIDE, day 1. Holding.
+12 JUN 2001. Operation LEVANT HORIZON, day 1. Offensive.
 
-The front is not moving. Our ground force at the contested sector is not yet strong enough to attack; close air support and supply strikes decide the next move.
+Our ground force at the front outweighs Syria's here, and the air campaign is keeping it that way.
 
-The front: stage 1 of 3, next objective Sukhumi
-Bases: Sukhumi (next), Gudauta (enemy), Sochi (enemy)
-Sukhumi - Senaki 2/4: Coalition 2 battalions against Russia's 6 battalions (losing)
+The front: stage 1 of 2, next objective Bassel Al-Assad
+Bases: Bassel Al-Assad (next), Rene Mouawad (enemy)
+Bassel Al-Assad - Hatay 2/4: Coalition 6 battalions against Syria's 2 battalions (holding)
 Coalition Force Index: 100% (good)
-Russia Force Index: 100% (good)
+Syria Force Index: 100% (good)
+Syria supply collapse: distant
+Lutorin Works: all operational
 Coalition air defence: 100% of sites operational
-Russia air defence: 100% of sites operational
+Syria air defence: 86% of sites operational
 
-Commander's intent: The air-defence network leans on Beslan SA-11 site. Kill it and the corridor opens for every package behind you.  -- Cdr. Ito (CAG)
+Commander's intent: Strike Bassel al-Assad Fuel Farm hard and fast. Command wants it out of the war before the next wave.  -- Cdr. Nakamura (Air Boss)
 
 Threats near the target:
-  - SA-11 Gadfly (~18 nm), 0 nm from target
-  - SA-3 Goa (~13 nm), 6 nm from target
-  - SA-6 Gainful (~13 nm), 12 nm from target
-  - SA-2 Guideline (~25 nm), 35 nm from target
-  - SA-3 Goa (~13 nm), 36 nm from target
-  - AAA (~3 nm), 39 nm from target
-  - Early-warning radar, 40 nm from target
-  - SA-11 Gadfly (~18 nm), 55 nm from target
+  - SA-3 Goa (~15 nm), 5 nm from target
+  - SA-2 Guideline (~26 nm), 6 nm from target
+  - Early-warning radar, 6 nm from target
+  - SA-6 Gainful (~16 nm), 13 nm from target
+  - SA-8 Gecko (~7 nm), 24 nm from target
+  - AAA (~3 nm), 35 nm from target
+  - SA-2 Guideline (~26 nm), 38 nm from target
+  - SA-3 Goa (~15 nm), 39 nm from target
 
-Expect about 4 hostile fighters to contest the target; command is committing enough fighters to answer them.
+Expect about 8 hostile fighters to contest the target; command is committing enough fighters to answer them.
 Weather: clear skies, unrestricted visibility.
 
-Standoff DEAD. This site is, or sits under, a long-range SAM, so it is one package: two HARM flights and a JSOW flight go in together. The first HARM flight takes the long-range radars, the second takes the Tors that cover the site, in the same salvo, so the Tors are busy with HARMs when the JSOWs arrive. The JSOW flight comes in on its own axis, about 30 degrees off the HARM shooters', and releases its AGM-154As on the radars, the launchers and the Tors from stand-off range. Nobody flies into the long-range SAM's reach: release, then back out the way you came. Out of HARMs or JSOWs, go home.
-Intelligence puts the chance of suppressing the radars at about 80%.
-
-You are the Standoff DEAD flight. A radar that keeps tracking is the HARMs' kill; one that shuts down to dodge them is still where it was last seen, and that is where your JSOWs land, with the rest on the launchers and the Tors.
-
-Intelligence: Reported enemy patrol: a pair of Su-27 from Mozdok, 34 nm NW of the target, 1000-1200.
-
-QRA (quick reaction alert): Scramble 1 (Su-27, Mozdok). Each is ordered up by the mission's triggers when a raid or a threat comes inside its reach; the debrief reports when each was ordered and how long it took to get airborne.
+QRA (quick reaction alert): Scramble 1 (MiG-29A, Bassel Al-Assad); Scramble 2 (MiG-21Bis, Hama); Scramble 3 (MiG-23MLD, Abu al-Duhur); Scramble 4 (MiG-21Bis, Shayrat). Each is ordered up by the mission's triggers when a raid or a threat comes inside its reach; the debrief reports when each was ordered and how long it took to get airborne.
 
 2. MISSION
-Standoff DEAD: destroy Beslan SA-11 site.
-Target position N43°10.244' E044°45.916', bearing 058 degrees, 134 nm from Senaki-Kolkhi AB. Beslan SA-11 site stands at 100% strength.
-You are Viper 2-1, lead of 4x F-16C Viper, tasked as Standoff DEAD.
-Your task: Standoff DEAD: AGM-154A on the site's radars, launchers and covering Tors, on the HARM salvo's time; stand-off release, then home.
+Strike Bassel al-Assad Fuel Farm (with a SEAD escort).
+Target position N35°23.161' E036°03.756', bearing 164 degrees, 102 nm from Incirlik AB. Bassel al-Assad Fuel Farm is intact.
+You are Viper 4-1, lead of 2x F-16C Viper, tasked as STRIKE.
+Squadron: 22nd FS 'Stingers', callsign Viper 4, based at Incirlik AB.
+Your task: Strike target.
 
 3. EXECUTION
 Package (push / TOT are staggered: TARCAP first, then SEAD and escorts, then strikers):
-  Python 1       4x F-16C Viper      SEAD     push 10:14:30   TOT 10:25:06
-  Viper 2        4x F-16C Viper      SO DEAD  push 10:14:00   TOT 10:29:00   <- YOU
-  Rattler 1      2x F-16C Viper      SEAD     push 10:14:30   TOT 10:25:05
-  Dodge 1        4x F-15C Eagle      TARCAP   push 10:12:30   TOT 10:23:52
-  Lobo 1         2x F-16C Viper      ESCORT   push 10:14:00   TOT 10:26:23
-  Colt 1         2x F-15C Eagle      HVAACAP   push -   TOT -
-  Colt 2         2x F-15C Eagle      HVAACAP   push -   TOT -
-  Uzi 4          2x F-14B(U) Tomcat  BARCAP   push -   TOT -
+  Viper 4        2x F-16C Viper      STRIKE   push 00:25:00   TOT 00:34:41   EGR 00:39:27   <- YOU
+  Cowboy 6       2x F-16C Viper      SEAD     push 00:24:04   TOT 00:29:36   EGR 00:39:40
+  Enfield 3      4x F-15C Eagle      TARCAP   push 00:21:41   TOT 00:25:15   EGR 00:40:15
+  Python 6       2x F-16C Viper      ESCORT   push 00:21:02   TOT 00:25:14   EGR 00:41:40
+  Colt 1         4x F-15C Eagle      HVAACAP  push -   TOT -   EGR -
+  Venom 2        2x F-16C Viper      HVAACAP  push -   TOT -   EGR -
+  Rattler 5      2x F-16C Viper      BARCAP   push -   TOT -   EGR -
 
 Your timeline (local):
-  Launch    10:06:00
-  Marshal   10:09:39   hold at MSHL, flights stacked 1,000 ft apart
-  PUSH      10:14:00   +/- 30 s
-  TOT       10:29:00   +/- 1 min
-  Egress    10:33:02
-  RTB       10:55:50
+  Launch    00:16:00
+  Marshal   00:22:56   hold at MSHL, flights stacked 1,000 ft apart
+  PUSH      00:25:00   +/- 30 s
+  TOT       00:34:41   +/- 1 min
+  Egress    00:39:27
+  RTB       00:49:50
 
 The rest of the package is airborne and holding at MSHL. Each flight pushes on its own time; be there.
-
-Joint package. Navy flights recover aboard the carrier; Air Force flights recover at their own fields.
 
 4. ADMINISTRATION AND LOGISTICS
 BINGO 2,000 lb   JOKER 3,000 lb
 Recovery: home field, tower on COMM2 CH2
-Divert: Kutaisi AB
-Tanker track is steerpoint TKR. Bullseye is the last steerpoint.
+Divert: Hatay
+The tanker and the bullseye are not waypoints in your jet: see COMMS and the card.
 
 5. COMMAND AND SIGNAL
-COMM1 (UHF): CH1 AWACS 259.500 | CH2 TANKER1 258.500
-COMM2 (VHF): CH1 FLIGHT 128.000 | CH2 ATC 132.000 | CH3 DIVERT 134.000
-IFF Mode 3: 4516    Laser code: 1687
-Bullseye: N42°08.443' E042°27.280'
-AWACS: its calls reach you only while a radio is tuned to 259.500 MHz.
-Link 16: your wing are members, the other Link 16 flights of your package are donors (the AWACS is not on the net). Station numbers (STN) are on your kneeboard.
+COMM1 (UHF): CH1 AWACS 350.000 | CH2 TANKER1 382.000
+COMM2 (VHF): CH1 FLIGHT 136.500 | CH2 ATC 122.100 | CH3 DIVERT 128.500
+IFF Mode 3: 4101    Laser code: 1688
+Bullseye: N36°24.046' E035°09.799'
+Tanker Arco: TACAN 79X, 382.000 MHz (COMM1 CH2), 22,000 ft, 350 kt.
+AWACS: its calls reach you only while a radio is tuned to 350.000 MHz.
 
-Generated by Squadron Campaign Engine (SQE) v0.41.421. Created by MarkuzJuniuz. THIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA.
+Generated by Squadron Campaign Engine (SQE) v0.41.868. Created by MarkuzJuniuz. THIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA.

@@ -24,7 +24,7 @@ Pure planning and bookkeeping, no pydcs. Positions are DCS metres (x north, y ea
 """
 from __future__ import annotations
 import math
-from .models import AssetKind, EnemyAsset
+from .models import DOWN_HEALTH, AssetKind, EnemyAsset
 from .words import strength_word
 from . import fraction, story
 from . import clock
@@ -51,7 +51,6 @@ def is_supply(a) -> bool:
     """A fuel farm or depot that counts for the Force Index. S111: the works of a theatre pack (`works.py`, `wks_` ids) are depot assets for the planner but not supply sites."""
     return a.kind in SUPPLY_KINDS and not a.id.startswith("wks_")
 BREAK_RATIO = 0.30            # v0.41.145 (XO 2026-10-27, never hunt the last unit): a side whose force in a sector is under this share of the other's has lost the sector tonight (it withdraws); nobody has to be destroyed
-DOWN_HEALTH = 0.30            # v0.41.145: a depot, fuel farm, SAM site or garrison at or under this health counts as down (not offered as a target, no longer gates)
 AIR_EFFECT = 0.6              # share of a visible column's losses that its zone's strength takes (the column is only the lead element)
 FRONT_CAP = 20.0               # S83: the most strength (points) a side loses in one sector from a scenery front battle in one mission, both sides alike (judgment call: tune after a flown test)
 BLUE_LOSS = 40.0              # blue strength lost when the whole friendly task force at the JTAC is destroyed
@@ -1363,7 +1362,8 @@ def _settle(state, sq, dist_m: float) -> str:
         return ""
     n = FALL_MOVE_TURNS[0] if dist_m / 1000.0 < FALL_MOVE_NEAR_KM else FALL_MOVE_TURNS[1]
     sq.reserve, sq.available, sq.rest_days, sq.move_days, sq.move_until = sq.available, 0, 0, 0, state.turn + n
-    return f"; back in the line in {n * 2} hours"
+    hours = n * clock.TURN_MIN // 60
+    return f"; back in the line in {hours} hours"
 
 
 def return_squadrons(state, bid: str) -> list:

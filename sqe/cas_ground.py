@@ -13,6 +13,7 @@ from dcs import action, condition, mapping, planes, task, triggers
 from dcs.point import PointAction
 from dcs.translation import String
 
+from . import callsigns
 from . import ground
 from . import seacheck as seac
 from . import threatmap as tm
@@ -332,7 +333,8 @@ class CasGround:
         jt = self.m.vehicle_group(self.usa, f"Axeman {package.number}-1", _UN.Hummer, mapping.Point(jx, jy, self.t), heading=(int(brg) + 180) % 360, group_size=1)
         jt.units[0].name = f"JTAC-{package.id}"
         p0 = jt.points[0]
-        fac_task = task.FAC(callsign=1, modulation=task.Modulation.AM, number=1)
+        # the group's name keeps the package number (the builder finds the task force by it); what he says on the radio is the task's number
+        fac_task = task.FAC(callsign=callsigns.JTAC["Axeman"], modulation=task.Modulation.AM, number=callsigns.jtac_number(package.number))
         fac_task.params["frequency"] = int(round(plan.freq("JTAC") * 1e6))      # whole Hz, set here: pydcs takes MHz and would turn 268.5 into a fraction
         p0.tasks.append(fac_task)
         # S80 (XO 2026-11-14): the JTAC is a real vehicle of the company, not magic: visible and mortal. If it dies, the flight loses its controller.

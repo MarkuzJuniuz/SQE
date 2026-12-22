@@ -162,7 +162,7 @@ class SupportCaps:
                 callsigns.apply(grp, s.label, callsigns.SUPPORT_FLIGHT_NO, callsigns.AWACS); grp.units[0].name = f"{s.label} 1-1"
                 # S262: pydcs puts the plan frequency in a Set Frequency task and leaves the group's own field at the type's default; the Editor and readers of the .miz show that field
                 grp.set_frequency(freq)
-                self._hvaa_groups.append(grp.name)             # S176b
+                self._hvaa_groups.append(blue_commit.hvaa_row(grp))             # S176b
                 self._support_lbl[grp.units[0].name] = s.label.upper()
                 self._support_units[BY_CLASS_.get(s.dcs_class, s.slot)] = grp.units[0].name
                 awacs_unit = grp.units[0]
@@ -204,7 +204,7 @@ class SupportCaps:
                 callsigns.apply(grp, s.label, callsigns.SUPPORT_FLIGHT_NO, callsigns.TANKER); grp.units[0].name = f"{s.label} 1-1"
                 # S262: the group's own frequency field matches the plan (it was the type's default, 251 MHz for the S-3B; the Set Frequency task already switched it in flight)
                 grp.set_frequency(freq)
-                self._hvaa_groups.append(grp.name)             # S176b
+                self._hvaa_groups.append(blue_commit.hvaa_row(grp))             # S176b
                 self._support_lbl[grp.units[0].name] = s.label.upper()
                 self._support_units[BY_CLASS_.get(s.dcs_class, s.slot)] = grp.units[0].name
                 if fwd is None and late_fwd is not None and not s.from_carrier:
@@ -239,10 +239,12 @@ class SupportCaps:
             window_end = max(arrivals) + LATE_TANKER_EGRESS_S
         else:
             window_end = float(getattr(self, "_last_striker_s", None) or 0.0) + LATE_TANKER_EGRESS_S
-        exit_s = getattr(self, "_exit_s", None)
+        exit_s = getattr(self, "_exit_s", None)              # when a station flight leaves its station
+        if exit_s is None:
+            exit_s = self._p_times[1]                        # LATETANKER: any other job: the planned landing
         for entry in late:
             entry["t"] = int(window_end + entry["transit_s"])
-            entry["flown"] = exit_s is None or entry["t"] <= float(exit_s) + LATE_TANKER_LIMIT_S
+            entry["flown"] = entry["t"] <= float(exit_s) + LATE_TANKER_LIMIT_S
             intel_count = len(self._red_intel)
             if entry["flown"]:
                 self._red_intel.append("%s launches after the raid is over: on station about %s (it waits on the ground while red raids and sweeps are in the air)." % (entry["label"], clock(entry["t"])))

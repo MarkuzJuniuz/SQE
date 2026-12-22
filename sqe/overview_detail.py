@@ -113,7 +113,13 @@ def air_defence_rows(state) -> list:
     out = []
     for a in sorted(state.assets.values(), key=_asset_name):
         if a.kind in (AssetKind.SAM, AssetKind.EWR):
-            st_ = "destroyed" if a.destroyed else ("radars blinded today" if getattr(a, "suppressed", False) else "operational")
+            st_ = "operational"
+            if a.destroyed:
+                st_ = "destroyed"
+            elif a.sam_out:
+                st_ = "out of action, under repair"        # SAMDOWN
+            elif getattr(a, "suppressed", False):
+                st_ = "radars blinded today"
             out.append((story.enemy(state), a.name, a.variant or a.kind.value, round(100 * a.health), st_))
     for a in sorted((getattr(state, "blue_sams", None) or {}).values(), key=_asset_name):
         status = "operational"

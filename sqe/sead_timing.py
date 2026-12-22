@@ -142,7 +142,7 @@ class SeadTiming:
         from .war import after_sites
         st = self.state
         have = {p.objective.target_id for p in pkgs if p.objective.type == ObjectiveType.DEAD and p.objective.aim in SEAD_AIMS}
-        keep = [p for p in pkgs if all(x in have or st.assets.get(x) is None or st.assets[x].destroyed for x in after_sites(p.objective))]
+        keep = [p for p in pkgs if all(x in have or st.assets.get(x) is None or st.assets[x].sam_out for x in after_sites(p.objective))]
         if len(keep) == len(pkgs):
             return pkgs
         for p in pkgs:

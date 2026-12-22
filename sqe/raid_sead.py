@@ -86,7 +86,7 @@ class RaidSead:
         best = []
         for a in self.state.assets.values():
             rng = tm.RANGE_NM.get(a.variant, 0)
-            if a.kind != AssetKind.SAM or a.destroyed or a.health <= 0.25 or rng < 12:
+            if a.kind != AssetKind.SAM or a.sam_out or rng < 12:
                 continue
             d_ = dist(a.x, a.y, lp[0], lp[1]) / NM
             if d_ <= rng + 10:

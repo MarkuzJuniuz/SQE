@@ -9,7 +9,7 @@ Five jets are built once (`builds()`, lazy) and read by the missions and .miz ch
 One exception to "structure, never values" (SMOKETGT, XO 2026-12-05): `check_strike_targets` (`--only targets`) checks that every stationary strike's TGT points sit on the
 objects they name in the .miz, for every player strike jet; a correctness bound, not a tunable.
 A second one (TIMEORDER, XO 2026-12-12): times run in ORDER, never checked for their values: routes never go backwards, MSHL <= PUSH <= IP <= TGT <= EGR,
-the briefing's package table and kneeboard page 3 show no TOT before its push. It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
+the briefing's package table and kneeboard page 4 show no TOT before its push (and no EGR before its TOT, FLIGHTEGR). It rides on the waypoint-lock builds (`--only locks` runs it, line `[order]`)."""
 import json
 import os
 import shutil
@@ -493,8 +493,8 @@ def _lock_problems(M, label):
 # ---- time order (TIMEORDER, XO 2026-12-12: "Yes, order only") ----------------------------------------------------------------------------------------------------
 # A second exception to "structure, never values", like SMOKETGT: the ORDER of times, never their values. TOTPUSH (v0.41.850): the briefing's package table showed
 # CAP flights on station before their push in about 1 of 7 rows, and an AI sweep was timed to the wrong point; nothing caught either.
-# The .miz carries times only for the person's own route (AI points have ETA 0), so the AI routes and kneeboard page 3 are read from the build itself:
-# `_order_spy` records, without changing anything, each flight's final route (`_attach_waypoints`) and page 3's lines (`_other_packages`).
+# The .miz carries times only for the person's own route (AI points have ETA 0), so the AI routes and kneeboard page 4 are read from the build itself:
+# `_order_spy` records, without changing anything, each flight's final route (`_attach_waypoints`) and page 4's lines (`_other_packages`).
 ORDER_ROUNDING_S = 2.0          # clock texts are whole seconds and route times floats: a difference this small is rounding, not a fault
 ORDER_NAMES = ("MSHL", "PUSH", "IP", "TGT", "EGR")      # where two of these are on one route, they come in this order
 _order_seen = {"routes": [], "page3": []}
@@ -560,7 +560,7 @@ def _tot_before_push(push_text, tot_text):
 
 
 def _table_rows(z):
-    """[(row text, push text, TOT text)] of the briefing's package table, read from the .miz's own text."""
+    """[(row text, push text, TOT text, EGR text)] of the briefing's package table, read from the .miz's own text (EGR is None on a row without one)."""
     rows = []
     for member in z.namelist():
         if not member.startswith("l10n/") or not member.endswith("dictionary"):
@@ -571,14 +571,17 @@ def _table_rows(z):
                 continue
             push_at = words.index("push")
             tot_at = words.index("TOT")
+            egr_text = None
+            if "EGR" in words and words.index("EGR") + 1 < len(words):
+                egr_text = words[words.index("EGR") + 1]
             if push_at + 1 < len(words) and tot_at + 1 < len(words):
-                rows.append((" ".join(words[:2]), words[push_at + 1], words[tot_at + 1]))
+                rows.append((" ".join(words[:2]), words[push_at + 1], words[tot_at + 1], egr_text))
     return rows
 
 
 def _order_problems(z, routes, page3, label):
     """The time-order rules on one built mission. R: a flight's route times never go backwards. N: MSHL <= PUSH <= IP <= TGT <= EGR and CAP1 <= CAP2 where both
-    are on one route. T: every package-table row with a push has its TOT at or after it. P: the same for kneeboard page 3's lines. -> ([message], routes checked)."""
+    are on one route. T: every package-table row with a push has its TOT at or after it. E: its EGR at or after its TOT. P: the same for kneeboard page 4's lines. -> ([message], routes checked)."""
     bad = []
     for callsign, points in routes:
         for i in range(1, len(points)):
@@ -605,12 +608,15 @@ def _order_problems(z, routes, page3, label):
                 bad.append(f"{label} {callsign}: N, {b} at {first_eta[b]:.0f} s before {a} at {first_eta[a]:.0f} s")
         if "CAP1" in first_eta and "CAP2" in first_eta and first_eta["CAP2"] < first_eta["CAP1"] - ORDER_ROUNDING_S:
             bad.append(f"{label} {callsign}: N, CAP2 before CAP1")
-    for row, push_text, tot_text in _table_rows(z):
+    for row, push_text, tot_text, egr_text in _table_rows(z):
         if _tot_before_push(push_text, tot_text):
             bad.append(f"{label} {row}: T, package table TOT {tot_text} before push {push_text}")
+        # FLIGHTEGR: a flight's own egress is never before its own TOT (the same test: an earlier time before a later one)
+        if egr_text is not None and _tot_before_push(tot_text, egr_text):
+            bad.append(f"{label} {row}: E, package table EGR {egr_text} before TOT {tot_text}")
     for line in page3:
         if _tot_before_push(line.get("push"), line.get("tot")):
-            bad.append(f"{label} {line.get('line')}: P, page 3 TOT {line.get('tot')} before push {line.get('push')}")
+            bad.append(f"{label} {line.get('line')}: P, page 4 TOT {line.get('tot')} before push {line.get('push')}")
     return bad, len(routes)
 
 
@@ -661,7 +667,7 @@ def lock_builds(cases=None):
                         except Exception as e:                           # any other build that raises is a failure of its own, reported by the check
                             _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", e, None))
                             continue
-                        # TIMEORDER: the routes and page 3 lines of the build that made this .miz (the spy resets at each build)
+                        # TIMEORDER: the routes and page 4 lines of the build that made this .miz (the spy resets at each build)
                         seen_now = (list(_order_seen["routes"]), list(_order_seen["page3"]))
                         _lock_built.append((f"{ac} L{lv} {p.objective.type.value}/{p.objective.aim} {'all-AI' if ai else 'player'}", miz, seen_now))
                 advance(s)
@@ -712,7 +718,7 @@ def lock_report(parts):
         order_bad += p[3]
         routes += p[4]
     assert not order_bad, "time order: " + "; ".join(order_bad[:12]) + (f"; ... {len(order_bad) - 12} more" if len(order_bad) > 12 else "")
-    print(f"[order] times run in order (TIMEORDER): {routes} flight routes, every package table and page 3 of the same builds; order only, no values")
+    print(f"[order] times run in order (TIMEORDER): {routes} flight routes, every package table and page 4 of the same builds; order only, no values")
 
 
 def check_waypoint_locks():
@@ -1052,6 +1058,14 @@ def check_strike_targets():
     target_report(parts)
 
 
+def check_kneeboard_notes():
+    """MAPSECOND: page 1's note on where the target's coordinates are names their page and gives no page number: the pages were moved once and the number stayed."""
+    from sqe import kneeboard
+    note = kneeboard._tgt_note({}, True)
+    assert note and not any(letter.isdigit() for letter in note), f"page 1's target note points to a page by number: {note}"
+    print("[kneeboard] the target note names its page without a number")
+
+
 def check_hook_lua():
     """The real built hook compiles and survives hit / eject / dead events under the stub DCS (tools/hook_lua_sim.py). Catches a local declared after the
     code that reads it ("attempt to index global 'DMGL'"). Needs lupa (dev only)."""
@@ -1084,7 +1098,10 @@ def check_hook_lua():
         first = r.split(" | ")[0]
         assert not (first.startswith("EVENT ERRORS") and "global '" in first), (ac, first[:300])
         n += 1
-    print(f"[hook] {n} real hooks compile and run under the stub DCS")
+        # an unpatched MissionScripting.lua (no io / lfs): waypoint scripts still call SQE_PASSED and SQE_RECOVER, so the early return must define them
+        sanitized = hook_lua_sim.run_sanitized(hook)
+        assert sanitized == "SQE_PASSED=function SQE_RECOVER=function", (ac, sanitized[:300])
+    print(f"[hook] {n} real hooks compile and run under the stub DCS, and define their stubs without io / lfs")
 
 
 def _mission_scripts(node, found):
@@ -1193,6 +1210,7 @@ CHECKS = [
     check_waypoint_locks,
     check_strike_targets,
     check_hook_lua,
+    check_kneeboard_notes,
     check_mission_lua,
     check_soak,
 ]
@@ -1201,7 +1219,7 @@ CHECKS = [
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
 GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_dialogs", "check_main_window"],
-          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_mission_lua"]]
+          ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
 
