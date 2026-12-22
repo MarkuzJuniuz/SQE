@@ -3,7 +3,7 @@
 What the war is, what happens each turn, and the rules behind it. For installing and running SQE see `docs/GUIDE.md`
 (section 4 there is the short "how a turn works"); for adding a map see `docs/THEATRES.md`.
 
-Checked against the code as of v0.41.769 (the level tables, the planner, the ground war, the clock and the Syria section rechecked on 2026-11-29; the unflown air fights, the routes home, the divert, fuel and the Syria war figures on 2026-12-03), for both maps (the Caucasus, and Syria in section 10). The mod is still evolving, so things may change (see the last section). Numbers are
+Checked against the code as of v0.41.769 (the level tables, the planner, the ground war, the clock and the Syria section rechecked on 2026-11-29; the unflown air fights, the routes home, the divert, fuel and the Syria war figures on 2026-12-03; the changes up to v0.41.867 on 2026-12-21), for both maps (the Caucasus, and Syria in section 10). The mod is still evolving, so things may change (see the last section). Numbers are
 tuning values in the code and change between versions: where one matters it is named, so you can find it. Several are the author's judgment calls with no public source, and
 where that is the case the code says so next to the number.
 
@@ -210,7 +210,9 @@ about half of a full site's health when it does; a strike with its own SEAD esco
 ### Air defence
 
 Red's SAM sites are **suppressed** (their radars blinded by SEAD) for two turns, then recover, or **destroyed** by DEAD. A
-destroyed site is rebuilt later, at the pace of red's Force Index, and mobile sites move after being hurt. A strike or close air support package that goes
+destroyed site is rebuilt later, at the pace of red's Force Index, and mobile sites move after being hurt. A site at **30% health or less** is out of
+action until it has repaired itself: in your mission it stands there without its radars and holds its fire, routes and patrols are planned as if its ring were not there,
+the maps draw no ring for it, and the Overview says "out of action, under repair". A strike or close air support package that goes
 in behind a SEAD and is resolved by the war (not flown by you) is held if the radars were not suppressed; if it goes in, it damages its target about seven
 times in ten and takes about half of the target's health (measured in DCS test missions). Such packages lose about one jet each to SAMs and ground fire, as in DCS. A **belt** of overlapping long-range
 sites protects what is behind it: a site inside an intact belt cannot be offered as a target until the belt site covering
@@ -438,7 +440,7 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   briefing's intelligence says when. It will often arrive after your own flight has gone home (it is there for the later packages); a tanker that could launch only more than
   30 minutes after your planned recovery does not fly that mission. In the
   air, either one turns away when an enemy fighter comes within 60 nm: it flies 40 nm straight away from it and orbits there, and goes back to its track after 5 quiet minutes
-  with no fighter within 80 nm. Red's sweeps do hunt them (a sweep can go 100 nm or more from its own bombers), and a tanker cannot outrun a fighter that is already close.
+  with no fighter within 80 nm. While the tanker is off its track it gives no fuel: wait for its "back on track" message, then it flies its straight track again. Red's sweeps do hunt them (a sweep can go 100 nm or more from its own bombers), and a tanker cannot outrun a fighter that is already close.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -460,6 +462,8 @@ Each blue squadron has jets *authorised*, *available* (ready now) and some in **
   troops' vehicles, the hits on a runway), not from how many attackers survived: bombers shot down after their missiles left can still have cost you,
   and a raid that got through and hit nothing costs you nothing there. Only what the mission cannot count (aircraft parked on a raided field, hits on
   the carrier) is still judged by the attackers that got through, and so is a target whose weapons had not landed when you left.
+* **Low cloud and fog.** When the ceiling or the visibility is low, the ground wind favours the ILS runway of your home field, so that DCS has its ILS on.
+  In good weather it follows the season and the map.
 * **Scrubs.** If the strikers or the cover of an AI package have lost half their jets, the rest of the package goes home.
 * **The divert field** on your card is an open friendly field (not a cratered one) chosen to be safe to fly to: the one whose straight lines from home and from
   the IP, target and egress cross the fewest live red SAM rings (each ring 5 nm wider than the SAM's reach, short-range sites and those travelling with the ground

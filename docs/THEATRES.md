@@ -75,9 +75,10 @@ Next to `<id>.json` in the pack folder SQE reads, when they exist:
 * `<id>_water.json`: where the land and the water are. `x0`, `y0`, `step` (metres), `nx` (cells north), `ny` (cells east) and `cells`: one byte per cell, rows along x one after the other, zlib then base64. Codes: 0 land, 1 small water, 2 shallows or river, 3 sea or a big lake;
 * `<id>_relief.json`: ground height, 2 km cells;
 * `<id>_sites.json`: the condensed ground, SAM and supply spots;
-* `<id>_roads_net.json`: the road net. Ground columns drive on it.
+* `<id>_roads_net.json`: the road net. Ground columns drive on it;
+* `<id>_places.json`: the bigger towns for the kneeboard map. `towns` is a list of `[name, x, y]` (DCS metres, x north, y east), the most important first.
 
-SQE reads nothing else about the map: a player has nothing to scan. A pack without these files still loads: SQE falls back to the coarse coastline, a flat height estimate for low flights, its own site placement, and columns that drive across country.
+SQE reads nothing else about the map: a player has nothing to scan. A pack without these files still loads: SQE falls back to the coarse coastline, a flat height estimate for low flights, its own site placement, columns that drive across country, and no town names on the kneeboard map (SQE's own two maps keep theirs).
 
 Order matters in `wing_weight` and `red_fields` (they decide the order random choices are made in, so the same seed gives the same campaign).
 SQE refuses a pack with a missing key and says which one.

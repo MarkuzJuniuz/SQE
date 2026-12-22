@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.868, guides and pictures brought up to date
+The guide describes the four kneeboard pages with the map, calls from map north, late maydays and the F-14's quick alignment. The campaign guide adds a SAM site that is out of action, a tanker that has left its track, and the wind in low cloud. The theatre guide lists the file with the town names. The sample briefing and the README screenshots come from this version; `docs/images/kneeboard/2-map.png` is new.
+
 ## v0.41.867, no "I'm hit" just before a mayday
 A hit is now called three seconds later instead of two: many pilots eject exactly two seconds after the hit, and said both.
 
