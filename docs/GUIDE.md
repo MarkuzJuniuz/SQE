@@ -223,7 +223,15 @@ Manual command, if you prefer it to the .bat:
 pip install pyinstaller
 python -m PyInstaller --noconfirm --clean --windowed --name SQE --collect-all dcs --collect-submodules sqe run_sqe.py
 ```
-Releases are built by `.github/workflows/release.yml` (Python 3.14).
+Releases are built by `.github/workflows/release.yml` on GitHub's own machine (Python and all packages at fixed versions, see `constraints-release.txt`), not on
+anybody's PC.
+
+**Check a download (from v0.41.869 on):** each release has a signed record of the commit and the workflow it was built from. With GitHub's command line tool:
+```
+gh attestation verify SQE_v0.41.869.zip --repo MarkuzJuniuz/SQE
+```
+It answers whether the zip is exactly the one GitHub built. **If a virus scanner reports SQE:** SQE.exe is an unsigned Python program packed with PyInstaller, and some
+scanners report such files in general. Please open an issue with the scanner's name, the exact name of what it found and the version of SQE.
 
 ---------------------------------------------------------------------------------------------------
 

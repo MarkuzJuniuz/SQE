@@ -1,0 +1,20 @@
+# The exact package versions a release is built with (.github/workflows/release.yml sets PIP_CONSTRAINT to this file), so the
+# same source gives the same program on another day. A local build does not use it. To move a version: change it here, run the
+# workflow by hand ("Run workflow" builds without releasing), try the zip. These are the versions v0.41.868 was built with.
+# pydcs is pinned to a commit in requirements.txt.
+altgraph==0.17.5
+certifi==2026.11.20
+packaging==26.4
+pefile==2024.8.26
+pillow==13.0.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pyproj==3.8.0
+PySide6==6.12.1
+PySide6_Addons==6.12.1
+PySide6_Essentials==6.12.1
+PySide6_Pdf==6.12.1.140
+PySide6_WebEngine==6.12.1.140
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+shiboken6==6.12.1
