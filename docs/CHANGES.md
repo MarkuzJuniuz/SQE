@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.869, SQE.exe says what it is
+SQE.exe now carries its name, version and author (right click, Properties, Details). From this version on, each release also has a signed record of where it was built, so you can check that your download really came from SQE's own GitHub page. The guide says how.
+
 ## v0.41.868, guides and pictures brought up to date
 The guide describes the four kneeboard pages with the map, calls from map north, late maydays and the F-14's quick alignment. The campaign guide adds a SAM site that is out of action, a tanker that has left its track, and the wind in low cloud. The theatre guide lists the file with the town names. The sample briefing and the README screenshots come from this version; `docs/images/kneeboard/2-map.png` is new.
 
