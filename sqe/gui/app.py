@@ -401,6 +401,11 @@ class MissionsPage(QWidget):
         self.flt.currentIndexChanged.connect(self._filter_changed)
         self.lst = QListWidget(); self.lst.setItemDelegate(UrgentDelegate(self.lst)); left.addWidget(self.lst, 1); self.lst.currentRowChanged.connect(self._show)
         right = QVBoxLayout(); root.addLayout(right, 6)
+        # FIRSTFLIGHT: one line for a new player, shown until the first FLY (`settings.first_fly_hint`)
+        self.first_hint = QLabel("You're ready to fly. Pick a mission on the left, then press the blue FLY button next to your flight.")
+        self.first_hint.setWordWrap(True)
+        self.first_hint.setStyleSheet(f"background: #13261d; color: {theme.GREEN}; border: 1px solid {theme.GREEN}; border-radius: 6px; padding: 10px 14px; font-weight: 700;")
+        self.first_hint.hide(); right.addWidget(self.first_hint)
         self.c = card(); right.addWidget(self.c, 1)
         L = self.c.layout()
         # everything that depends on the selected package lives in a scroll area, so a merged group of packages can be as tall as it needs
@@ -472,7 +477,7 @@ class MissionsPage(QWidget):
             self.lst.blockSignals(True); self.lst.clear(); self.lst.blockSignals(False)
             self.pkgs = []; self.members = {}
             self.day.setText(f"{st.campaign_date().strftime('%d %b %Y').upper()}  -  Day {st.day}  -  the war is over")
-            self.skip.setEnabled(False); self.note.hide(); self.auto_box.hide()
+            self.skip.setEnabled(False); self.note.hide(); self.auto_box.hide(); self.first_hint.hide()
             self._clear_body()
             lab, text = posture.posture(st)
             self.bl.addWidget(self._label(lab, "title"))
@@ -512,7 +517,9 @@ class MissionsPage(QWidget):
             self.lst.addItem(it)
         self.lst.blockSignals(False)
         self.skip.setEnabled(st.status == "ACTIVE" and not getattr(self.win, "_auto_busy", False))
-        if self.pkgs and any(sess.flyable(p) for p in self.pkgs):
+        something_to_fly = any(sess.flyable(p) for p in self.pkgs)
+        self.first_hint.setVisible(bool(sess.settings.first_fly_hint) and something_to_fly)          # not on a stand-down turn: there is no FLY button then
+        if something_to_fly:
             row = next((i for i, p in enumerate(self.pkgs) if p.number == keep), 0) if keep is not None else 0
             self.lst.setCurrentRow(row)
         else:
@@ -942,6 +949,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(1)
             self.nav_missions.setChecked(True)
 
+        self.show_missions_page = show_missions_page
         self.p_over.open_missions = show_missions_page
         grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box); sl.addStretch(1)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
         st_btn = QPushButton("Settings"); st_btn.clicked.connect(self.settings); sl.addWidget(st_btn)
@@ -1035,6 +1043,19 @@ class MainWindow(QMainWindow):
             self.recent.addAction(QAction("(none found)", self)).setEnabled(False)
 
     # ---- campaign ops -------------------------------------------------------------------------------------
+    def _never_had_a_campaign(self) -> bool:
+        """FIRSTFLIGHT: True for a brand-new player: no campaign was ever opened and there is no campaign file."""
+        if self.session.settings.last_campaign:
+            return False
+        return len(self.session.list_campaigns()) == 0
+
+    def _set_first_hint(self, on: bool):
+        self.session.settings.first_fly_hint = on
+        try:
+            self.session.settings.save()
+        except OSError:
+            pass
+
     def new_campaign(self, prefill: dict | None = None):
         if self.session.settings.problems():
             self.settings()
@@ -1050,8 +1071,14 @@ class MainWindow(QMainWindow):
                     self.session.settings.save()
                 except OSError:
                     pass
+                first_campaign = self._never_had_a_campaign()                # asked before `new` writes the campaign file
                 self.session.new(v['name'], v['aircraft'], v['level'], start_date=v['start_date'], squadron=v.get('squadron'), theatre=v.get('theatre', 'caucasus'),
-                                 a10_variant=v.get("a10_variant"), f14_variant=v.get("f14_variant"), link16=v.get("link16"), supercarrier=bool(v.get("supercarrier", False))); self.refresh_all()
+                                 a10_variant=v.get("a10_variant"), f14_variant=v.get("f14_variant"), link16=v.get("link16"), supercarrier=bool(v.get("supercarrier", False)))
+                if first_campaign:
+                    self._set_first_hint(True)
+                self.refresh_all()
+                if first_campaign:                                           # FIRSTFLIGHT: a new player lands where the FLY button is
+                    self.show_missions_page()
             except Exception:
                 QMessageBox.critical(self, "Could not create campaign", traceback.format_exc())
 
@@ -1171,6 +1198,8 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
             QMessageBox.critical(self, "Could not build the mission", traceback.format_exc()); return
         QApplication.restoreOverrideCursor()
+        if sess.settings.first_fly_hint:
+            self._set_first_hint(False)                           # FIRSTFLIGHT: the player found the button
         on_server = bool(getattr(sess.settings, "dcs_server_fly", False))
         server_up = True
         if on_server:       # S161b (experimental): the sortie runs on the local DCS dedicated server

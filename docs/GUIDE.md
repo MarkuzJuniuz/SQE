@@ -82,6 +82,7 @@ First launch:
    3 Near-peer) and the start month/day (the year goes with the map: Caucasus 2006, Syria 2001), then OK.
    **Era Equipment** picks the A-10 and F-14 variants, Link 16 and the **Carrier**: the free CVN-74 Stennis, or the DCS Supercarrier
    (only if you own the module: without it DCS cannot load the mission). These are fixed for the campaign's life.
+   After your very first campaign SQE opens the **Missions** page: pick a mission on the left and press the blue **FLY** button next to your flight.
 
 ---------------------------------------------------------------------------------------------------
 
