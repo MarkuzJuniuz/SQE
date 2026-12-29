@@ -72,6 +72,7 @@ class AppSettings:
     dcs_install: str = ""
     dcs_saves: str = ""
     last_campaign: str = ""
+    first_fly_hint: bool = False          # FIRSTFLIGHT: the "You're ready to fly" bar on the Missions page: on with a player's very first campaign, off for good after the first FLY
     ai_unlimited_fuel: bool = True        # AI flights: unlimited fuel until the push, real fuel for the combat leg, unlimited again from egress
     hot_ramp_scrambles: bool = False      # v0.41.80: scramble pairs at LAND fields wait hot on the ramp and taxi out (experimental); off = hidden, put on the runway when called
     hot_runway_starts: bool = False       # v0.41.96: AI package flights from LAND fields other than yours start on the runway (queued by the hook) instead of airborne, when the schedule allows (v0.41.97: your own field too, after your takeoff)

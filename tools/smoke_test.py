@@ -355,8 +355,12 @@ def check_main_window():
     s = w.session
     pk = first_flyable(s)
     assert pk is not None, "nothing to fly"
-    s.fly(pk.number, s.flyable(pk)[0].id)
+    assert w.p_miss.first_hint.isHidden(), "no first-flight line for a player who has flown before"
+    s.settings.first_fly_hint = True                          # FIRSTFLIGHT: the line shows until the first FLY
     w.refresh_all()
+    assert not w.p_miss.first_hint.isHidden(), "a new player sees the first-flight line"
+    w.do_fly(pk.number, s.flyable(pk)[0].id)
+    assert not s.settings.first_fly_hint and w.p_miss.first_hint.isHidden(), "FLY puts the first-flight line away"
     assert w.drawer.has(D.SortiePanel), "a built sortie is in the drawer"
     sorties0 = (s.state.pilot or {}).get("sorties", 0)
     status, _got = fake_debrief(s)

@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.870, a new player lands on the Missions page
+After you create your very first campaign, SQE now opens the Missions page and shows one line saying what to do next: pick a mission, then press the blue FLY button. The line goes away for good once you have pressed FLY. If you already have a campaign, nothing changes.
+
 ## v0.41.869, SQE.exe says what it is
 SQE.exe now carries its name, version and author (right click, Properties, Details). From this version on, each release also has a signed record of where it was built, so you can check that your download really came from SQE's own GitHub page. The guide says how.
 
