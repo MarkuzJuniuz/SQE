@@ -72,7 +72,7 @@ def _one_line(text: str) -> str:
 def parse(raw: bytes) -> Report | None:
     """The file's content as a Report, or None when anything about it is wrong."""
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = json.loads(raw.decode("utf-8-sig"))     # some programs put a byte order mark in front: read both
     except (ValueError, RecursionError):              # not UTF-8, half a file, no JSON, or nested without end
         return None
     if not isinstance(data, dict):
