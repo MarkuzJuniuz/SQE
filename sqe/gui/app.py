@@ -1,6 +1,7 @@
 from __future__ import annotations
 import html
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -14,12 +15,12 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
 from .. import APP_NAME, CAMPAIGN_EXT, __version__, narrative, overview_detail, posture, story
 from ..aircraft import AIRCRAFT
 from ..briefing import threat_lines
-from .. import clock
+from .. import clock, crew_writing
 from ..timeofday import is_night
 from ..difficulty import LEVELS
 from ..engine import Session
 from ..packages import PackageBuilder, folded_n_def
-from ..settings import AppSettings
+from ..settings import AppSettings, config_dir
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
 from .dialogs import NewCampaignDialog, SettingsDialog
@@ -907,6 +908,70 @@ def default_window_rect(ax: int, ay: int, aw: int, ah: int) -> tuple:
     return ax + (aw - w) // 2, ay + (ah - h) // 2, w, h
 
 
+class CrewWritingCard(QFrame):
+    """The slim sidebar card while a companion app writes crew stories (`crew_writing.py` decides what it says). Only for reading: nothing waits for it.
+    Its height is fixed, so a new name or a missing time never moves anything."""
+    TEXT_WIDTH = 160                  # the sidebar's 210 px less its margins, the card's margins and border
+    COLORS = {"writing": theme.BLUE, "paused": theme.AMBER, "stopped": theme.RED}
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("card")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 6, 10, 6)
+        lay.setSpacing(2)
+        self.head = QLabel()
+        self.head.setObjectName("head")
+        self.piece = QLabel()
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        self.bar.setFormat("%p%")
+        self.note = QLabel()
+        self.note.setObjectName("small")
+        for label in (self.head, self.piece, self.note):
+            label.setTextFormat(Qt.PlainText)                 # the texts come from a file: never read them as HTML
+            label.setText("Ag")                               # any text, to measure one line
+            label.ensurePolished()
+            label.setFixedSize(self.TEXT_WIDTH, label.sizeHint().height())
+        self.bar.ensurePolished()
+        self.bar.setFixedSize(self.TEXT_WIDTH, self.bar.sizeHint().height())
+        for widget in (self.head, self.piece, self.bar, self.note):
+            lay.addWidget(widget)
+        self.setFixedHeight(self.sizeHint().height())
+        self._shown = None
+        self.hide()
+
+    @staticmethod
+    def _fit(label, text: str, room: int) -> str:
+        return label.fontMetrics().elidedText(text, Qt.ElideRight, room)
+
+    def show_state(self, shown):
+        """`shown`: a `crew_writing.Shown`, or None for no card."""
+        if shown == self._shown:
+            return
+        self._shown = shown
+        if shown is None:
+            self.hide()
+            return
+        self.head.setText(self._fit(self.head, shown.what + ":", self.TEXT_WIDTH))
+        if shown.now:
+            # A long name is cut, the count behind it never.
+            count = ", " + shown.count
+            room = self.TEXT_WIDTH - self.piece.fontMetrics().horizontalAdvance(count)
+            self.piece.setText(self._fit(self.piece, shown.now, room) + count)
+        else:
+            self.piece.setText(shown.count)
+        self.bar.setValue(shown.percent)
+        color = self.COLORS[shown.status]
+        self.bar.setStyleSheet(f"QProgressBar::chunk {{ background: {color}; border-radius: 5px; }}")
+        self.note.setText(shown.note)
+        tip = shown.line()
+        if shown.note:
+            tip += ", " + shown.note
+        self.setToolTip(f"<p>{html.escape(tip)}</p>")      # as HTML, so a long line wraps
+        self.show()
+
+
 class MainWindow(QMainWindow):
     _auto_cursor = False                      # S21: True while the wait cursor of an auto-skip run is set
     _auto_goto_overview = False               # S23: the run follows a flown sortie: show the Overview when it stops (SORTIEDRAWER 2; was the Missions page)
@@ -951,7 +1016,12 @@ class MainWindow(QMainWindow):
 
         self.show_missions_page = show_missions_page
         self.p_over.open_missions = show_missions_page
-        grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box); sl.addStretch(1)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
+        grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
+        # The crew stories card takes its room from the empty space below it (there are 102 px at the smallest window), so nothing else moves when it comes and goes
+        self.crew_card = CrewWritingCard()
+        sl.addSpacing(4)
+        sl.addWidget(self.crew_card)
+        sl.addStretch(1)
         st_btn = QPushButton("Settings"); st_btn.clicked.connect(self.settings); sl.addWidget(st_btn)
         vl = QLabel(f"v{__version__}"); vl.setObjectName("small"); sl.addWidget(vl)
         main = QVBoxLayout(); main.setContentsMargins(22, 18, 22, 18); main.setSpacing(14); lay.addLayout(main, 1)
@@ -988,7 +1058,17 @@ class MainWindow(QMainWindow):
         self.p_log.open_last_debrief = self._open_last_debrief
         self.p_log.open_last_report = self._open_last_report
         self._menus()
+        self.crew_writing = crew_writing.CrewWriting(config_dir() / crew_writing.FILE_NAME)
+        self.crew_timer = QTimer(self)
+        self.crew_timer.setInterval(1000)
+        self.crew_timer.timeout.connect(self._look_at_crew_writing)
+        self.crew_timer.start()
+        self._look_at_crew_writing()
         QApplication.instance().installEventFilter(self)                                    # v0.41.151: developer secret Ctrl+Space (see eventFilter)
+
+    def _look_at_crew_writing(self):
+        """Once a second: show how far the companion app is with the crew stories, or no card at all."""
+        self.crew_card.show_state(self.crew_writing.look(time.time()))
 
     # ---- menus ---------------------------------------------------------------------------------------
     def _menus(self):

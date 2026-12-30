@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.871, a progress bar for crew stories
+When a companion app writes stories for your crew, a small bar in the sidebar shows whose story it is on, how many are done and about how long the rest takes.
+You never have to wait for it: FLY and everything else work as always. Without a companion app you see no bar.
+
 ## v0.41.870, a new player lands on the Missions page
 After you create your very first campaign, SQE now opens the Missions page and shows one line saying what to do next: pick a mission, then press the blue FLY button. The line goes away for good once you have pressed FLY. If you already have a campaign, nothing changes.
 
