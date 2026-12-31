@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.878, a held save never goes over a newer file
+When another program holds a save for a moment and puts a newer version there meanwhile (a sync tool), SQE no longer writes over it: it says the save failed, and the next one goes into a file of its own.
+
 ## v0.41.877, a companion app can start with SQE
 A companion app whose setup registers it with SQE now starts hidden with SQE (Settings > DCS Integration, "Start ... with SQE") and shows its state in the sidebar; a click opens its window. With none registered, nothing changes. The two lines for a program after a new campaign or accepted results now show only when the settings file names one; the guide says where. A save that another program holds for a moment is now tried again before SQE says it was not saved.
 
