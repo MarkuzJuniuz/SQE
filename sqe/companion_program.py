@@ -59,6 +59,11 @@ def _start(settings, program: str, event: str, save_path) -> None:
         write_log(settings, f"{event}: not started: {program} is a batch file; choose a program (.exe) and put your script in its arguments")
         return
     command = [program] + split_arguments(settings.companion_arguments) + [event, os.path.abspath(save_path)]
+    run_detached(settings, command, event, program)
+
+
+def run_detached(settings, command: list, event: str, program: str) -> None:
+    """Start a program that lives its own life. Raises when it cannot be started; an end with an error gives a line in the log."""
     # No console window. The program keeps no handle of ours: it can neither block SQE nor end with it.
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     _use_own_dll_folder(False)

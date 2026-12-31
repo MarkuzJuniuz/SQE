@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta
@@ -125,6 +126,26 @@ class SaveIncompatible(Exception):
 
 
 # ---- writing save files (CAMPAIGNPAGE) -------------------------------------------------------------------------------------------------
+RETRY_WAITS = (0.1, 0.15, 0.25)           # seconds between the four tries to give a written file its name
+
+
+def _take_name(temporary: Path, path: Path, new: bool) -> None:
+    """The temporary file gets the real name. A virus scanner, a sync tool or another program that reads the file refuses that for a moment, so it is
+    tried again. A read-only file stays refused: no waiting for that one."""
+    for wait in RETRY_WAITS + (None,):
+        try:
+            if new:
+                os.rename(temporary, path)            # on Windows a rename refuses to write over a file
+            else:
+                os.replace(temporary, path)
+            return
+        except PermissionError:                       # never FileExistsError: a new file does not wait for another to go away
+            is_read_only = path.is_file() and not os.access(path, os.W_OK)
+            if wait is None or is_read_only:
+                raise
+            time.sleep(wait)
+
+
 def write_whole(path: str | Path, text: str, new: bool = False) -> tuple:
     """Write a file in one piece: a temporary file beside it first, then it takes the real name. A failure leaves what was there as it was.
     `new`: the file must not exist yet; one that does is never written over (FileExistsError). -> the written file as `file_mark` sees it."""
@@ -140,10 +161,9 @@ def write_whole(path: str | Path, text: str, new: bool = False) -> tuple:
         if new:
             if path.exists():
                 raise FileExistsError(f"{path} is already there")
-            os.rename(temporary, path)                # on Windows a rename refuses to write over a file
         else:
             _carry_creation_time(path, temporary)
-            os.replace(temporary, path)
+        _take_name(temporary, path, new)
     finally:
         if temporary.exists():
             try:

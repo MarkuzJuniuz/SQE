@@ -128,6 +128,7 @@ class AppSettings:
     dcs_black_vr_scene: bool = False      # DCSMENU-LAUNCH (Experimental, default OFF, needs dcs_auto_launch): a black VR scene while the DCS SQE started runs (one install file swapped and put back, sqe/vr_scene.py)
     companion_program: str = ""           # a program of the user's own, started after a campaign is created or results are accepted (companion_program.py); empty = none
     companion_arguments: str = ""         # what it gets in front of the event and the save's path, as one line of text (a script's path, options)
+    companion_app_start: bool = True      # start a registered companion app with SQE (companion_app.py); unseen while none is registered
     persist: bool = True          # False in tests: never write %APPDATA%\\SQE\\settings.json
 
     # ---- derived paths ------------------------------------------------------------------

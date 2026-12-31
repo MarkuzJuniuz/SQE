@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
                                QPushButton, QCheckBox, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QSizePolicy, QStyledItemDelegate, QVBoxLayout, QWidget)
 
-from .. import APP_NAME, CAMPAIGN_EXT, __version__, narrative, overview_detail, posture, story
+from .. import APP_NAME, CAMPAIGN_EXT, __version__, companion_app, narrative, overview_detail, posture, story
 from ..aircraft import AIRCRAFT
 from ..briefing import threat_lines
 from .. import clock
@@ -23,6 +23,7 @@ from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
 from .campaigns_view import CampaignsPage
+from .companion_line import CompanionLine
 from .dialogs import NewCampaignDialog, SettingsDialog
 from . import drawer as D
 from .warlog_view import war_log_html
@@ -913,6 +914,10 @@ class MainWindow(QMainWindow):
     _auto_goto_overview = False               # S23: the run follows a flown sortie: show the Overview when it stops (SORTIEDRAWER 2; was the Missions page)
     def __init__(self, session: Session):
         super().__init__(); self.session = session
+        self.companion = None                  # the registered companion app (companion_app.Registration); None: no line, no timer
+        self.companion_line = None
+        self.companion_timer = None
+        self._companion_started = False
         from .. import frame_hook
         frame_hook.sync(session.settings.dcs_saves)       # SQE_DEBUG=1: the frame-time hook goes in (otherwise it is taken out); DCS reads it at its next start
         self.setWindowTitle(f"{APP_NAME}"); self.setMinimumSize(*WIN_MIN); self._place_window()
@@ -958,6 +963,8 @@ class MainWindow(QMainWindow):
         grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box); sl.addStretch(1)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
         st_btn = QPushButton("Settings"); st_btn.clicked.connect(self.settings); sl.addWidget(st_btn)
         vl = QLabel(f"v{__version__}"); vl.setObjectName("small"); sl.addWidget(vl)
+        self.sidebar_layout = sl
+        self.read_companion()
         main = QVBoxLayout(); main.setContentsMargins(22, 18, 22, 18); main.setSpacing(14); lay.addLayout(main, 1)
         self.main_layout = main
         hdr = QHBoxLayout(); main.addLayout(hdr)
@@ -993,6 +1000,45 @@ class MainWindow(QMainWindow):
         self.p_log.open_last_report = self._open_last_report
         self._menus()
         QApplication.instance().installEventFilter(self)                                    # v0.41.151: developer secret Ctrl+Space (see eventFilter)
+
+    # ---- companion app ------------------------------------------------------------------------------------
+    def read_companion(self):
+        """Read who is registered (at start and when Settings opens), and make or remove the sidebar line and its once-a-second look at the state file."""
+        self.companion = companion_app.read_registration(self.session.settings)
+        if self.companion is None:
+            if self.companion_line is not None:
+                self.companion_timer.stop()
+                self.companion_timer.deleteLater()
+                self.companion_line.hide()
+                self.companion_line.deleteLater()
+                self.companion_timer = None
+                self.companion_line = None
+            return
+        if self.companion_line is None:
+            self.companion_line = CompanionLine()
+            self.companion_line.clicked.connect(self.show_companion)
+            below_the_cards = self.sidebar_layout.indexOf(self.p_miss.auto_box) + 1
+            self.sidebar_layout.insertWidget(below_the_cards, self.companion_line)
+            self.companion_timer = QTimer(self)
+            self.companion_timer.timeout.connect(self.poll_companion)
+            self.companion_timer.start(1000)
+        self.poll_companion()
+
+    def poll_companion(self):
+        state = companion_app.read_state()
+        name = state.name or self.companion.name
+        self.companion_line.show_state(name, state.state, state.reason)
+
+    def start_companion(self):
+        """Once, when the window is up: the registered app starts hidden, if the switch is on."""
+        if self._companion_started:
+            return
+        self._companion_started = True
+        if self.companion is not None and self.session.settings.companion_app_start:
+            companion_app.start(self.session.settings, self.companion, is_hidden=True)
+
+    def show_companion(self):
+        companion_app.start(self.session.settings, self.companion, is_hidden=False)
 
     # ---- menus ---------------------------------------------------------------------------------------
     def _menus(self):
@@ -1236,6 +1282,7 @@ class MainWindow(QMainWindow):
         ev.accept()
 
     def settings(self):
+        self.read_companion()
         if SettingsDialog(self.session.settings, self, state=getattr(self.session, "state", None)).exec() == QDialog.Accepted:
             if getattr(self.session, "state", None) is not None:
                 self.session.refresh_weather()                            # the weather setting changes which packages fly
@@ -1668,6 +1715,7 @@ def run():
         from .. import dcs_server as _srv
         _srv.recover(settings.dcs_saves)                         # S161a: a crash left the server settings changed with no server running: put the user's file back
     def start():
+        w.start_companion()                                      # first: the questions below wait for an answer
         if not settings.patch_asked:
             r = QMessageBox.question(w, "Debrief results", "To read mission results, SQE can temporarily edit DCS's MissionScripting.lua "
                                      "(enable io/lfs) while SQE is open. A backup is made and the file is restored when SQE closes.\n\n"
