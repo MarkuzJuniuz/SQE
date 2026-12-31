@@ -16,7 +16,7 @@ from .jobfit import TurnFit
 from .loadouts import LoadoutLibrary
 from .merging import Merging
 from .models import SEAD_AIMS, AssetKind, BaseKind, Objective, ObjectiveType, Role
-from . import airwings, barcap as barcap_, clock, fraction, detection, raids, redair, refit, sams, ground, support_assets, tempo, war_facts
+from . import airwings, barcap as barcap_, clock, companion_program, fraction, detection, raids, redair, refit, sams, ground, support_assets, tempo, war_facts
 from . import timeofday as _tod
 from .mission_builder import MissionBuilder, MissionOptions
 from .options import options_from_settings
@@ -134,6 +134,7 @@ class Session(Merging, SeadTiming):
                 _res, nbook = self._resolve_turn(sim)
                 self._tick(self._sorties(nbook), sim)
         self.save()
+        companion_program.start(self.settings, companion_program.CAMPAIGN_CREATED, self.path)
 
     def open(self, path) -> None:
         """Open a campaign. Raises SaveIncompatible (never a raw traceback) when it cannot be read; the campaign that was open stays open."""
@@ -1433,4 +1434,5 @@ class Session(Merging, SeadTiming):
         out["night"] = self.advance_turn(book, sim)                         # the turn ends; the night after it is resolved for you when night ops are off
         out["status"] = st.status
         self.save()
+        companion_program.start(self.settings, companion_program.RESULTS_ACCEPTED, self.path)
         return out
