@@ -27,6 +27,7 @@ QPushButton {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8p
 QPushButton:hover {{ border-color: {BLUE}; }}
 QPushButton:disabled {{ color: #566275; border-color: #222c38; }}
 QPushButton#nav {{ background: transparent; border: none; text-align: left; padding: 11px 16px; color: {DIM}; font-size: 10.5pt; border-radius: 8px; }}
+QPushButton#nav[tight="true"] {{ padding: 4px 16px; }}
 QPushButton#nav:hover {{ background: {CARD}; color: {TEXT}; }}
 QPushButton#nav:checked {{ background: {CARD}; color: {TEXT}; border-left: 3px solid {BLUE}; }}
 QPushButton#primary {{ background: {BLUE}; color: #04101c; border: none; font-weight: 700; font-size: 12pt; padding: 14px 26px; }}

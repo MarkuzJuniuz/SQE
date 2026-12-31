@@ -1595,6 +1595,19 @@ def check_companion_app():
     assert _wait_for_lines(heard, 2) == [hidden, f"--sqe|{os.getpid()}"], heard.read_text(encoding="utf-8")
     before = len(log_lines())
 
+    # the smallest window holds the line and the crew stories card, and the Auto-Skip box keeps its height; without them the page buttons are as before
+    from sqe import crew_writing
+    from sqe.gui.app import WIN_MIN
+    stories_file = config_dir() / crew_writing.FILE_NAME
+    stories_file.write_text(json.dumps({"format": 1, "state": "writing", "what": "Stories", "now": "Two", "done": 1, "total": 4, "seconds_left": 60, "beat": time.time()}), encoding="utf-8")
+    window._look_at_crew_writing()
+    window.resize(*WIN_MIN)
+    app.processEvents()
+    auto_box = window.p_miss.auto_box
+    assert window.crew_card.isVisible() and auto_box.height() >= auto_box.minimumSizeHint().height(), (auto_box.height(), auto_box.minimumSizeHint().height())
+    low = window.nav_overview.height()
+    stories_file.unlink()
+
     # a program that cannot start: one line, no exception, "not running"
     broken = folder / "broken.exe"
     broken.write_text("no program", encoding="utf-8")
@@ -1604,6 +1617,9 @@ def check_companion_app():
     registration_file.unlink()
     window.read_companion()
     assert window.companion_line is None and window.companion_timer is None
+    window._look_at_crew_writing()
+    app.processEvents()
+    assert window.nav_overview.height() > low, (window.nav_overview.height(), low)
     window.close()
 
     # SQE is gone at once, the app still does its work

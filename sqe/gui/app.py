@@ -900,6 +900,7 @@ class LogPage(QWidget):
 
 WIN_MAX = (1700, 960)         # v0.41.151 (XO 2026-10-27): the window opens at 90% of the usable screen, at most this big, centered (1080p: about 1700 x 936)
 WIN_MIN = (1100, 700)
+ROOMY_HEIGHT = 800          # from this window height on the sidebar holds everything of a companion app with the page buttons at full height
 WIN_FRACTION = 0.90
 
 
@@ -1025,8 +1026,10 @@ class MainWindow(QMainWindow):
 
         self.show_missions_page = show_missions_page
         self.p_over.open_missions = show_missions_page
+        self.nav_buttons = grp.buttons()
+        self._is_tight = False
         grp.button(0).setChecked(True); sl.addSpacing(18); sl.addWidget(self.p_miss.auto_box)      # S23: the Auto-Skip box right under the nav buttons, away from Settings
-        # The crew stories card takes its room from the empty space below it (there are 102 px at the smallest window), so nothing else moves when it comes and goes
+        # The crew stories card takes its room from the empty space below it; in a short window the page buttons give some of theirs (fit_sidebar)
         self.crew_card = CrewWritingCard()
         sl.addSpacing(4)
         sl.addWidget(self.crew_card)
@@ -1080,6 +1083,24 @@ class MainWindow(QMainWindow):
     def _look_at_crew_writing(self):
         """Once a second: show how far the companion app is with the crew stories, or no card at all."""
         self.crew_card.show_state(self.crew_writing.look(time.time()))
+        self.fit_sidebar()
+
+    def fit_sidebar(self):
+        """In a short window the page buttons get lower while something of a companion app stands under them; otherwise the Auto-Skip box would be squashed."""
+        has_companion = self.companion_line is not None or not self.crew_card.isHidden()
+        is_tight = has_companion and self.height() < ROOMY_HEIGHT
+        if is_tight == self._is_tight:
+            return
+        self._is_tight = is_tight
+        for button in self.nav_buttons:
+            button.setProperty("tight", is_tight)
+            button.style().unpolish(button)               # Qt looks at the style sheet again only when told
+            button.style().polish(button)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "crew_card"):                    # the first ones come while the window is still being built
+            self.fit_sidebar()
 
     # ---- companion app ------------------------------------------------------------------------------------
     def read_companion(self):
@@ -1093,6 +1114,7 @@ class MainWindow(QMainWindow):
                 self.companion_line.deleteLater()
                 self.companion_timer = None
                 self.companion_line = None
+            self.fit_sidebar()
             return
         if self.companion_line is None:
             self.companion_line = CompanionLine()
@@ -1102,6 +1124,7 @@ class MainWindow(QMainWindow):
             self.companion_timer = QTimer(self)
             self.companion_timer.timeout.connect(self.poll_companion)
             self.companion_timer.start(1000)
+            self.fit_sidebar()
         self.poll_companion()
 
     def poll_companion(self):
