@@ -211,11 +211,24 @@ view inside a small scene: a Su-27 in a shelter. With this on, a DCS that SQE st
 other times the file is DCS's own, so a multiplayer server's file check is not affected by a DCS you start by hand. If a DCS update or repair replaces the file meanwhile,
 DCS's new file is kept. Each swap is noted in `vr_scene_log.txt` in SQE's settings folder (`%APPDATA%\SQE`).
 
-**A companion program** (Settings > DCS Integration, empty by default). SQE can start one program of yours each time a campaign is created or you accept a sortie's results, right after the
+**A companion app.** Some companion apps register themselves with SQE when they are set up. Then Settings > DCS Integration has a switch, "Start <app> with SQE" (on by default), and the
+sidebar has a line with the app's state: asleep, loading, on the air, fault (with the reason) or not running. A click on the line opens the app's window. With no app registered,
+none of this is there. SQE does not close the app.
+
+**A program of your own after a campaign step** (for makers of companion programs; off unless set up). SQE can start one program of yours each time a campaign is created or you accept a sortie's results, right after the
 campaign is saved. It never starts it when you abort, skip a turn, build a sortie or open a campaign. The program gets your own arguments first, then the event
 (`campaign-created` or `results-accepted`) and the full path of the save. For a script, choose the program that runs it, for example `pythonw.exe`, and put the script's full
 path in Arguments, in quotes when it has spaces; batch files (`.bat`, `.cmd`) are not started. SQE opens no console window for it and does not wait for it, and it keeps running
 when you close SQE. When it is missing, cannot start or ends with an error while SQE is open, there is one line in `Saved Games\DCS\SQE\companion_program_log.txt`.
+To set it up, close SQE and put the two values in `%APPDATA%\SQE\settings.json`: `"companion_program"` (the full path of the .exe, with each backslash doubled) and
+`"companion_arguments"` (one line of text, may be empty). While one of them is set, both show in Settings > DCS Integration.
+
+**Registering a companion app** (for makers). Your setup writes `%APPDATA%\SQE\companion.json`: `{"app": "Name", "program": "C:\\Folder\\app.exe"}`. SQE reads it when it
+starts and when Settings opens. With the switch on, SQE starts the program once, with `--hidden --sqe <SQE's process number>`; a click on the sidebar line starts it with
+`--sqe <number>` alone, and it should then show its window (a second start should hand over to the running one and end with code 0). End your program yourself when that
+process is gone. While it runs, write `%APPDATA%\SQE\companion_state.json` about every 2 seconds:
+`{"app": "Name", "state": "asleep", "reason": "", "beat": "2026-12-31T12:00:00.000Z"}`, with `state` one of `asleep`, `loading`, `on_air` or `fault`, and `beat` the time now
+in UTC. A beat older than 10 seconds, or no readable file, shows as "not running". Delete the file when you end.
 
 If you write such a program: with SQE's source folder and its Python (sections 1 and 2), `python -m sqe.companion_facts "<save file>"` prints a JSON object with what your own side
 knows of the campaign: sorties flown, map, dates, your bases, how your last sortie ended and the news of the war. It tells nothing about the enemy's plans or strength. It

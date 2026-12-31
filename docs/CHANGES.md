@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.877, a companion app can start with SQE
+A companion app whose setup registers it with SQE now starts hidden with SQE (Settings > DCS Integration, "Start ... with SQE") and shows its state in the sidebar; a click opens its window. With none registered, nothing changes. The two lines for a program after a new campaign or accepted results now show only when the settings file names one; the guide says where. A save that another program holds for a moment is now tried again before SQE says it was not saved.
+
 ## v0.41.876, a Campaigns page, and two campaigns of one name no longer overwrite each other
 A new **Campaigns** page lists your campaigns with map, jet, squadron, difficulty, day, sorties, state, and when each was created and last played. From it you open, start, rename, duplicate and delete them (a deleted one is moved to `SQE\deleted`, not destroyed). SQE names the files itself, so a new "Iron Tide" never replaces the old one; your existing files keep their names. File > Open, Open Recent and Save As are gone: use Campaigns, and "Open from file..." there for a save kept elsewhere. A save that cannot be written now says so, closing during an automatic skip keeps its turns, a backup or deleted file is opened as a copy, and a second window's changes are never written over.
 

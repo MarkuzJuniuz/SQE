@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QRadioButton, QButtonGroup, QSpinBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
                                QGroupBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
                                QTextBrowser, QVBoxLayout, QHeaderView, QTabWidget, QWidget, QScrollArea, QAbstractItemView)
+from .. import companion_app
 from .. import player_start
 from .. import settings as S
 from ..aircraft import AIRCRAFT, A10_VARIANTS, F14_VARIANTS
@@ -483,8 +484,21 @@ class SettingsDialog(QDialog):
             self.black_vr.setEnabled(bool(checked))
             self.perf_cores.setEnabled(bool(checked))
         self.auto_launch.toggled.connect(follow_auto_launch)
-        v.addSpacing(10)
-        v.addWidget(QLabel("Program to Start After a Campaign Is Created or Results Are Accepted (Empty: None)"))
+        # A registered companion app: one switch. None registered: nothing at all.
+        self.companion_app = companion_app.read_registration(settings)
+        self.companion_switch = None
+        if self.companion_app is not None:
+            v.addSpacing(10)
+            name = self.companion_app.name.replace("&", "&&")             # Qt reads a single & as a key mark
+            self.companion_switch = QCheckBox(f"Start {name} with SQE")
+            self.companion_switch.setChecked(bool(settings.companion_app_start))
+            v.addWidget(self.companion_switch)
+        # The user's own program: shown only when the settings file names one.
+        self.companion_box = QWidget()
+        v.addWidget(self.companion_box)
+        box_layout = QVBoxLayout(self.companion_box)
+        box_layout.setContentsMargins(0, 10, 0, 0)
+        box_layout.addWidget(QLabel("Program to Start After a Campaign Is Created or Results Are Accepted (Empty: None)"))
         self.companion = QLineEdit(S.native(settings.companion_program))
         self.companion_args = QLineEdit(settings.companion_arguments)
         browse_companion = QPushButton("Browse")
@@ -503,10 +517,11 @@ class SettingsDialog(QDialog):
             r.addWidget(line, 1)
             if button is not None:
                 r.addWidget(button)
-            v.addLayout(r)
-        hint(v, "For a companion program of your own. SQE starts it right after the campaign is saved, without a console window, and never waits for it. Behind your arguments it gets two more: "
+            box_layout.addLayout(r)
+        hint(box_layout, "For a companion program of your own. SQE starts it right after the campaign is saved, without a console window, and never waits for it. Behind your arguments it gets two more: "
                 "campaign-created or results-accepted, and the full path of the save. For a script, choose the program that runs it and put the script's full path in Arguments "
                 "(in quotes when it has spaces). Batch files are not started. Problems are noted in Saved Games\\DCS\\SQE\\companion_program_log.txt.")
+        self.companion_box.setVisible(bool(settings.companion_program or settings.companion_arguments))
         v.addStretch(1)
         self.inst.textChanged.connect(self._refresh); self.saves.textChanged.connect(self._refresh); self._refresh()
 
@@ -586,6 +601,8 @@ class SettingsDialog(QDialog):
         self.s.dcs_perf_cores_only = bool(self.perf_cores.isChecked())
         self.s.companion_program = S.native(self.companion.text().replace('"', ""))        # a path pasted from Explorer comes in quotes
         self.s.companion_arguments = self.companion_args.text().strip()
+        if self.companion_switch is not None:
+            self.s.companion_app_start = self.companion_switch.isChecked()
         if not self.s.dcs_auto_launch:
             from .. import dcs_launch
             dcs_launch.remove_hook(self.s.dcs_saves)              # S255: turned off: the join hook leaves Saved Games

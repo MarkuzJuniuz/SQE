@@ -661,6 +661,42 @@ def check_failed_save():
     print("[failed save] skip, automatic skip, Accept and Save each say it once; the turns stay; Open, New and closing ask; Save tries again")
 
 
+def check_held_save():
+    """A reader that holds the save for a moment does not cost the player a save; one that never lets go gives one OSError, the old file stays and no temporary file is left."""
+    import threading
+    import time
+    from sqe.state import write_whole
+    if os.name != "nt":
+        print("[held save] not run: an open file stops a save on Windows only")
+        return
+    folder = TMP / "held"
+    folder.mkdir()
+    path = folder / "campaign.sqe"
+    write_whole(path, "first")
+
+    reader = open(path, "rb")
+
+    def let_go():
+        time.sleep(0.2)
+        reader.close()
+
+    thread = threading.Thread(target=let_go)
+    thread.start()
+    write_whole(path, "second")
+    thread.join()
+    assert path.read_text(encoding="utf-8") == "second"
+
+    errors = 0
+    with open(path, "rb"):
+        try:
+            write_whole(path, "third")
+        except OSError:
+            errors += 1
+    assert errors == 1 and path.read_text(encoding="utf-8") == "second", (errors, path.read_text(encoding="utf-8"))
+    assert [item.name for item in folder.iterdir()] == ["campaign.sqe"], list(folder.iterdir())
+    print("[held save] a save waits out a reader of 200 ms; one that stays gives one error, the old file is whole and no temporary file is left")
+
+
 def check_kept_copies():
     """A file in `backups` or `deleted` is never played in: a copy of it in the campaign folder is opened."""
     window, app, said = _campaign_window("Kept")
@@ -1309,6 +1345,220 @@ def check_companion_program():
     assert not late.exists(), "SQE did not wait"
     assert _wait_for_lines(late, 1) == [f"results-accepted|{s.path}"], "the program outlives SQE"
     print("[companion program] a new campaign and accepted results start it once each; skip, build, abort and open do not; missing, broken and failing ones: one log line; it outlives SQE")
+
+
+# A stand-in companion app: it writes down its arguments, and a state file that names them.
+STAND_IN_APP = """import json, sys, time
+from datetime import datetime, timezone
+from pathlib import Path
+folder = Path(__file__ if "__file__" in globals() else sys.argv[0]).resolve().parent
+with open(HEARD, "a", encoding="utf-8") as file:
+    file.write("|".join(sys.argv[1:]) + chr(10))
+for turn in range(TURNS):
+    beat = datetime.now(timezone.utc).isoformat()
+    Path(STATE).write_text(json.dumps({"app": "Stand In", "state": "on_air", "reason": "", "beat": beat}), encoding="utf-8")
+    time.sleep(0.1)
+"""
+
+
+def _make_stand_in(program, heard, state, turns):
+    """A real .exe from a script: pip's own launcher, a line that names this Python, and the script in a zip behind it."""
+    import io
+    import pip
+    launcher = Path(pip.__file__).parent / "_vendor" / "distlib" / "t64.exe"
+    script = f"HEARD = {str(heard)!r}\nSTATE = {str(state)!r}\nTURNS = {turns}\n" + STAND_IN_APP
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as package:
+        package.writestr("__main__.py", script)
+    first_line = f'#!"{sys.executable}"\r\n'.encode("utf-8")
+    program.write_bytes(launcher.read_bytes() + first_line + archive.getvalue())
+
+
+def check_companion_app():
+    """A registered companion app: one switch and one sidebar line; started once, hidden; a click without --hidden; damaged files never raise. Nothing registered: nothing to see."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+    from datetime import datetime, timedelta, timezone
+    from PySide6.QtCore import Qt, QPoint
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QMessageBox, QWidget
+    app = QApplication.instance() or QApplication([])
+    from sqe import companion_app, companion_program
+    from sqe.gui import theme
+    from sqe.gui.app import MainWindow
+    from sqe.gui.companion_line import CompanionLine
+    from sqe.gui.dialogs import SettingsDialog
+    from sqe.settings import config_dir
+    QMessageBox.information = staticmethod(lambda *a, **k: None)         # a message box would wait for a click
+    QMessageBox.warning = staticmethod(lambda *a, **k: None)
+    app.setStyleSheet(theme.QSS)
+    assert TMP in config_dir().parents, "the test's own APPDATA"
+    registration_file = config_dir() / companion_app.REGISTRATION_NAME
+    state_file = config_dir() / companion_app.STATE_NAME
+    registration_file.unlink(missing_ok=True)
+    state_file.unlink(missing_ok=True)
+
+    session = fresh_session(2, 3)
+    settings = session.settings
+    log = settings.sqe_dir / companion_program.LOG_NAME
+    log.unlink(missing_ok=True)
+
+    def log_lines():
+        if not log.exists():
+            return []
+        return log.read_text(encoding="utf-8").splitlines()
+
+    def shown(window_or_dialog):
+        """Every text a user could see in a window or dialog, on any of its pages."""
+        texts = []
+        for widget in window_or_dialog.findChildren(QWidget):
+            if isinstance(widget, (QLabel, QCheckBox)) and not widget.isHidden():
+                parent = widget.parentWidget()
+                is_shown = True
+                while parent is not None and parent is not window_or_dialog:
+                    if parent is getattr(window_or_dialog, "companion_box", None) and parent.isHidden():
+                        is_shown = False
+                    parent = parent.parentWidget()
+                if is_shown:
+                    texts.append(widget.text())
+        return texts
+
+    def companion_texts(window_or_dialog):
+        found = []
+        for text in shown(window_or_dialog):
+            if "with SQE" in text or "Program to Start" in text or "companion program" in text or "Companion" in text:
+                found.append(text)
+        return found
+
+    # nothing registered
+    window = MainWindow(session)
+    dialog = SettingsDialog(settings)
+    assert window.companion_line is None and window.companion_timer is None and not window.findChildren(CompanionLine)
+    assert dialog.companion_switch is None and dialog.companion_box.isHidden()
+    assert companion_texts(dialog) == [] and companion_texts(window) == [], (companion_texts(dialog), companion_texts(window))
+    window.start_companion()
+    assert log_lines() == []
+    # the user's own program set in the settings file: its two lines show, and no switch
+    settings.companion_arguments = "--x"
+    dialog = SettingsDialog(settings)
+    assert not dialog.companion_box.isHidden() and dialog.companion_switch is None
+    settings.companion_arguments = ""
+
+    folder = TMP / "stand in & co"                              # a space and a sign a shell would read
+    folder.mkdir()
+    program = folder / "my app.exe"
+    heard = folder / "heard.txt"
+    _make_stand_in(program, heard, state_file, 100)
+
+    def register(content):
+        registration_file.write_text(content, encoding="utf-8")
+
+    # registrations that count as none: one line each, however often they are read
+    batch = folder / "tool.bat"
+    batch.write_text("exit 1", encoding="utf-8")
+    bad = ["", "{\"app\": ", "[1]", "[" * 5000, "x" * 100000, json.dumps({"app": "A"}), json.dumps({"program": 7}), json.dumps({"program": "my app.exe"}),
+           json.dumps({"program": str(batch)}), json.dumps({"program": str(folder / "missing.exe")})]
+    for content in bad:
+        register(content)
+        companion_app._logged.clear()
+        before = len(log_lines())
+        assert companion_app.read_registration(settings) is None, content[:40]
+        assert companion_app.read_registration(settings) is None
+        assert len(log_lines()) == before + 1, (content[:40], log_lines())
+    registration_file.write_bytes(b"\xef\xbb\xbf" + json.dumps({"app": "  A very long name\nof an app indeed ", "program": str(program)}).encode("utf-8"))
+    assert companion_app.read_registration(settings).name == "A very long name of an a"
+    register(json.dumps({"program": str(program)}))
+    assert companion_app.read_registration(settings).name == "Companion"
+
+    # the state file
+    now = datetime.now(timezone.utc)
+
+    def state_of(content):
+        state_file.write_bytes(content)
+        return companion_app.read_state(now)
+
+    def beat(**values):
+        content = {"app": "Stand In", "state": "fault", "reason": "No microphone", "beat": now.strftime("%Y-%m-%dT%H:%M:%S.000Z")}
+        content.update(values)
+        return json.dumps(content).encode("utf-8")
+
+    assert companion_app.read_state(now).state == companion_app.NOT_RUNNING, "no file"
+    good = state_of(beat())
+    assert (good.name, good.state, good.reason) == ("Stand In", "fault", "No microphone"), good
+    old = (now - timedelta(seconds=11)).isoformat()
+    doubtful = [b"", beat()[:30], b"\xff\xfe\x00", b"null", b"[" * 5000, b"1" * 6000, b"x" * 2000000, beat(beat=old), beat(beat=7), beat(beat="soon"), beat(beat="0001-01-01T00:00:00+14:00"),
+                beat(state="dancing"), beat(state=["on_air"]), beat(state=None)]
+    for content in doubtful:
+        assert state_of(content).state == companion_app.NOT_RUNNING, content[:60]
+    odd = state_of(beat(app=5, reason={"a": 1}))
+    assert (odd.name, odd.state, odd.reason) == ("", "fault", ""), odd
+    state_file.unlink()
+    state_file.mkdir()
+    assert companion_app.read_state(now).state == companion_app.NOT_RUNNING, "a folder in the file's place"
+    state_file.rmdir()
+
+    # registered, switch off: the line and the switch are there, nothing starts
+    register(json.dumps({"app": "Stand In", "program": str(program)}))
+    settings.companion_app_start = False
+    window.read_companion()
+    window.start_companion()
+    time.sleep(1.0)
+    assert not heard.exists(), "the switch is off"
+    assert window.companion_line.text.text() == "Stand In: not running" and window.companion_timer.isActive()
+    dialog = SettingsDialog(settings)
+    assert dialog.companion_switch.text() == "Start Stand In with SQE" and not dialog.companion_switch.isChecked() and dialog.companion_box.isHidden()
+    dialog.companion_switch.setChecked(True)
+    dialog._save()
+    assert settings.companion_app_start is True
+    window.close()
+
+    # switch on: started once, hidden, with SQE's process number; the line follows the state file; a click starts it without --hidden
+    window = MainWindow(session)
+    window.show()
+    window.start_companion()
+    window.start_companion()
+    hidden = f"--hidden|--sqe|{os.getpid()}"
+    assert _wait_for_lines(heard, 1) == [hidden], heard.read_text(encoding="utf-8")
+    deadline = time.time() + 20
+    while time.time() < deadline and window.companion_line.text.text() != "Stand In: on the air":
+        app.processEvents()
+        time.sleep(0.05)
+    assert window.companion_line.text.text() == "Stand In: on the air", window.companion_line.text.text()
+    QTest.mouseClick(window.companion_line, Qt.LeftButton, Qt.NoModifier, QPoint(20, 10))
+    assert _wait_for_lines(heard, 2) == [hidden, f"--sqe|{os.getpid()}"], heard.read_text(encoding="utf-8")
+    before = len(log_lines())
+
+    # a program that cannot start: one line, no exception, "not running"
+    broken = folder / "broken.exe"
+    broken.write_text("no program", encoding="utf-8")
+    companion_app.start(settings, companion_app.Registration("B", str(broken)), True)
+    companion_app.start(settings, companion_app.Registration("B", str(folder / "gone.exe")), True)
+    assert len(log_lines()) == before + 2, log_lines()
+    registration_file.unlink()
+    window.read_companion()
+    assert window.companion_line is None and window.companion_timer is None
+    window.close()
+
+    # SQE is gone at once, the app still does its work
+    late_heard = folder / "late.txt"
+    late_state = folder / "late_state.json"
+    late_program = folder / "late app.exe"
+    _make_stand_in(late_program, late_heard, late_state, 20)
+    code = ("import os, sys; from sqe import companion_app as c; from sqe.settings import AppSettings; "
+            "c.start(AppSettings(dcs_saves=sys.argv[1], persist=False), c.Registration('L', sys.argv[2]), True); os._exit(0)")
+    import subprocess
+    subprocess.run([sys.executable, "-c", code, str(folder), str(late_program)], cwd=Path(__file__).resolve().parents[1], check=True, timeout=60)
+    assert len(_wait_for_lines(late_heard, 1)) == 1
+    first = None
+    deadline = time.time() + 20
+    while time.time() < deadline and (first is None or late_state.read_text(encoding="utf-8") in ("", first)):
+        time.sleep(0.05)
+        if first is None and late_state.is_file():
+            first = late_state.read_text(encoding="utf-8") or None
+    assert first is not None and time.time() < deadline, "the app outlives SQE"
+    time.sleep(2.5)                                             # the stand-ins end by themselves
+    state_file.unlink(missing_ok=True)
+    print("[companion app] nothing registered: nothing to see; registered: one switch, one line; started once and hidden, a click shows it; damaged files read as absent; it outlives SQE")
 
 
 # Everything `sqe.companion_facts` may tell. A new key is a decision: only what our own people may know, nothing of the plan, the enemy, raids, posture or odds.
@@ -2211,6 +2461,7 @@ CHECKS = [
     check_campaign_page,
     check_close_in_skip,
     check_failed_save,
+    check_held_save,
     check_kept_copies,
     check_two_windows,
     check_syria_theatre,
@@ -2224,6 +2475,7 @@ CHECKS = [
     check_radio_facts,
     check_war_facts,
     check_companion_program,
+    check_companion_app,
     check_companion_facts,
     check_waypoint_locks,
     check_strike_targets,
@@ -2236,7 +2488,7 @@ CHECKS = [
 
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
-GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_campaign_files"], ["check_campaign_page"], ["check_close_in_skip"], ["check_failed_save"], ["check_kept_copies"], ["check_two_windows"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
+GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_campaign_files"], ["check_campaign_page"], ["check_close_in_skip"], ["check_failed_save"], ["check_held_save"], ["check_kept_copies"], ["check_two_windows"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_app"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
           ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
