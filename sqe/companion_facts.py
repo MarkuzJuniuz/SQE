@@ -27,6 +27,14 @@ PLAYER_RESULTS = {"recovered": "recovered", "ejected": "ejected", "lost": "eject
 KINDS = {BaseKind.AIRFIELD: "airfield", BaseKind.CARRIER: "carrier"}
 
 
+def _name_of(state, base) -> str:
+    """One name for one place, the one the war facts use. A field we took is in the save twice, as the front's field ("Sukhumi") and as a base of ours ("Sukhumi-Babushara")."""
+    for field_id, record in ((state.ground or {}).get("taken_fields") or {}).items():
+        if record["base"] == base.id:
+            return war_facts.place_of(state, field_id)
+    return war_facts.place_of(state, base.id)
+
+
 def _bases(state) -> list:
     """Our airfields and our ship as they are now: without fallen fields and a sunk carrier, with the fields we took."""
     ground_war = state.ground or {}
@@ -38,8 +46,12 @@ def _bases(state) -> list:
             continue
         if base.kind == BaseKind.CARRIER and is_carrier_sunk:
             continue
-        bases.append({"name": war_facts.place_of(state, base.id), "kind": KINDS[base.kind]})
+        bases.append({"name": _name_of(state, base), "kind": KINDS[base.kind]})
+    # Taken a moment ago or in an older save: not one of the bases yet.
+    taken_fields = ground_war.get("taken_fields") or {}
     for field_id in ground_war.get("taken", []):
+        if field_id in taken_fields and taken_fields[field_id]["base"] in state.bases:
+            continue
         bases.append({"name": war_facts.place_of(state, field_id), "kind": KINDS[BaseKind.AIRFIELD]})
     return bases
 
@@ -68,7 +80,7 @@ def _home(state):
     town = None
     if base.kind == BaseKind.AIRFIELD:
         town = _nearest_town(base.x, base.y)
-    return {"name": war_facts.place_of(state, base.id), "kind": KINDS[base.kind], "town": town}
+    return {"name": _name_of(state, base), "kind": KINDS[base.kind], "town": town}
 
 
 def _last_result(state):

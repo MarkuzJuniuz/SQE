@@ -889,6 +889,17 @@ def check_companion_facts():
     names = [base["name"] for base in changed["bases"]]
     assert fallen_name not in names and taken["name"] in names and "carrier" not in [base["kind"] for base in changed["bases"]], names
     assert changed["last_result"]["player"] == "ejected", changed["last_result"]
+    # the campaign soon makes the taken field a base of ours: still one entry, by the name the war facts use, also when we fly from there
+    from sqe import ground
+    ground.taken_field_start(state, taken["id"])
+    base_id = state.ground["taken_fields"][taken["id"]]["base"]
+    assert base_id in state.bases, "the taken field is a base now"
+    assert sorted(base["name"] for base in companion_facts.facts_of(state)["bases"]) == sorted(names), "a taken field is listed once"
+    squadron = state.squadrons[state.player.squadron_id]
+    old_base_id = squadron.base_id
+    squadron.base_id = base_id
+    assert companion_facts.facts_of(state)["home"]["name"] == companion_facts.war_facts.place_of(state, taken["id"]), "one name for home and base"
+    squadron.base_id = old_base_id
 
     # saves of other versions, and broken ones
     saved = json.loads(Path(s.path).read_text(encoding="utf-8"))
