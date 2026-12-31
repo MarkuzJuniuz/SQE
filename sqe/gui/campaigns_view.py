@@ -348,25 +348,31 @@ class CampaignsPage(QWidget):
         if self.win.skip_is_running():
             return
         session = self.win.session
-        old_name = session.state.name
         session.state.name = name
         try:
             session.save()
         except OSError:
-            session.state.name = old_name
-            raise
+            pass                        # the window says so; the new name waits in memory like any change that is not saved yet
         self.win.refresh_all()
 
     def duplicate_selected(self):
         row = self.selected()
         if row is None or row.problem:
             return
+        source = row.path
+        if self._is_open(row):
+            if self.win.skip_is_running():
+                return
+            session = self.win.session
+            try:
+                session.save()                                # the copy is of the campaign as it is now
+            except OSError:
+                self.win.refresh_all()                        # says why; no copy
+                return
+            source = session.path                             # the save may have gone to a new file
+            self.win.refresh_all()
         try:
-            if self._is_open(row):
-                if self.win.skip_is_running():
-                    return
-                self.win.session.save()                       # the copy is of the campaign as it is now
-            copy = campaign_files.duplicate_campaign(row.path, self._folder())
+            copy = campaign_files.duplicate_campaign(source, self._folder())
         except (OSError, ValueError, campaign_files.CampaignFileError) as error:
             self._failed("Could not duplicate the campaign", error)
             return

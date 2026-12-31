@@ -8,7 +8,7 @@ import shutil
 import sys
 import uuid
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from . import FORMAT_VERSION, COMPAT_ERA, MIN_COMPAT_ERA, __version__, clock, war_facts
 from .models import (Base, BaseKind, Squadron, EnemyAsset, AssetKind, EnemyAirWing, wing_from_dict, PlayerProfile, OLD_TAG_NAMES)
@@ -125,16 +125,18 @@ class SaveIncompatible(Exception):
 
 
 # ---- writing save files (CAMPAIGNPAGE) -------------------------------------------------------------------------------------------------
-def write_whole(path: str | Path, text: str, new: bool = False) -> None:
+def write_whole(path: str | Path, text: str, new: bool = False) -> tuple:
     """Write a file in one piece: a temporary file beside it first, then it takes the real name. A failure leaves what was there as it was.
-    `new`: the file must not exist yet; one that does is never written over (FileExistsError)."""
+    `new`: the file must not exist yet; one that does is never written over (FileExistsError). -> the written file as `file_mark` sees it."""
     path = Path(path)
-    temporary = path.with_name(path.name + ".tmp")
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")       # a second SQE window has its own
+    content = text.replace("\n", os.linesep).encode("utf-8")           # what a file opened as text would get
     try:
-        with open(temporary, "w", encoding="utf-8") as stream:
-            stream.write(text)
+        with open(temporary, "wb") as stream:
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())                 # on the disk before the old file is replaced
+        stamp = file_stamp(temporary)                  # a rename keeps it
         if new:
             if path.exists():
                 raise FileExistsError(f"{path} is already there")
@@ -148,6 +150,23 @@ def write_whole(path: str | Path, text: str, new: bool = False) -> None:
                 temporary.unlink()
             except OSError:
                 pass
+    return stamp, hashlib.sha1(content).hexdigest()
+
+
+def file_stamp(path: str | Path) -> tuple:
+    """What the folder says about a file (time, size, file number): quick to ask, and enough to see that nothing has touched it."""
+    status = os.stat(path)
+    return status.st_mtime_ns, status.st_size, status.st_ino
+
+
+def content_mark(path: str | Path) -> str:
+    """A short mark of a file's content: the same content, the same mark, whatever its time says (sync tools touch times)."""
+    return hashlib.sha1(Path(path).read_bytes()).hexdigest()
+
+
+def file_mark(path: str | Path) -> tuple:
+    """(stamp, content mark) of a file."""
+    return file_stamp(path), content_mark(path)
 
 
 def _carry_creation_time(old: Path, new: Path) -> None:
@@ -192,16 +211,33 @@ def back_up(path: str | Path, backups_dir: str | Path, keep: int = 6) -> None:
     folder = Path(backups_dir)
     folder.mkdir(parents=True, exist_ok=True)
     key = backup_key(path, folder)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    shutil.copy2(path, folder / f"{key}~{stamp}.sqe")
-    pattern = re.compile(re.escape(key) + r"~\d{8}_\d{6}_\d{6}\.sqe", re.IGNORECASE)
+    pattern = re.compile(re.escape(key) + r"~(\d{8}_\d{6}_\d{6})\.sqe", re.IGNORECASE)
     own = []
+    newest = ""
     for candidate in folder.iterdir():
-        if pattern.fullmatch(candidate.name):
+        found = pattern.fullmatch(candidate.name)
+        if found:
             own.append(candidate)
+            newest = max(newest, found.group(1))
+    copy = folder / f"{key}~{_next_stamp(newest)}.sqe"
+    shutil.copy2(path, copy)
+    own.append(copy)
     own.sort(key=_file_name)
     for old in own[:-keep]:
         old.unlink(missing_ok=True)
+
+
+def _next_stamp(newest: str) -> str:
+    """The time now as a backup's stamp, but always after the newest one there is: the names sort in the order of the saves even when the PC's clock
+    went back (else the copy just made would be the one thrown away)."""
+    form = "%Y%m%d_%H%M%S_%f"
+    moment = datetime.now()
+    if newest:
+        try:
+            moment = max(moment, datetime.strptime(newest, form) + timedelta(microseconds=1))
+        except (ValueError, OverflowError):
+            pass
+    return moment.strftime(form)
 
 
 def _file_name(path: Path) -> str:
@@ -405,16 +441,17 @@ class CampaignState:
                 s.note("The ground war is now simulated: the front is split into sectors held by both sides (see the Campaign page).")
         return s
 
-    def save(self, path: str | Path, backups_dir: str | Path | None = None, keep: int = 6, new: bool = False) -> None:
-        """Write the campaign to `path` (`new`: only if no file is there) and put a copy into the backups."""
+    def save(self, path: str | Path, backups_dir: str | Path | None = None, keep: int = 6, new: bool = False) -> tuple:
+        """Write the campaign to `path` (`new`: only if no file is there) and put a copy into the backups. -> its `file_mark`."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_whole(path, json.dumps(self.to_dict(), indent=1), new)
+        mark = write_whole(path, json.dumps(self.to_dict(), indent=1), new)
         if backups_dir:
             try:
                 back_up(path, backups_dir, keep)
             except OSError as error:                  # the save itself is written: a failed backup must not report it as lost
                 print(f"SQE: no backup of {path.name} could be made: {error}", file=sys.stderr)
+        return mark
 
     @classmethod
     def load(cls, path: str | Path) -> "CampaignState":

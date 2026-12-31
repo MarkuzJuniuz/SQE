@@ -474,7 +474,280 @@ def check_campaign_files():
         pass
     else:
         raise AssertionError("a first save must not write over a file")
+    # a save with no id and twice the same id, opened and saved: each in its own file
+    for name in ("no id.sqe", "Iron Tide.sqe"):
+        session.open(folder / name)
+        session.save()
+        assert session.path == folder / name and session.moved_to is None
+
+    # the PC's clock goes back: the backup of the save just made is kept, and the names still sort in the order of the saves
+    session.open(second)
+    ahead = settings.backups_dir / f"{second.stem}~29990101_000000_000000.sqe"
+    ahead.write_text("from the future", encoding="utf-8")
+    for _ in range(3):
+        session.save()
+    own = sorted(path.name for path in settings.backups_dir.glob(second.stem + "~*"))
+    assert len(own) == 6 and own[-1] > ahead.name and (settings.backups_dir / own[-1]).read_bytes() == second.read_bytes(), own
+
+    # another file of the same size and time in the place of a listed one is read again
+    listed = folder / "Saved as.sqe"
+    listing = campaign_files.CampaignList()
+    status = listed.stat()
+    assert "Second wing" in [row.name for row in listing.rows(folder)]
+    swap = folder / "swap.tmp"
+    swap.write_bytes(listed.read_bytes().replace(b"Second wing", b"Second ring"))
+    os.utime(swap, ns=(status.st_atime_ns, status.st_mtime_ns))
+    os.replace(swap, listed)
+    assert listed.stat().st_size == status.st_size and "Second ring" in [row.name for row in listing.rows(folder)]
     print("[campaign files] two of one name, old files untouched by listing, same id, no id, damaged / newer / era 1, rename, duplicate, delete, backups per file")
+
+
+def _campaign_window(name, answers=None):
+    """A new campaign in a folder of its own and a window on it. -> (window, application, said): `said` gets one (kind, title, text) per message box;
+    `answers` = {"leave": False} answers the "leave without the unsaved turns?" question with No."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    from sqe.gui.app import MainWindow
+    said = []
+    if answers is None:
+        answers = {"leave": True}
+
+    def say(kind):
+        def box(_parent, title, text, *_args):
+            said.append((kind, title, text))
+            if kind == "question" and title == "Not saved" and not answers["leave"]:
+                return QMessageBox.No
+            return QMessageBox.Yes
+        return staticmethod(box)
+
+    for kind in ("information", "warning", "critical", "question"):
+        setattr(QMessageBox, kind, say(kind))
+    home = Path(tempfile.mkdtemp(dir=TMP))
+    session = Session(AppSettings(dcs_saves=str(home), persist=False))
+    session.new(name, "F-16C", 3, seed=7)
+    window = MainWindow(session)
+    window.refresh_all()
+    window.show()
+    app.processEvents()
+    return window, app, said
+
+
+def _turn_on_disk(path):
+    saved = json.loads(Path(path).read_text(encoding="utf-8"))
+    return saved["day"], saved["turn"]
+
+
+def _turn_in_memory(session):
+    return session.state.day, session.state.turn
+
+
+def _titles(said):
+    titles = []
+    for _kind, title, _text in said:
+        titles.append(title)
+    return titles
+
+
+def _every_turn_skipped(window):
+    """An automatic skip that runs on: both boxes ticked, nothing to fly."""
+    def options():
+        return True, True, None
+
+    def nothing_to_fly(_package):
+        return False
+
+    window.p_miss.auto_options = options
+    window.session.flyable = nothing_to_fly
+
+
+def check_close_in_skip():
+    """Closing the window while an automatic skip runs keeps its turns, and no step runs after."""
+    window, app, said = _campaign_window("Closing")
+    session = window.session
+    path = session.path
+    before = _turn_on_disk(path)
+    _every_turn_skipped(window)
+    window.skip_turn()
+    for _ in range(8):
+        app.processEvents()
+    reached = _turn_in_memory(session)
+    assert window._auto_busy and reached != before and _turn_on_disk(path) == before, "the run is under way and not saved yet"
+    said.clear()
+    window.close()
+    for _ in range(5):
+        app.processEvents()
+    assert not window.isVisible() and not window._auto_busy and app.overrideCursor() is None
+    assert _turn_on_disk(path) == reached and _turn_in_memory(session) == reached and said == [], (reached, _turn_on_disk(path), said)
+    print("[close in skip] closing during an automatic skip saves the turns it made and ends the run")
+
+
+def check_failed_save():
+    """A save that cannot be written: one message, the turns stay, and the campaign is not left without the player's word."""
+    import stat
+    answers = {"leave": False}
+    window, app, said = _campaign_window("Locked", answers)
+    session = window.session
+    path = session.path
+    other = path.parent / "other.sqe"
+    shutil.copy2(path, other)
+    start = _turn_on_disk(path)
+    if os.name != "nt":
+        print("[failed save] not run: a read-only file stops a save on Windows only")
+        return
+    os.chmod(path, stat.S_IREAD)
+    try:
+        said.clear()
+        window.skip_turn()                                       # one plain turn
+        assert session.unsaved and _titles(said).count("Not saved") == 1 and _turn_on_disk(path) == start != _turn_in_memory(session), said
+        said.clear()
+        window.save()                                            # Ctrl+S
+        assert _titles(said) == ["Not saved"], said
+        _every_turn_skipped(window)
+        said.clear()
+        window.skip_turn()
+        for _ in range(2000):
+            app.processEvents()
+            if not window._auto_busy:
+                break
+        assert not window._auto_busy and _titles(said).count("Not saved") == 1, _titles(said)
+        reached = _turn_in_memory(session)
+        said.clear()
+        assert not window.open_path(other) and session.path == path and _turn_in_memory(session) == reached, "No = stay"
+        window.new_campaign()
+        window.close()
+        assert window.isVisible() and session.path == path and _titles(said) == ["Not saved"] * 3, said
+    finally:
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+    said.clear()
+    window.save()
+    assert not session.unsaved and said == [] and _turn_on_disk(path) == reached, "Save tries again"
+    # accepted results that could not be saved: the debrief is there, and the companion program waits for the save that holds them
+    from sqe.gui import drawer as D
+    from sqe import companion_program
+    del session.flyable
+    started = []
+    real_start = companion_program.start
+
+    def note_start(_settings, event, _path):
+        started.append(event)
+
+    companion_program.start = note_start
+    try:
+        def no_options():
+            return False, False, None
+
+        window.p_miss.auto_options = no_options
+        package = first_flyable(session)
+        window.do_fly(package.number, session.flyable(package)[0].id)
+        os.chmod(path, stat.S_IREAD)
+        status, _got = fake_debrief(session)
+        assert status == "ok", status
+        window.drawer.panel._poll()
+        said.clear()
+        window.drawer.panel.b_ok.click()
+        assert window.drawer.has(D.DebriefPanel) and _titles(said) == ["Not saved"] and started == [], (said, started)
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+        window.save()
+        assert started == [companion_program.RESULTS_ACCEPTED], started
+        os.chmod(path, stat.S_IREAD)
+        window.skip_turn()
+        answers["leave"] = True
+        assert window.open_path(other) and session.path == other and not session.unsaved, "Yes = leave"
+    finally:
+        companion_program.start = real_start
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+    window.hide()
+    print("[failed save] skip, automatic skip, Accept and Save each say it once; the turns stay; Open, New and closing ask; Save tries again")
+
+
+def check_kept_copies():
+    """A file in `backups` or `deleted` is never played in: a copy of it in the campaign folder is opened."""
+    window, app, said = _campaign_window("Kept")
+    session = window.session
+    folder = session.campaigns_dir()
+    original = session.path
+    for _ in range(3):
+        session.skip_turn()
+    backup = sorted(session.settings.backups_dir.glob("*.sqe"))[0]
+    deeper = folder / "deleted" / "a" / "b"
+    deeper.mkdir(parents=True)
+    shutil.copy2(backup, deeper / "old one.sqe")
+    campaign_id = session.state.campaign_id
+    for source in (backup, deeper / "old one.sqe"):
+        content = source.read_bytes()
+        files = len(list(folder.glob("*.sqe")))
+        said.clear()
+        assert window.open_path(source)
+        copy = session.path
+        assert copy.parent == folder and copy != original and len(list(folder.glob("*.sqe"))) == files + 1, copy
+        assert session.state.campaign_id == campaign_id and _titles(said) == ["Opened a copy"], said
+        session.skip_turn()
+        assert source.read_bytes() == content, "the kept file stays as it is"
+    # the last campaign of the settings points there: the same at start
+    again = Session(AppSettings(dcs_saves=session.settings.dcs_saves, persist=False, last_campaign=str(backup)))
+    again.open(Path(again.settings.last_campaign))
+    assert again.path.parent == folder and again.settings.last_campaign == str(again.path) and again.copied_from
+    # a symbolic link to a kept file counts as one (where this PC allows links)
+    link = folder.parent / "link.sqe"
+    try:
+        os.symlink(backup, link)
+    except OSError:
+        print("[kept copies] no symbolic links on this PC: that case was not run")
+    else:
+        again.open(link)
+        assert again.path.parent == folder and backup.is_file()
+    window.hide()
+    print("[kept copies] a backup and a deleted campaign open as copies, at start too; the source is untouched")
+
+
+def check_two_windows():
+    """Two sessions on one file: the one that is behind never writes over the other's turns."""
+    window, app, said = _campaign_window("Twice")
+    session = window.session
+    shared = session.path
+    second = Session(AppSettings(dcs_saves=session.settings.dcs_saves, persist=False))
+    second.open(shared)
+    for _ in range(3):
+        second.skip_turn()
+    theirs = shared.read_bytes()
+    said.clear()
+    window.save()
+    mine = session.path
+    assert mine != shared and mine.parent == shared.parent and shared.read_bytes() == theirs, "their turns stay"
+    assert session.settings.last_campaign == str(mine) and _titles(said) == ["Saved beside"], said
+    said.clear()
+    window.save()
+    assert session.path == mine and said == [], "from now on it is this session's own file"
+    os.utime(mine, ns=(1_000_000_000, 1_000_000_000))             # a sync tool touches the time only
+    session.save()
+    assert session.path == mine and session.moved_to is None
+    mine.unlink()
+    session.save()
+    assert session.path == mine and mine.is_file(), "a file that is gone is written again"
+    # Duplicate and Rename of the open row go the same way
+    page = window.p_campaigns
+    window.show_campaigns_page()
+    for action in ("duplicate", "rename"):
+        second.open(session.path)
+        second.skip_turn()
+        theirs = second.path.read_bytes()
+        behind = session.path
+        page.refresh()
+        page.select(behind)
+        if action == "duplicate":
+            page.duplicate_selected()
+        else:
+            from PySide6.QtWidgets import QInputDialog
+
+            def type_name(*_args, **_keywords):
+                return "Mine", True
+
+            QInputDialog.getText = staticmethod(type_name)
+            page.rename_selected()
+        assert session.path != behind and behind.read_bytes() == theirs, action
+    window.hide()
+    print("[two windows] a save, Duplicate and Rename in the window that is behind go to a new file; the other's turns stay")
 
 
 def check_campaign_page():
@@ -1936,6 +2209,10 @@ CHECKS = [
     check_incompatible_saves,
     check_campaign_files,
     check_campaign_page,
+    check_close_in_skip,
+    check_failed_save,
+    check_kept_copies,
+    check_two_windows,
     check_syria_theatre,
     check_ecm_install,
     check_fly_debrief_advance,
@@ -1959,7 +2236,7 @@ CHECKS = [
 
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
-GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_campaign_files"], ["check_campaign_page"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
+GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_campaign_files"], ["check_campaign_page"], ["check_close_in_skip"], ["check_failed_save"], ["check_kept_copies"], ["check_two_windows"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
           ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone

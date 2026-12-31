@@ -27,7 +27,7 @@ from .packages import AI_ONLY, ai_only, carrier_raid, Ledger, NoPlayerSlot, Pack
 from .scenario import new_campaign
 from . import theatres
 from .settings import AppSettings
-from .state import CampaignState, SaveIncompatible, log_parts
+from .state import CampaignState, SaveIncompatible, content_mark, file_mark, file_stamp, log_parts
 from .war import ObjectivePlanner, SUPPRESS_TURNS, WarSimulator, after_sites, update_status
 
 
@@ -96,6 +96,13 @@ class Session(Merging, SeadTiming):
         self.settings = settings
         self.state: CampaignState | None = None
         self.path: Path | None = None
+        # what happened to the campaign file, for whoever shows it (the window; Session itself shows nothing)
+        self.unsaved = ""                                     # why the last save failed; "" = the disk has what is in memory
+        self.save_failures = 0                                # one more for every failed save
+        self.moved_to: Path | None = None                     # a save went to a new file: another program had changed ours
+        self.copied_from = None                               # (kept file, the copy that was opened in its place)
+        self._on_disk = None                                  # (path, `file_mark`) of the file as this session last read or wrote it
+        self._announce_results = False                        # accepted results that no save holds yet: the companion program waits for one
         self.last_build = None
         self.options = MissionOptions()
         self.full_map = False                                 # launch option --full-map: no restrictions, every site, garrison, column and planned patrol is built (a stress test)
@@ -118,7 +125,7 @@ class Session(Merging, SeadTiming):
     def new(self, name: str, aircraft: str, level: int, seed: int | None = None, start_date: str | None = None, night_ops: bool = True,
             squadron: str | None = None, theatre: str = "caucasus", tactical_edge: bool = False, tactical_edge_decay: bool = False,
             a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None, supercarrier: bool = False) -> None:
-        previous = (self.state, self.path)
+        previous = self._hold()
         try:
             theatres.use(theatre)
             # CAMPAIGNPAGE: the file is `<safe name>_<campaign id>.sqe`; a path that is taken means another campaign (and so another id), never a write over it
@@ -153,18 +160,43 @@ class Session(Merging, SeadTiming):
                 self._tick(self._sorties(nbook), sim)
         self.save(new=True)
 
+    def _hold(self) -> tuple:
+        """What belongs to the open campaign, set aside while another takes its place."""
+        held = (self.state, self.path, self.unsaved, self._on_disk, self._announce_results)
+        self.unsaved, self._on_disk, self._announce_results = "", None, False
+        return held
+
     def _put_back(self, previous) -> None:
         """A new campaign or an open failed: the campaign from before is the open one again, with its theatre and clock."""
-        self.state, self.path = previous
+        self.state, self.path, self.unsaved, self._on_disk, self._announce_results = previous
         if self.state is not None:
             theatres.use(self.state.theatre)
             clock.use(self.state.start_hour)
 
     def open(self, path) -> None:
-        """Open a campaign. Raises SaveIncompatible (never a raw traceback) when it cannot be read; the campaign that was open stays open."""
-        prev = (self.state, getattr(self, "path", None))
+        """Open a campaign. Raises SaveIncompatible (never a raw traceback) when it cannot be read; the campaign that was open stays open.
+        A file in `backups` or `deleted` is never played in: a copy of it in the campaign folder is opened (`copied_from`)."""
+        if not (self.settings.dcs_saves and campaign_files.is_kept_copy(path, self.campaigns_dir())):
+            self._open_file(path)
+            return
+        copy = campaign_files.copy_out(path, self.campaigns_dir())
+        try:
+            self._open_file(copy)
+        except BaseException:
+            copy.unlink(missing_ok=True)              # our own copy; the file it was made from is untouched
+            raise
+        self.copied_from = (Path(path), copy)
+
+    def _open_file(self, path) -> None:
+        try:
+            mark = file_mark(path)                    # before the load: a change in between is then seen at the next save
+        except OSError:
+            mark = None                               # the load says what is wrong with it
         loaded = CampaignState.load(path)
         last_campaign = self.settings.last_campaign
+        prev = self._hold()
+        if mark is not None:
+            self._on_disk = (str(Path(path)), mark)
         try:
             self._open_loaded(loaded, path)
         except (SaveIncompatible, OSError):           # a file that cannot be written is not an old format: it is shown as what it is
@@ -216,13 +248,57 @@ class Session(Merging, SeadTiming):
             self.save()
 
     def save(self, path=None, new: bool = False) -> None:
-        """Save the open campaign (`new`: the first save of a new one, which never writes over a file)."""
+        """Save the open campaign (`new`: the first save of a new one, which never writes over a file). A file that another program changed since
+        this session last read or wrote it is not written over: the campaign goes to a new file beside it (`moved_to`). Raises OSError when nothing
+        could be written; `unsaved` then says why until a save succeeds."""
         if path:
             self.path = Path(path)
-        self.state.save(self.path, backups_dir=self.settings.backups_dir, new=new)
+        try:
+            target = self.path
+            beside = False
+            if not new and self._changed_on_disk():
+                wanted = campaign_files.new_campaign_path(self.path.parent, self.state.name, self.state.campaign_id)
+                target = campaign_files.free_path(self.path.parent, wanted.name)
+                beside = True
+            mark = self.state.save(target, backups_dir=self.settings.backups_dir, new=new or beside)
+        except OSError as error:
+            self.save_failures += 1
+            self.unsaved = error.strerror or str(error)
+            raise
+        if beside:
+            self.path = target
+            self.moved_to = target
+        self.unsaved = ""
+        self._on_disk = (str(self.path), mark)
         self.settings.last_campaign = str(self.path)
         try:
             self.settings.save()
+        except OSError:
+            pass
+        if self._announce_results:
+            self._announce_results = False
+            companion_program.start(self.settings, companion_program.RESULTS_ACCEPTED, self.path)
+
+    def _changed_on_disk(self) -> bool:
+        """Is the file at `path` another one than this session last read or wrote? A file that is gone is simply written again."""
+        if self._on_disk is None or self._on_disk[0] != str(self.path):
+            return False
+        stamp, content = self._on_disk[1]
+        try:
+            now = file_stamp(self.path)
+            if now == stamp:
+                return False                          # untouched: the file is not even read
+            if content_mark(self.path) != content:
+                return True
+        except FileNotFoundError:
+            return False
+        self._on_disk = (str(self.path), (now, content))          # only its time was touched
+        return False
+
+    def _keep_saved(self) -> None:
+        """The save at the end of an action. A file that cannot be written must not lose the action: it stays in memory, `unsaved` says why."""
+        try:
+            self.save()
         except OSError:
             pass
 
@@ -1084,7 +1160,7 @@ class Session(Merging, SeadTiming):
             self.settings.state_file.unlink(missing_ok=True)
         except OSError:
             pass
-        self.save()
+        self._keep_saved()
         return res
 
     # ---- skip the day ---------------------------------------------------------------------------------
@@ -1115,7 +1191,7 @@ class Session(Merging, SeadTiming):
             st.note(f"You stood down this turn. The war went on without you ({sum(1 for r in results if r['success'])} of {len(results) - scr} packages succeeded"
                     f"{'; ' + str(scr) + ' scrubbed for weather' if scr else ''}).")
         turns = [{"label": label, "turn": turn0, "results": results}] + self.advance_turn(book, sim)
-        self.save()
+        self._keep_saved()
         return {"results": results, "turns": turns, "status": st.status, "text": st.status}
 
     def skip_day(self) -> dict:
@@ -1392,7 +1468,7 @@ class Session(Merging, SeadTiming):
         ok, text = dcs_server.start_server(s.dcs_install, s.dcs_saves, s.sortie_miz, wait_for_client=True)
         if ok:
             self.state.pending["server"] = True
-            self.save()
+            self._keep_saved()
         return ok, text
 
     def server_stop(self) -> tuple:
@@ -1414,7 +1490,7 @@ class Session(Merging, SeadTiming):
         if self.state.pending is not None and self.state.sortie_counter > 0:
             self.state.sortie_counter -= 1
         self.state.pending = None
-        self.save()
+        self._keep_saved()
 
     def apply(self, data: dict) -> dict:
         """Accept results: apply the flown sortie, resolve the turn's other packages, send the turn's jets to refit, move the clock one turn (and through the night, night ops off), autosave."""
@@ -1464,6 +1540,6 @@ class Session(Merging, SeadTiming):
         out["turn_label"] = self.turn_label()
         out["night"] = self.advance_turn(book, sim)                         # the turn ends; the night after it is resolved for you when night ops are off
         out["status"] = st.status
-        self.save()
-        companion_program.start(self.settings, companion_program.RESULTS_ACCEPTED, self.path)
+        self._announce_results = True               # started by the save that holds them, this one or a later one
+        self._keep_saved()
         return out

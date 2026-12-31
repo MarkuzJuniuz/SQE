@@ -17,6 +17,7 @@ from .difficulty import LEVELS
 from .state import CampaignState, SaveIncompatible, write_whole
 
 DELETED_FOLDER = "deleted"
+KEPT_FOLDERS = ("backups", DELETED_FOLDER)      # inside the saves folder: what is in them is kept, never played in
 NAME_LIMIT = 80                  # the longest campaign name a rename takes
 FILE_NAME_LIMIT = 60             # the longest name part of a file name (Windows paths are short)
 STATE_WORDS = {"ACTIVE": "running", "VICTORY": "won", "DEFEAT": "lost"}
@@ -52,6 +53,41 @@ def same_file(first, second) -> bool:
     one = os.path.normcase(os.path.realpath(str(first)))
     other = os.path.normcase(os.path.realpath(str(second)))
     return one == other
+
+
+def is_kept_copy(path: str | Path, folder: str | Path) -> bool:
+    """Is this file in `backups` or `deleted` of the saves folder, at any depth (by its own path or by where a link leads)?"""
+    for name in KEPT_FOLDERS:
+        kept = Path(folder) / name
+        for own, inside in ((os.path.abspath(path), os.path.abspath(kept)), (os.path.realpath(path), os.path.realpath(kept))):
+            if os.path.normcase(own).startswith(os.path.normcase(inside) + os.sep):
+                return True
+    return False
+
+
+def copy_out(source: str | Path, folder: str | Path) -> Path:
+    """A kept file (a backup, a deleted campaign) as a new campaign file in `folder`: the same campaign, the same id, byte for byte. The source stays.
+    Raises SaveIncompatible for a file this build cannot open (and copies nothing)."""
+    source = Path(source)
+    folder = Path(folder)
+    content = source.read_bytes()
+    try:
+        text = content.decode("utf-8")
+    except UnicodeError as error:
+        raise SaveIncompatible({}, "damaged", str(error)) from error
+    check_openable(text)
+    data = json.loads(text)
+    wanted = new_campaign_path(folder, data.get("name") or source.stem, str(data.get("campaign_id") or "copy"))
+    folder.mkdir(parents=True, exist_ok=True)
+    target = free_path(folder, wanted.name)
+    with open(target, "xb") as stream:              # "x": never over a file
+        try:
+            stream.write(content)
+        except OSError:
+            stream.close()
+            target.unlink(missing_ok=True)
+            raise
+    return target
 
 
 def free_path(folder: str | Path, file_name: str) -> Path:
@@ -238,7 +274,7 @@ class CampaignList:
         except OSError:
             return CampaignRow(path=path, name=path.stem, problem="unreadable")
         key = os.path.normcase(str(path))
-        stamp = (status.st_mtime_ns, status.st_size)
+        stamp = (status.st_mtime_ns, status.st_size, status.st_ino)          # a replaced file is a new one, whatever its time and size
         cached = self._cache.get(key)
         if cached is not None and cached[0] == stamp:
             return replace(cached[1], path=path)
