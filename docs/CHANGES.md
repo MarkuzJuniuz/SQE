@@ -1,8 +1,11 @@
 # CHANGES.md
 
-## v0.41.871, a progress bar for crew stories
+## v0.41.873, a progress bar for crew stories
 When a companion app writes stories for your crew, a small bar in the sidebar shows whose story it is on, how many are done and about how long the rest takes.
 You never have to wait for it: FLY and everything else work as always. Without a companion app you see no bar.
+
+## v0.41.872, the state of the war for companion apps
+The file for companion apps inside your mission (`SQE/radio.json`) now also holds what your own side knows of the war: fields lost, taken or back, cut runways, how the front stands, the next objective, and the strikes, lost jets and rescued crews of the last three days. Every pilot of your side who ejects in a mission you fly is picked up, always. It never says anything about the enemy's losses or strength, or about a raid your side did not see. The mission itself is unchanged. Old campaigns open as before; days that nobody wrote down stay empty.
 
 ## v0.41.870, a new player lands on the Missions page
 After you create your very first campaign, SQE now opens the Missions page and shows one line saying what to do next: pick a mission, then press the blue FLY button. The line goes away for good once you have pressed FLY. If you already have a campaign, nothing changes.

@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
-from . import FORMAT_VERSION, COMPAT_ERA, MIN_COMPAT_ERA, __version__, clock
+from . import FORMAT_VERSION, COMPAT_ERA, MIN_COMPAT_ERA, __version__, clock, war_facts
 from .models import (Base, BaseKind, Squadron, EnemyAsset, AssetKind, EnemyAirWing, wing_from_dict, PlayerProfile, OLD_TAG_NAMES)
 
 
@@ -189,6 +189,7 @@ class CampaignState:
     support_assets: dict = field(default_factory=dict)   # v0.41.87: tankers and AWACS as assets with airframe counts (support_assets.py)
     fleet: dict = field(default_factory=dict)        # v0.41.257: the carrier group's losses (fleet.py): a sunk carrier's days away, sunk escorts; {} = all afloat
     blue_sams: dict = field(default_factory=dict)    # v0.41.62: Blue's air defence sites (bsam_<field>_pat / hawk / aaa): the same record as red's SAM assets (sams.py)
+    war_events: list = field(default_factory=list)   # what happened in the war in the last days, for a companion app (war_facts.py); nothing in the campaign reads it
 
     def __post_init__(self) -> None:
         clock.use(self.start_hour)                     # S90 J5b: the clock's Day 1 starts at this campaign's hour from the moment it exists (created or loaded)
@@ -245,6 +246,7 @@ class CampaignState:
             "barcap": self.barcap,
             "support_assets": self.support_assets,
             "fleet": self.fleet,
+            "war_events": self.war_events,
             "blue_assets": {k: {**asdict(v), "kind": v.kind.value} for k, v in self.blue_assets.items()},
             "blue_sams": {k: {**asdict(v), "kind": v.kind.value} for k, v in self.blue_sams.items()},
             "plan": self.plan, "plan_done": self.plan_done, "pending": self.pending, "history": self.history[-300:], "log": self.log[-400:],
@@ -286,6 +288,7 @@ class CampaignState:
         s.sams = d.get("sams") or {}
         s.red_air = d.get("red_air") or {}
         s.barcap = d.get("barcap") or {}
+        s.war_events = war_facts.clean(d.get("war_events"))               # missing in an older save: nothing written down yet
         s.fleet = d.get("fleet") or {}                                    # missing in an older save: nothing sunk
         s.support_assets = d.get("support_assets") or {}                 # missing in an older save: support_assets.ensure
         s.blue_assets = {k: EnemyAsset(**{**v, "kind": AssetKind(v["kind"])}) for k, v in (d.get("blue_assets") or {}).items()}

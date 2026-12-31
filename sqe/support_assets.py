@@ -243,6 +243,8 @@ def lose(state, label: str, n: int = 1) -> str:
                 for lst in (clk["orbit"], clk["next"][0]):
                     if lst:
                         lst.pop(0)
+            from . import war_facts
+            war_facts.support_lost(state, a)
             return f"{a['label']} (support aircraft) shot down: {a['available']}/{a['authorized']} airframes left"
     return ""
 

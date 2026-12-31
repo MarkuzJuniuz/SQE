@@ -1,6 +1,7 @@
 """RADIOFACTS: what the radio stations of a mission can tell the player, as plain lines for a companion app (`SQE/radio.json` in the .miz).
 
 DCS ignores the file and nothing in the mission depends on it. Every line can be spoken as it stands: one fact, one short sentence, no "nm" or "ft".
+The `war` block is the exception: keys and names only, no sentences (`war_facts`).
 A fact SQE does not know, or only the running game knows (traffic, clearances, the runway in use), is left out; it is never written as "not known".
 Nothing here may say what blue failed to see: the sources are the briefing's own (`briefing.threat_sites`, the builder's intelligence lines).
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import kneeboard, runways, weather
+from . import kneeboard, runways, war_facts, weather
 from .aircraft import AIRCRAFT
 from .models import BaseKind, Role
 from .reactive import compass
@@ -575,4 +576,5 @@ def make(sources) -> dict:
     last_turn = last_turn_lines(sources.state)
     if last_turn:
         result["last_turn"] = last_turn
+    result["war"] = war_facts.block(sources.state)
     return result
