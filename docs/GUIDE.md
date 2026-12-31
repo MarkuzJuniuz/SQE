@@ -204,6 +204,16 @@ view inside a small scene: a Su-27 in a shelter. With this on, a DCS that SQE st
 other times the file is DCS's own, so a multiplayer server's file check is not affected by a DCS you start by hand. If a DCS update or repair replaces the file meanwhile,
 DCS's new file is kept. Each swap is noted in `vr_scene_log.txt` in SQE's settings folder (`%APPDATA%\SQE`).
 
+**A companion program** (Settings > DCS Integration, empty by default). SQE can start one program of yours each time a campaign is created or you accept a sortie's results, right after the
+campaign is saved. It never starts it when you abort, skip a turn, build a sortie or open a campaign. The program gets your own arguments first, then the event
+(`campaign-created` or `results-accepted`) and the full path of the save. For a script, choose the program that runs it, for example `pythonw.exe`, and put the script's full
+path in Arguments, in quotes when it has spaces; batch files (`.bat`, `.cmd`) are not started. SQE opens no console window for it and does not wait for it, and it keeps running
+when you close SQE. When it is missing, cannot start or ends with an error while SQE is open, there is one line in `Saved Games\DCS\SQE\companion_program_log.txt`.
+
+If you write such a program: with SQE's source folder and its Python (sections 1 and 2), `python -m sqe.companion_facts "<save file>"` prints a JSON object with what your own side
+knows of the campaign: sorties flown, map, dates, your bases, how your last sortie ended and the news of the war. It tells nothing about the enemy's plans or strength. It
+only reads the save, and SQE need not be open. A save it cannot read gives an exit code other than 0 and one line of error text.
+
 ---------------------------------------------------------------------------------------------------
 
 ## 5. Compile to an executable (SQE.exe)

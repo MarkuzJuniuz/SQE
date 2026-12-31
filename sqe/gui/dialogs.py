@@ -483,6 +483,30 @@ class SettingsDialog(QDialog):
             self.black_vr.setEnabled(bool(checked))
             self.perf_cores.setEnabled(bool(checked))
         self.auto_launch.toggled.connect(follow_auto_launch)
+        v.addSpacing(10)
+        v.addWidget(QLabel("Program to Start After a Campaign Is Created or Results Are Accepted (Empty: None)"))
+        self.companion = QLineEdit(S.native(settings.companion_program))
+        self.companion_args = QLineEdit(settings.companion_arguments)
+        browse_companion = QPushButton("Browse")
+
+        def pick_companion():
+            file_name, _filter = QFileDialog.getOpenFileName(self, "Select the Program to Start", self.companion.text() or str(Path.home()), "Programs (*.exe)")
+            if file_name:
+                self.companion.setText(S.native(file_name))
+
+        browse_companion.clicked.connect(pick_companion)
+        for label, line, button in (("Program", self.companion, browse_companion), ("Arguments", self.companion_args, None)):
+            r = QHBoxLayout()
+            name_label = QLabel(label)
+            name_label.setMinimumWidth(80)
+            r.addWidget(name_label)
+            r.addWidget(line, 1)
+            if button is not None:
+                r.addWidget(button)
+            v.addLayout(r)
+        hint(v, "For a companion program of your own. SQE starts it right after the campaign is saved, without a console window, and never waits for it. Behind your arguments it gets two more: "
+                "campaign-created or results-accepted, and the full path of the save. For a script, choose the program that runs it and put the script's full path in Arguments "
+                "(in quotes when it has spaces). Batch files are not started. Problems are noted in Saved Games\\DCS\\SQE\\companion_program_log.txt.")
         v.addStretch(1)
         self.inst.textChanged.connect(self._refresh); self.saves.textChanged.connect(self._refresh); self._refresh()
 
@@ -560,6 +584,8 @@ class SettingsDialog(QDialog):
         self.s.dcs_auto_launch = bool(self.auto_launch.isChecked())
         self.s.dcs_black_vr_scene = bool(self.black_vr.isChecked())
         self.s.dcs_perf_cores_only = bool(self.perf_cores.isChecked())
+        self.s.companion_program = S.native(self.companion.text().replace('"', ""))        # a path pasted from Explorer comes in quotes
+        self.s.companion_arguments = self.companion_args.text().strip()
         if not self.s.dcs_auto_launch:
             from .. import dcs_launch
             dcs_launch.remove_hook(self.s.dcs_saves)              # S255: turned off: the join hook leaves Saved Games

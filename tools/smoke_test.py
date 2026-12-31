@@ -328,8 +328,14 @@ def check_dialogs():
     from sqe.gui.dialogs import NewCampaignDialog, SettingsDialog
     (TMP / "gsv").mkdir(exist_ok=True)
     QMessageBox.information = staticmethod(lambda *a, **k: None)         # a message box would wait for a click
-    dlg = SettingsDialog(AppSettings(dcs_saves=str(TMP / "gsv"), persist=False))
+    settings = AppSettings(dcs_saves=str(TMP / "gsv"), persist=False)
+    dlg = SettingsDialog(settings)
     dlg._save()
+    assert (settings.companion_program, settings.companion_arguments) == ("", ""), "no companion program unless the user sets one"
+    dlg.companion.setText('"C:/Some Folder/tool.exe"')
+    dlg.companion_args.setText(' "C:/a b/script.py" --fast ')
+    dlg._save()
+    assert (settings.companion_program, settings.companion_arguments) == (os.path.normpath("C:/Some Folder/tool.exe"), '"C:/a b/script.py" --fast'), "the companion program is kept"
     assert NewCampaignDialog(None, "rain").values(), "the new-campaign dialog gives its values"
     print("[gui] settings and new-campaign dialogs build; save and values run")
 
@@ -352,6 +358,10 @@ def check_main_window():
         app.processEvents()
     # SORTIEDRAWER: a built sortie sits in the drawer; Accept Results applies it once and shows the debrief there; Continue empties the drawer
     from sqe.gui import drawer as D
+    from sqe import companion_program
+    started = []
+    real_start = companion_program.start
+    companion_program.start = lambda settings, event, path: started.append(event)
     s = w.session
     pk = first_flyable(s)
     assert pk is not None, "nothing to fly"
@@ -366,6 +376,7 @@ def check_main_window():
     status, _got = fake_debrief(s)
     assert status == "ok", status
     w.drawer.panel._poll()
+    assert started == [], "building a sortie and reading its results starts no companion program"
     w.drawer.panel.b_ok.click()
     assert s.state.pending is None and s.state.pilot["sorties"] == sorties0 + 1, "Accept Results applied the sortie once"
     assert w.drawer.has(D.DebriefPanel), "the debrief is in the drawer"
@@ -373,6 +384,8 @@ def check_main_window():
     if w.drawer.has(D.ReportPanel):
         w.drawer.panel.b_continue.click()
     assert w.drawer.panel is None, "Continue empties the drawer"
+    assert started == [companion_program.RESULTS_ACCEPTED], started
+    companion_program.start = real_start
     w.hide()                                                  # not close(): a save prompt would wait for a click
     print(f"[gui] the main window refreshes and shows its {w.stack.count()} pages; a sortie goes through the drawer (accept, debrief, continue)")
 
@@ -696,6 +709,224 @@ def check_war_facts():
     _check_unseen_raid()
     _check_rescues()
     print("[war facts] day-3 save: the lost field and the rescued man; lost jet; every ejected man once, never the player or an enemy; old and damaged notebooks; facts leave when they are no longer true; at most 12; own strike destroyed, missed or not flown")
+
+
+COMPANION_SCRIPT = """import sys, time
+time.sleep(float(sys.argv[1]))
+with open(sys.argv[2], "a", encoding="utf-8") as file:
+    file.write("|".join(sys.argv[3:]) + chr(10))
+sys.exit(int(sys.argv[1] == "0.01"))
+"""
+
+
+def _wait_for_lines(path, count):
+    """The lines of a file another process writes, once there are `count` of them (or after 30 seconds)."""
+    import time
+    deadline = time.time() + 30
+    lines = []
+    while time.time() < deadline and len(lines) < count:
+        time.sleep(0.05)
+        if path.is_file():
+            lines = path.read_text(encoding="utf-8").splitlines()
+    return lines
+
+
+def check_companion_program():
+    """The program of the user's own: started once for a new campaign and once for accepted results, with the event and the save's path, and for nothing else. A missing or failing
+    one gives one line in the log and the campaign goes on. It lives on when SQE closes."""
+    import subprocess
+    import time
+    from sqe import companion_program
+    folder = TMP / "companion & 100% saves"                     # signs a shell would read as commands
+    folder.mkdir()
+    script = folder / "my script.py"
+    script.write_text(COMPANION_SCRIPT, encoding="utf-8")
+    heard = folder / "heard.txt"
+    settings = AppSettings(dcs_saves=str(folder), persist=False, companion_program=sys.executable, companion_arguments=f'"{script}" 0 "{heard}" "own one"')
+    log = settings.sqe_dir / companion_program.LOG_NAME
+    assert companion_program.split_arguments('a "b c" --x="d e" "" C:\\f\\') == ["a", "b c", "--x=d e", "", "C:\\f\\"], "arguments and quotes"
+
+    s = Session(settings)
+    s.new("Companion & test", "F-16C", 2, seed=7)
+    created = f"own one|campaign-created|{s.path}"
+    assert _wait_for_lines(heard, 1) == [created], heard.read_text(encoding="utf-8")
+    s.skip_turn()
+    package = first_flyable(s)
+    s.fly(package.number, s.flyable(package)[0].id)
+    s.abort()
+    package = first_flyable(s)
+    s.fly(package.number, s.flyable(package)[0].id)
+    again = Session(settings)
+    again.open(s.path)
+    status, _got = fake_debrief(again)
+    assert status == "ok", status
+    status, got, _tally = again.load_manual(settings.state_file)          # Manually Submit goes the same way
+    assert status == "ok", status
+    before = again.state.pilot.get("sorties", 0) if again.state.pilot else 0
+    again.apply(got)
+    accepted = f"own one|results-accepted|{again.path}"
+    _wait_for_lines(heard, 2)
+    time.sleep(0.5)                                             # a start too many would show now
+    assert heard.read_text(encoding="utf-8").splitlines() == [created, accepted], "skip, build, abort, open and save start nothing"
+    assert not log.exists(), log.read_text(encoding="utf-8")
+
+    # nothing set: nothing starts. Missing, no program at all, a batch file, an error at the end: one line each, and no exception
+    settings.companion_program = ""
+    companion_program.start(settings, companion_program.CAMPAIGN_CREATED, s.path)
+    assert not log.exists(), "no program, no log"
+    batch = folder / "tool.bat"
+    batch.write_text("exit 1", encoding="utf-8")
+    no_program = folder / "text.exe"
+    no_program.write_text("no program", encoding="utf-8")
+    for number, program in enumerate((folder / "missing.exe", folder, batch, no_program), start=1):
+        settings.companion_program = str(program)
+        companion_program.start(settings, companion_program.CAMPAIGN_CREATED, s.path)
+        assert len(log.read_text(encoding="utf-8").splitlines()) == number, (program, log.read_text(encoding="utf-8"))
+    settings.companion_program = sys.executable
+    settings.companion_arguments = f'"{script}" 0.01 "{heard}"'
+    s.new("Companion & test", "F-16C", 2, seed=7)
+    lines = _wait_for_lines(log, 5)
+    assert len(lines) == 5 and "ended with code 1" in lines[4], lines
+    assert s.path.is_file() and again.state.pilot["sorties"] == before + 1, "the campaign went on"
+
+    # SQE is gone at once, the program still does its work
+    late = folder / "late.txt"
+    code = ("import os, sys; from sqe import companion_program as c; from sqe.settings import AppSettings; "
+            "c.start(AppSettings(dcs_saves=sys.argv[1], persist=False, companion_program=sys.executable, companion_arguments=sys.argv[2]), c.RESULTS_ACCEPTED, sys.argv[3]); os._exit(0)")
+    subprocess.run([sys.executable, "-c", code, str(folder), f'"{script}" 1 "{late}"', str(s.path)], cwd=Path(__file__).resolve().parents[1], check=True, timeout=60)
+    assert not late.exists(), "SQE did not wait"
+    assert _wait_for_lines(late, 1) == [f"results-accepted|{s.path}"], "the program outlives SQE"
+    print("[companion program] a new campaign and accepted results start it once each; skip, build, abort and open do not; missing, broken and failing ones: one log line; it outlives SQE")
+
+
+# Everything `sqe.companion_facts` may tell. A new key is a decision: only what our own people may know, nothing of the plan, the enemy, raids, posture or odds.
+COMPANION_KEYS = {"": ["version", "campaign", "sorties", "built_at", "map", "start_date", "date", "hour", "day", "bases", "home", "last_result", "war"],
+                  "bases": ["name", "kind"], "home": ["name", "kind", "town"], "last_result": ["day", "date", "hour", "player", "flight_min", "kills"],
+                  "war": ["campaign", "theatre", "level", "day", "turn", "status", "front", "facts"], "war.front": ["word", "sector"],
+                  "war.facts": ["id", "key", "day", "place", "who", "result", "slot", "group"]}
+
+
+def _keys_of(value, name, found):
+    """Every dict inside `value`: its place ("war.facts") and its keys go into `found`."""
+    if isinstance(value, dict):
+        found.append((name, list(value)))
+        for key, inner in value.items():
+            _keys_of(inner, f"{name}.{key}".strip("."), found)
+    elif isinstance(value, list):
+        for inner in value:
+            _keys_of(inner, name, found)
+
+
+def _companion_facts(path):
+    """Run the module as a companion program does. -> its JSON. The save and the folder around it must stay as they are."""
+    result = _run_companion_facts(path)
+    assert result.returncode == 0 and result.stderr == b"", (result.returncode, result.stderr)
+    facts = json.loads(result.stdout)
+    found = []
+    _keys_of(facts, "", found)
+    for name, keys in found:
+        assert keys == COMPANION_KEYS[name], (name, keys)
+    for fact in facts["war"]["facts"]:
+        assert fact["key"] in WAR_KEYS - {"next_objective"}, fact
+    return facts
+
+
+def _run_companion_facts(path):
+    import subprocess
+    folder = Path(path).parent
+    before = {}
+    for file in folder.rglob("*"):
+        if file.is_file():
+            before[file] = (file.read_bytes(), file.stat().st_mtime_ns)
+    result = subprocess.run([sys.executable, "-m", "sqe.companion_facts", str(path)], cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=120)
+    after = {}
+    for file in folder.rglob("*"):
+        if file.is_file():
+            after[file] = (file.read_bytes(), file.stat().st_mtime_ns)
+    assert after == before, "a reader changes nothing"
+    return result
+
+
+def check_companion_facts():
+    """`python -m sqe.companion_facts`: a new campaign, a built and aborted sortie, accepted results, an old save; the keys are the listed ones; refused saves give an exit
+    code and one line; the save keeps every byte; no window library is loaded."""
+    import subprocess
+    from sqe import companion_facts, theatres
+    s = fresh_session(2, 11, "FA-18C", "syria")
+    fresh = _companion_facts(s.path)
+    assert (fresh["campaign"], fresh["sorties"], fresh["built_at"], fresh["last_result"]) == (s.state.campaign_id, 0, "", None), fresh
+    assert (fresh["map"], fresh["day"], fresh["hour"], fresh["date"]) == ("Syria", s.state.day, clock_hour(s), str(s.state.campaign_date())), fresh
+    assert fresh["home"]["name"] in [base["name"] for base in fresh["bases"]], fresh
+
+    package = first_flyable(s)
+    before = _companion_facts(s.path)
+    s.fly(package.number, s.flyable(package)[0].id)
+    built = _companion_facts(s.path)
+    assert f'"built_at": {built["built_at"]},' in Path(s.path).read_text(encoding="utf-8"), "the digits of the save"
+    assert {**built, "built_at": ""} == before, "a built sortie shows only that it waits"
+    s.abort()
+    assert _companion_facts(s.path) == before, "after an abort all is as it was"
+
+    s.fly(package.number, s.flyable(package)[0].id)
+    flown = (s.state.day, str(s.state.campaign_date()), clock_hour(s))
+    _status, got = fake_debrief(s)
+    s.apply(got)
+    accepted = _companion_facts(s.path)
+    last = accepted["last_result"]
+    assert (accepted["sorties"], accepted["built_at"]) == (1, ""), accepted
+    assert (last["day"], last["date"], last["hour"]) == flown and (last["player"], last["flight_min"], last["kills"]) == ("recovered", 33, 3), last
+
+    # a lost field and a sunk ship are no longer ours, a taken field is; no word for a dead man
+    state = s.state
+    fallen_id = next(base.id for base in state.bases.values() if base.kind.value == "AIRFIELD")
+    fallen_name = companion_facts.war_facts.place_of(state, fallen_id)
+    taken = state.ground["rbases"][0]
+    state.ground["fallen"].append(fallen_id)
+    state.ground["taken"].append(taken["id"])
+    state.fleet["sunk_day"] = state.day
+    state.history[-1]["player"] = "lost"
+    changed = companion_facts.facts_of(state)
+    names = [base["name"] for base in changed["bases"]]
+    assert fallen_name not in names and taken["name"] in names and "carrier" not in [base["kind"] for base in changed["bases"]], names
+    assert changed["last_result"]["player"] == "ejected", changed["last_result"]
+    # the campaign soon makes the taken field a base of ours: still one entry, by the name the war facts use, also when we fly from there
+    from sqe import ground
+    ground.taken_field_start(state, taken["id"])
+    base_id = state.ground["taken_fields"][taken["id"]]["base"]
+    assert base_id in state.bases, "the taken field is a base now"
+    assert sorted(base["name"] for base in companion_facts.facts_of(state)["bases"]) == sorted(names), "a taken field is listed once"
+    squadron = state.squadrons[state.player.squadron_id]
+    old_base_id = squadron.base_id
+    squadron.base_id = base_id
+    assert companion_facts.facts_of(state)["home"]["name"] == companion_facts.war_facts.place_of(state, taken["id"]), "one name for home and base"
+    squadron.base_id = old_base_id
+
+    # saves of other versions, and broken ones
+    saved = json.loads(Path(s.path).read_text(encoding="utf-8"))
+    path = Path(s.path).with_name("companion_other.sqe")
+    old = dict(saved)
+    for key in ("war_events", "fleet", "blue_sams", "supercarrier", "link16"):
+        old.pop(key)
+    path.write_text(json.dumps(old), encoding="utf-8")
+    assert _companion_facts(path)["sorties"] == 1, "an older save that still opens"
+    refused = [json.dumps({**saved, "format": 6, "compat": 1}), json.dumps({**saved, "format": 99}), json.dumps({**saved, "status": "?"}), json.dumps({**saved, "theatre": "nowhere"}),
+               json.dumps(saved)[:5000], "", "[]"]
+    for text in refused:
+        path.write_text(text, encoding="utf-8")
+        result = _run_companion_facts(path)
+        assert result.returncode == 1 and result.stdout == b"" and len(result.stderr.splitlines()) == 1, (text[:60], result)
+    path.unlink()
+    result = _run_companion_facts(path)
+    assert result.returncode == 1 and len(result.stderr.splitlines()) == 1, "a missing save"
+    code = "import sys; from sqe import companion_facts; code = companion_facts.main([sys.argv[1]]); sys.exit(code or any(name.startswith('PySide') for name in sys.modules))"
+    subprocess.run([sys.executable, "-c", code, str(s.path)], cwd=Path(__file__).resolve().parents[1], check=True, capture_output=True, timeout=120)
+    theatres.use("caucasus")                                    # the checks after this one expect it
+    print(f"[companion facts] new, built, aborted, accepted and older save read, {len(refused) + 1} bad ones refused with one line; only the listed keys; the save untouched; no window library")
+
+
+def clock_hour(s):
+    from sqe import clock as campaign_clock
+    return campaign_clock.hour(s.state.turn)
 
 
 def check_radio_facts():
@@ -1474,6 +1705,8 @@ CHECKS = [
     check_miz_parses,
     check_radio_facts,
     check_war_facts,
+    check_companion_program,
+    check_companion_facts,
     check_waypoint_locks,
     check_strike_targets,
     check_hook_lua,
@@ -1485,7 +1718,7 @@ CHECKS = [
 
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
-GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_dialogs", "check_main_window"],
+GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
           ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone

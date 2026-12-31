@@ -1,8 +1,12 @@
 # CHANGES.md
 
-## v0.41.873, a progress bar for crew stories
+## v0.41.875, a progress bar for crew stories
 When a companion app writes stories for your crew, a small bar in the sidebar shows whose story it is on, how many are done and about how long the rest takes.
 You never have to wait for it: FLY and everything else work as always. Without a companion app you see no bar.
+
+## v0.41.874, SQE can start a program of yours
+Settings > DCS Integration has a new line: a program to start after a campaign is created or results are accepted. It gets the event and the path of the save. It is empty by default, and then nothing changes. SQE never waits for the program, and if it is missing or fails, one line in a log says so.
+For makers of companion programs: `python -m sqe.companion_facts <save file>` prints what your own side knows of a campaign, without changing the save. The guide has the details.
 
 ## v0.41.872, the state of the war for companion apps
 The file for companion apps inside your mission (`SQE/radio.json`) now also holds what your own side knows of the war: fields lost, taken or back, cut runways, how the front stands, the next objective, and the strikes, lost jets and rescued crews of the last three days. Every pilot of your side who ejects in a mission you fly is picked up, always. It never says anything about the enemy's losses or strength, or about a raid your side did not see. The mission itself is unchanged. Old campaigns open as before; days that nobody wrote down stay empty.
