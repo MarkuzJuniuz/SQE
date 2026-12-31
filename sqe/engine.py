@@ -16,7 +16,7 @@ from .jobfit import TurnFit
 from .loadouts import LoadoutLibrary
 from .merging import Merging
 from .models import SEAD_AIMS, AssetKind, BaseKind, Objective, ObjectiveType, Role
-from . import airwings, barcap as barcap_, clock, fraction, detection, raids, redair, refit, sams, ground, support_assets, tempo
+from . import airwings, barcap as barcap_, clock, fraction, detection, raids, redair, refit, sams, ground, support_assets, tempo, war_facts
 from . import timeofday as _tod
 from .mission_builder import MissionBuilder, MissionOptions
 from .options import options_from_settings
@@ -1276,6 +1276,7 @@ class Session(Merging, SeadTiming):
             first_log_line = len(st.log)
             r = sim.resolve_abstract(st, pkg, force=(forces or {}).get(str(pd["number"])))
             self._tag_result(first_log_line, r)
+            war_facts.sortie_by_dice(st, pkg, r)
             results.append(r)
             done.append((pd, r["roll"]))
             if not r.get("scrubbed"):
@@ -1416,6 +1417,7 @@ class Session(Merging, SeadTiming):
         real = {m["number"] for m in pend.get("merged", []) if t_end >= m["tot_s"] + 90 or m.get("type") == "FLEET_DEFENSE"}
         out["merged_real"] = sorted(real)
         flown = {pend["package"]} | real
+        war_facts.flown(st, pend, man, data, out, real)                     # before the other packages are resolved: they may change the same targets
         book = {}
         self._flown_book(out, flown, book)                                  # the mission's own sorties first: losses are already off `available` (apply_debrief)
         meanwhile, book = self._resolve_turn(sim, skip=flown, forces=pend.get("ruins"), book=book)      # ruins you saw = what happened

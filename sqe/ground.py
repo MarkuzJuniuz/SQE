@@ -912,6 +912,8 @@ def resolve_day(state, d, rng) -> list:
     km0 = g.get("line_km", 0.0)
     g["line_km"] = line_km(g)
     if abs(g["line_km"] - km0) >= 1.0:
+        from . import war_facts
+        war_facts.front_moved(state, forward=g["line_km"] < km0)
         lines.append(f"The front line moved {abs(g['line_km'] - km0):.0f} km {'toward our airfields' if g['line_km'] > km0 else 'back toward the enemy'}")
     lines += check_falls(state)
     from . import road_sites
@@ -951,6 +953,7 @@ def _advance(g, i: int, winner: str) -> None:
 
 def check_falls(state) -> list:
     """A field falls while Red holds the zone next to it (and Blue has nothing there); it is retaken when Blue holds the zone again."""
+    from . import war_facts
     g, lines = state.ground, []
     for k, bid in g.get("fall", {}).items():
         i = int(k)
@@ -959,11 +962,13 @@ def check_falls(state) -> list:
         held = g["red"][i] >= MIN_FORCE and (g["blue"][i] < MIN_FORCE or g["blue"][i] < BREAK_RATIO * g["red"][i])        # v0.41.155: a trickle of reinforcements under BREAK_RATIO of what faces it no longer saves a field
         if held and bid not in g["fallen"]:
             g["fallen"].append(bid)
+            war_facts.field_changed(state, "base_lost", bid)
             lines += apply_fall(state, bid)
             lines += capture_sites(state, bid, [f"bfuel_{bid}"])
             lines += story.beat(state, "fallen_blue", base=state.bases[bid].name)
         elif not held and bid in g["fallen"] and g["blue"][i] >= MIN_FORCE:
             g["fallen"].remove(bid)
+            war_facts.field_changed(state, "base_back", bid)
             release_sites(state, bid)
             home = return_squadrons(state, bid)
             lines.append(f"{state.bases[bid].name} is back in our hands, with its defences gone" + ("; its squadrons fly home" if home else "; the squadrons stay where they moved"))
@@ -1120,6 +1125,7 @@ def _takeover_days(state) -> int:
 
 def _check_red_bases(state) -> list:
     """A red base falls while we hold the sector on our side of it and the enemy has nothing there; it is retaken when the enemy holds that sector again."""
+    from . import war_facts
     g, lines = state.ground, []
     for rb in g.get("rbases", []):
         i, rid = rb["zone"], rb["id"]
@@ -1128,6 +1134,7 @@ def _check_red_bases(state) -> list:
         if rid not in g["taken"] and ours:
             g["taken"].append(rid)
             g["taken_day"][rid] = state.day
+            war_facts.field_changed(state, "base_taken", rid)
             takeover_days = _takeover_days(state)
             g["clock"] = state.day + takeover_days
             g["red_clock"] = state.day + RED_CLOCK_DAYS
@@ -1143,6 +1150,7 @@ def _check_red_bases(state) -> list:
         elif rid in g["taken"] and theirs:
             g["taken"].remove(rid)
             g["taken_day"].pop(rid, None)
+            war_facts.field_changed(state, "base_retaken_by_enemy", rid)
             a = state.assets.get(rid)
             if a is not None:
                 a.health = max(a.health, 0.5)
