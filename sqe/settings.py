@@ -126,6 +126,8 @@ class AppSettings:
     dcs_auto_launch: bool = False         # S255 (Experimental, default OFF): after Fly, SQE starts DCS into the sortie: single player with --mission, or joined to the local server (sqe/dcs_launch.py)
     dcs_perf_cores_only: bool = False     # DCSAFFINITY (Experimental, default OFF, needs dcs_auto_launch): the DCS SQE starts runs on the CPU's performance cores only (sqe/cpu_affinity.py); the local server is not touched
     dcs_black_vr_scene: bool = False      # DCSMENU-LAUNCH (Experimental, default OFF, needs dcs_auto_launch): a black VR scene while the DCS SQE started runs (one install file swapped and put back, sqe/vr_scene.py)
+    companion_program: str = ""           # a program of the user's own, started after a campaign is created or results are accepted (companion_program.py); empty = none
+    companion_arguments: str = ""         # what it gets in front of the event and the save's path, as one line of text (a script's path, options)
     persist: bool = True          # False in tests: never write %APPDATA%\\SQE\\settings.json
 
     # ---- derived paths ------------------------------------------------------------------
@@ -193,6 +195,8 @@ class AppSettings:
         s.dcs_install = native(s.dcs_install or _detect_install())
         s.dcs_saves = native(s.dcs_saves or _detect_saves())
         s.last_campaign = native(s.last_campaign)
+        s.companion_program = native(s.companion_program)
+        s.companion_arguments = str(s.companion_arguments or "")
         try:
             s.autoskip_crew_rest_hours = min(24, max(4, int(round(int(s.autoskip_crew_rest_hours) / 4.0)) * 4))      # S25: Crew Rest goes by four-hour turns; an old 2, 6, 10 ... is rounded to the nearest multiple of 4
         except (TypeError, ValueError):
