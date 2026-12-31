@@ -1,7 +1,7 @@
 """WARBLOCK: what blue's own people may know of the war, as plain facts for a companion app (the `war` block of `SQE/radio.json` in the .miz).
 
 A fact is a key, a day, a place, a name and a result: never a sentence, never the enemy's losses or strength, never a raid blue did not see, and nobody is ever called dead.
-A blue pilot who ejected in a flown mission gives no fact at all: SQE does not decide what becomes of him.
+A man of ours who ejected in a flown mission is always picked up. That one fact stands for him and his jet: no lost jet is told beside it.
 
 Two sources. What the campaign still shows (fallen and taken fields, cut runways, a sunk carrier, the front) is read when the block is made. What it forgets (sorties, lost jets,
 the day a field changed hands, a front that moved) is written down as it happens in `state.war_events`, for FACT_DAYS days. Nothing here draws a random number or changes the war.
@@ -20,7 +20,7 @@ PLACE_NEAR_KM = 30.0             # a target farther than this from every field a
 
 # The facts written down as they happen. The others are read from the campaign in `block`.
 EVENT_KEYS = ("strike_done", "sortie_other_won", "sortie_other_lost", "jet_lost", "base_lost", "base_back", "base_taken", "base_retaken_by_enemy",
-              "front_moved_forward", "front_moved_back", "tanker_lost", "awacs_lost")
+              "front_moved_forward", "front_moved_back", "tanker_lost", "awacs_lost", "crew_picked_up")
 SORTIE_KEYS = ("strike_done", "sortie_other_won", "sortie_other_lost", "jet_lost")
 LIMITED_KEYS = SORTIE_KEYS + ("tanker_lost", "awacs_lost")
 RESULTS = ("destroyed", "damaged", "missed")
@@ -160,6 +160,15 @@ def _lead_striker(package: dict) -> str:
     return ""
 
 
+def _is_loss_told(state, callsign: str) -> bool:
+    """True when the mission flown this turn already told a loss of this flight. That happens when the player left before its time on target: the war sim then
+    decides the package again."""
+    for event in state.war_events:
+        if event["turn"] == state.turn and event["group"] == callsign and event["key"] in ("jet_lost", "crew_picked_up"):
+            return True
+    return False
+
+
 def sortie_by_dice(state, package, outcome: dict) -> None:
     """A package nobody flew. A strike that worked is a won sortie; one that failed and lost jets is a lost sortie. One that failed and brought everybody home is no fact:
     a reader takes a lost sortie for a lost jet. A flight that lost jets is told once, so its loss is not counted twice."""
@@ -170,7 +179,7 @@ def sortie_by_dice(state, package, outcome: dict) -> None:
     ref = f"{state.turn}:{package.number}"
     losers = []
     for flight in package.flights:
-        if (outcome.get("lost_by") or {}).get(flight.id):
+        if (outcome.get("lost_by") or {}).get(flight.id) and not _is_loss_told(state, flight.callsign):
             losers.append(flight)
     if _is_strike(data["objective"]):
         if outcome.get("success"):
@@ -205,7 +214,7 @@ def _strike_result(state, objective: dict, damage: float, runway_hits: int, blin
 
 
 def flown(state, pending: dict, manifest, data: dict, out: dict, flown_numbers: set) -> None:
-    """The mission the player has just flown: his own strike, the other strikes in it, and the jets that went down with nobody seen to eject."""
+    """The mission the player has just flown: his own strike, the other strikes in it, the men who ejected and the jets that went down with nobody seen to eject."""
     packages = {}
     for package in list(state.plan or []) + [pending.get("package_dict") or {}]:
         packages[package.get("id")] = package
@@ -264,19 +273,34 @@ def _flown_strike(state, pending: dict, manifest, data: dict, out: dict) -> None
 
 
 def _flown_losses(state, manifest, data: dict, packages: dict) -> None:
-    """One fact per blue jet that went down. Not the player's (he always gets out), and none for a man who ejected or landed on a field that is not ours."""
+    """One fact per blue jet that went down: its crew was picked up when somebody ejected, else the jet is lost. The hook names the jet, not the man, so two men of one jet
+    are one fact. None for the player's own jet, and none for a jet that landed on a field that is not ours: the debrief calls that crew captured or interned.
+    The place is the job's, as for every sortie: nobody notes where a man came down."""
     from .debrief import stranded_jets
     lost = set(data.get("dead") or [])
-    without_a_fact = set(data.get("ejected") or []) | set(stranded_jets(manifest, data))
+    ejected = set(data.get("ejected") or [])
+    without_a_fact = set(stranded_jets(manifest, data))
     without_a_fact.add(manifest.player_unit)
     for group in manifest.groups:
+        if group["kind"] == "support":
+            for unit_name in group["units"]:
+                if unit_name in ejected:                     # the lost tanker or AWACS has its own fact (`support_lost`); this one is about its crew
+                    record(state, "crew_picked_up", f"{state.turn}:{unit_name}", who=group.get("label") or None)
+            continue
         if group["kind"] != "friendly":
             continue
         callsign = group.get("callsign") or None
         place = _package_place(state, packages.get(group.get("pkg")) or {})
         for index, unit_name in enumerate(group["units"]):
-            if unit_name in lost and unit_name not in without_a_fact:
-                record(state, "jet_lost", f"{state.turn}:{unit_name}", place=place, who=callsign, slot=index + 1, group=callsign)
+            if unit_name in without_a_fact:
+                continue
+            if unit_name in ejected:
+                key = "crew_picked_up"                       # also when the jet is reported dead: an empty jet still crashes
+            elif unit_name in lost:
+                key = "jet_lost"
+            else:
+                continue
+            record(state, key, f"{state.turn}:{unit_name}", place=place, who=callsign, slot=index + 1, group=callsign)
 
 
 def field_changed(state, key: str, field_id: str) -> None:

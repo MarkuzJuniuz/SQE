@@ -437,9 +437,9 @@ def _player_presets(M):
     return found
 
 
-# WARBLOCK: the keys a companion app knows. The fate of a man who ejected has no key: SQE does not decide it.
+# WARBLOCK: the keys SQE may send to a companion app. A man who ejected is always picked up: there is no key for anything worse.
 WAR_KEYS = {"strike_done", "sortie_other_won", "sortie_other_lost", "jet_lost", "base_lost", "base_back", "base_taken", "base_retaken_by_enemy", "runway_shut", "runway_open",
-            "front_holding", "front_losing", "front_moved_forward", "front_moved_back", "carrier_lost", "tanker_lost", "awacs_lost", "next_objective", "campaign_won", "campaign_lost"}
+            "front_holding", "front_losing", "front_moved_forward", "front_moved_back", "carrier_lost", "tanker_lost", "awacs_lost", "crew_picked_up", "next_objective", "campaign_won", "campaign_lost"}
 STANDING_KEYS = ("front_holding", "front_losing", "next_objective")      # what holds now, whatever happened
 
 
@@ -496,7 +496,7 @@ def _quiet_day_three():
     return s, war_facts.place_of(state, field_id), field_id
 
 
-def _fly_with(s, dead, ejected):
+def _fly_with(s, dead, ejected, landings=None):
     """Fly one package alone, with these jets of the player's flight (by number) in the results. The other packages are taken out, so nothing else happens. -> the flight's callsign."""
     package = first_flyable(s)
     flight = None
@@ -510,6 +510,10 @@ def _fly_with(s, dead, ejected):
     data = {"campaign": manifest.campaign_id, "sortie": manifest.sortie, "package": manifest.package_id, "mission_ended": True, "time": 60,
             "dead": [f"{flight.callsign}-{number}" for number in dead], "ejected": [f"{flight.callsign}-{number}" for number in ejected],
             "landed": [manifest.player_unit], "player": {"takeoff": 10, "landed": 50, "ka": 0, "kg": 0, "ks": 0}, "kills": []}
+    if landings:
+        data["landings"] = {}
+        for number, coalition in landings.items():
+            data["landings"][f"{flight.callsign}-{number}"] = {"p": "Test Field", "c": coalition}
     s.settings.state_file.write_text(json.dumps(data))
     status, got, _tally = s.poll()
     assert status == "ok", status
@@ -571,22 +575,61 @@ def _check_unseen_raid():
         assert [event["key"] for event in state.war_events] == wanted, (hits, state.war_events)
 
 
+def _check_rescues():
+    """Every man of ours who ejected is picked up, once, and no lost jet is told beside him. Nothing about the player, about a jet that landed on a field that is not ours, or
+    about the enemy."""
+    from types import SimpleNamespace
+    from sqe import war_facts
+    from sqe.packages import Package
+    s = fresh_session(2, 11, "FA-18C")
+    state = s.state
+    data = first_flyable(s).to_dict()
+    data["objective"]["type"] = "STRIKE"
+    data["objective"]["aim"] = ""
+    package = Package.from_dict(data)
+    callsign = package.flights[0].callsign
+    groups = [{"kind": "friendly", "ref": "f1", "units": ["Own-1", "Own-2", "Own-3", "Own-4"], "callsign": "Own", "pkg": package.id},
+              {"kind": "friendly", "ref": "f2", "units": [f"{callsign}-1", f"{callsign}-2"], "callsign": callsign, "pkg": package.id},
+              {"kind": "support", "ref": "tanker", "units": ["Texaco 1"], "label": "Texaco"},
+              {"kind": "enemy_air", "ref": "red", "units": ["Bandit-1"]}]
+    manifest = SimpleNamespace(merged=[], groups=groups, player_unit="Own-1")
+    results = {"dead": ["Own-1", "Own-2", "Own-3", "Bandit-1", "Texaco 1", f"{callsign}-1"],
+               "ejected": ["Own-1", "Own-2", "Own-2", "Own-4", "Bandit-1", "Texaco 1", f"{callsign}-1", f"{callsign}-2"],
+               "landings": {"Own-4": {"p": "Test Field", "c": 1}}}
+    state.war_events = []
+    war_facts.flown(state, {}, manifest, results, {}, set())
+    told = [(event["key"], event["who"], event["slot"], event["group"]) for event in state.war_events]
+    assert told == [("crew_picked_up", "Own", 2, "Own"), ("jet_lost", "Own", 3, "Own"), ("crew_picked_up", callsign, 1, callsign), ("crew_picked_up", callsign, 2, callsign),
+                    ("crew_picked_up", "Texaco", 0, None)], told
+
+    # the player left early, so the war sim decides that package again: its flight's loss is told already
+    outcome = {"success": False, "lost_by": {package.flights[0].id: 2}}
+    war_facts.sortie_by_dice(state, package, outcome)
+    assert len(state.war_events) == len(told), state.war_events
+    state.turn += 1                                               # the next turn it is a new loss
+    war_facts.sortie_by_dice(state, package, outcome)
+    assert state.war_events[-1]["key"] == "sortie_other_lost" and len(state.war_events) == len(told) + 1, state.war_events
+
+
 def check_war_facts():
-    """WARBLOCK: a day-3 save with one lost field and one ejected wingman gives the field and nothing about the man; a wingman who went down with his jet gives a lost jet; a fact that
+    """WARBLOCK: a day-3 save with one lost field and one ejected wingman gives the field and the rescue; a wingman who went down with his jet gives a lost jet; a fact that
     is no longer true leaves; a save from before the notebook, or with a damaged one, opens and still tells what the campaign shows."""
     from sqe import clock as campaign_clock, ground, war_facts
     s, place, field_id = _quiet_day_three()
-    _fly_with(s, dead=[2], ejected=[2])
+    callsign = _fly_with(s, dead=[2], ejected=[2])
     r = mk()
     r.open(s.path)
     assert r.state.day == 3, r.state.day
     lost_field = ("base_lost", 3, place, None, 0, None)
-    assert _war_events(r.state) == [lost_field], _war_events(r.state)
-    assert "crew_" not in json.dumps(war_facts.block(r.state)), "nothing is said about a man who ejected"
+    events = _war_events(r.state)
+    rescues = [event for event in events if event[0] == "crew_picked_up"]
+    assert len(events) == 2 and lost_field in events, events
+    assert [(event[1], event[3], event[4], event[5]) for event in rescues] == [(3, callsign, 2, callsign)], events
 
     # an old save has no notebook, a damaged one has rubbish in it: the field is still lost, the day is not known
     saved = json.loads(Path(s.path).read_text(encoding="utf-8"))
     whole_event = saved["war_events"][0]
+    assert whole_event["key"] == "base_lost", whole_event
     damaged = [None, 5, "text", {}, [], [None, 7, "x", {"key": "jet_lost"}, {**whole_event, "key": "unknown"}, {**whole_event, "day": "3"}, {**whole_event, "ref": None}]]
     for notebook in damaged:
         if notebook is None:
@@ -607,6 +650,12 @@ def check_war_facts():
     callsign = _fly_with(s, dead=[2], ejected=[])
     events = _war_events(s.state)
     assert ("jet_lost", 3, callsign, 2, callsign) in [(e[0], e[1], e[3], e[4], e[5]) for e in events] and len(events) == 2, events
+
+    # landed on an enemy field: no fact, also when he ejected there
+    for ejected in ([], [2]):
+        landed_away, place_away, _field_id = _quiet_day_three()
+        _fly_with(landed_away, dead=[], ejected=ejected, landings={2: 1})
+        assert _war_events(landed_away.state) == [("base_lost", 3, place_away, None, 0, None)], (ejected, _war_events(landed_away.state))
 
     # four days later the jet is old news, the field is still lost; back in our hands it is no longer lost
     state = s.state
@@ -645,7 +694,8 @@ def check_war_facts():
     assert len(keys) == 12 and "next_objective" in keys and "base_back" in keys and "strike_done" in keys and keys.count("jet_lost") <= 3, keys
     _check_flown_strike()
     _check_unseen_raid()
-    print("[war facts] day-3 save: the lost field, nothing about the ejected man; lost jet; old and damaged notebooks; facts leave when they are no longer true; at most 12; own strike destroyed, missed or not flown")
+    _check_rescues()
+    print("[war facts] day-3 save: the lost field and the rescued man; lost jet; every ejected man once, never the player or an enemy; old and damaged notebooks; facts leave when they are no longer true; at most 12; own strike destroyed, missed or not flown")
 
 
 def check_radio_facts():
