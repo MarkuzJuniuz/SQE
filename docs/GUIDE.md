@@ -84,6 +84,13 @@ First launch:
    (only if you own the module: without it DCS cannot load the mission). These are fixed for the campaign's life.
    After your very first campaign SQE opens the **Missions** page: pick a mission on the left and press the blue **FLY** button next to your flight.
 
+**Your campaigns** are on the **Campaigns** page (left, or File > Campaigns): a table of every campaign in `Saved Games\DCS\SQE`, the one played last first, the open one marked.
+**Open** (or double click) switches to it, **Rename** changes the name shown (the file keeps its name), **Duplicate** makes a second campaign from where this one stands,
+and **Delete** moves the file into `SQE\deleted` (move it back by hand to get it again). SQE names the files itself, so two campaigns may have the same name. A greyed line is a
+campaign this version cannot open, with the reason. **Open from file...** opens a save kept somewhere else. The last six saves of each campaign file are in `SQE\backups`. Opening one of them (or a
+deleted campaign) with **Open from file...** plays in a copy, so the kept file stays as it is.
+SQE still opens the campaign you had open last.
+
 ---------------------------------------------------------------------------------------------------
 
 ## 4. How a turn works

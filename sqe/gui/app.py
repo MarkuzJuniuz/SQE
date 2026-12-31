@@ -22,6 +22,7 @@ from ..packages import PackageBuilder, folded_n_def
 from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
+from .campaigns_view import CampaignsPage
 from .dialogs import NewCampaignDialog, SettingsDialog
 from . import drawer as D
 from .warlog_view import war_log_html
@@ -923,6 +924,7 @@ class MainWindow(QMainWindow):
         sub = QLabel("Squadron Campaign Engine"); sub.setObjectName("small"); sl.addWidget(sub); sl.addSpacing(18)
         self.stack = QStackedWidget()
         self.p_over, self.p_miss, self.p_forces, self.p_pilot, self.p_log = OverviewPage(), MissionsPage(self), ForcesPage(), PilotPage(), LogPage()
+        self.p_campaigns = CampaignsPage(self)
         # The Overview page asks the window for the current session and its settings when it draws.
         def current_settings():
             return self.session.settings
@@ -933,7 +935,7 @@ class MainWindow(QMainWindow):
         self.p_over.get_settings = current_settings
         self.p_over.get_session = current_session
         grp = QButtonGroup(self); grp.setExclusive(True)
-        for i, (name, page) in enumerate((("Overview", self.p_over), ("Missions", self.p_miss), ("Forces", self.p_forces), ("Pilot", self.p_pilot), ("War Log", self.p_log))):
+        for i, (name, page) in enumerate((("Overview", self.p_over), ("Missions", self.p_miss), ("Forces", self.p_forces), ("Pilot", self.p_pilot), ("War Log", self.p_log), ("Campaigns", self.p_campaigns))):
             b = QPushButton(name); b.setObjectName("nav"); b.setCheckable(True); grp.addButton(b, i); sl.addWidget(b)
             # The default `k=i` binds THIS button's page now (a plain closure would see the last page); `_` takes the `checked` flag Qt sends.
             def show_this_page(_=0, k=i):
@@ -944,6 +946,8 @@ class MainWindow(QMainWindow):
                 self.nav_overview = b
             if i == 1:
                 self.nav_missions = b
+            if page is self.p_campaigns:
+                self.nav_campaigns = b
         # OVERVIEW-CLEAN: the tasking card's "Open the Tasking Order" button does what the left nav's Missions button does, nothing more
         def show_missions_page():
             self.stack.setCurrentIndex(1)
@@ -997,9 +1001,8 @@ class MainWindow(QMainWindow):
             a = QAction(text, self); a.triggered.connect(fn)
             if key: a.setShortcut(key)
             f.addAction(a); return a
-        act("&New Campaign...", self.new_campaign, "Ctrl+N"); act("&Open Campaign...", self.open_campaign, "Ctrl+O")
-        self.recent = f.addMenu("Open &Recent"); self.recent.aboutToShow.connect(self._recent)
-        f.addSeparator(); act("&Save", self.save, "Ctrl+S"); act("Save &As...", self.save_as, "Ctrl+Shift+S")
+        act("&New Campaign...", self.new_campaign, "Ctrl+N"); act("&Campaigns", self.show_campaigns_page, "Ctrl+O")
+        f.addSeparator(); act("&Save", self.save, "Ctrl+S")
         f.addSeparator(); act("S&ettings...", self.settings, "Ctrl+,"); act("Reset &window size and position", self.reset_window); f.addSeparator(); act("E&xit", self.close, "Alt+F4")
         h = mb.addMenu("&Help")
         a = QAction("&About SQE...", self); a.triggered.connect(self.about); h.addAction(a)
@@ -1031,17 +1034,6 @@ class MainWindow(QMainWindow):
             "</ul>"))
 
 
-    def _recent(self):
-        self.recent.clear()
-        for p in self.session.list_campaigns()[:8]:
-            # The default `q=p` binds THIS campaign file now (a plain closure would open the last one); `_` takes the `checked` flag Qt sends.
-            def open_this_campaign(_=0, q=p):
-                self._open(q)
-
-            a = QAction(p.stem, self); a.triggered.connect(open_this_campaign); self.recent.addAction(a)
-        if self.recent.isEmpty():
-            self.recent.addAction(QAction("(none found)", self)).setEnabled(False)
-
     # ---- campaign ops -------------------------------------------------------------------------------------
     def _never_had_a_campaign(self) -> bool:
         """FIRSTFLIGHT: True for a brand-new player: no campaign was ever opened and there is no campaign file."""
@@ -1056,7 +1048,59 @@ class MainWindow(QMainWindow):
         except OSError:
             pass
 
+    def skip_is_running(self) -> bool:
+        """An automatic skip holds turns that are not saved yet, so the campaign is not changed or left while it runs. Says so and -> True."""
+        if not getattr(self, "_auto_busy", False):
+            return False
+        QMessageBox.information(self, "Automatic skip", "An automatic skip is running. Try again when it has finished.")
+        return True
+
+    def show_campaigns_page(self):
+        self.stack.setCurrentWidget(self.p_campaigns)
+        self.nav_campaigns.setChecked(True)
+
+    # ---- the campaign file: what could not be written, and what went elsewhere ------------------------------------------------
+    _failures_told = 0                        # how many of the session's failed saves the player has heard about
+
+    def _tell_about_saving(self):
+        """One message for each thing that happened to the campaign file. `refresh_all` ends here, so the window already shows what is in memory."""
+        session = self.session
+        if session.copied_from is not None:
+            copy = session.copied_from[1]
+            session.copied_from = None
+            QMessageBox.information(self, "Opened a copy", f"SQE opened a copy of that kept file, {copy.name}, in your campaign folder; the file you chose stays as it is.")
+        if session.moved_to is not None:
+            moved_to = session.moved_to
+            session.moved_to = None
+            QMessageBox.information(self, "Saved beside", "Another program (a second SQE window, or a sync tool) had changed your campaign's file, so SQE did not write over it.\n\n"
+                                    f"Your campaign is now saved beside it, as {moved_to.name}.")
+        if session.save_failures != self._failures_told:
+            self._failures_told = session.save_failures
+            if session.unsaved:
+                QMessageBox.warning(self, "Not saved", f"The campaign file could not be written: {session.unsaved}\n\n{session.path}\n\n"
+                                    "The turns are still here. Press Save (Ctrl+S) to try again.")
+
+    def may_leave(self) -> bool:
+        """Before the open campaign is left (another one, a new one, closing): turns that are not on the disk are saved now, or the player says
+        that they may go. -> True to go on."""
+        session = self.session
+        if not session.unsaved:
+            return True
+        try:
+            session.save()
+        except OSError:
+            pass
+        else:
+            self.refresh_all()
+            return True
+        self._failures_told = session.save_failures          # the question says it
+        answer = QMessageBox.question(self, "Not saved", f"The campaign file still could not be written: {session.unsaved}\n\nLeave without the unsaved turns?",
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return answer == QMessageBox.Yes
+
     def new_campaign(self, prefill: dict | None = None):
+        if self.skip_is_running() or not self.may_leave():
+            return
         if self.session.settings.problems():
             self.settings()
             if self.session.settings.problems():
@@ -1079,22 +1123,30 @@ class MainWindow(QMainWindow):
                 self.refresh_all()
                 if first_campaign:                                           # FIRSTFLIGHT: a new player lands where the FLY button is
                     self.show_missions_page()
+            except OSError as error:
+                QMessageBox.warning(self, "Could not create campaign", f"The new campaign could not be written: {error}\n\nNothing else changed.")
+                self.refresh_all()
             except Exception:
                 QMessageBox.critical(self, "Could not create campaign", traceback.format_exc())
 
-    def open_campaign(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Open campaign", str(self.session.campaigns_dir()), f"SQE campaign (*{CAMPAIGN_EXT})")
-        if f:
-            self._open(f)
-
-    def _open(self, path):
+    def open_path(self, path) -> bool:
+        """Open a campaign file; -> True when it is the open one now. A file that cannot be opened is explained."""
         from ..state import SaveIncompatible
+        if self.skip_is_running() or not self.may_leave():
+            return False
         try:
             self.session.open(path); self.refresh_all()
         except SaveIncompatible as e:
             self._incompatible(path, e)
+            return False
+        except OSError as error:
+            QMessageBox.warning(self, "Could not open campaign", f"The file could not be read or written: {error}")
+            self.refresh_all()
+            return False
         except Exception:
             QMessageBox.critical(self, "Could not open campaign", traceback.format_exc())
+            return False
+        return True
 
     def _incompatible(self, path, e):
         """v0.41.162: a save this build cannot open: say why, say which version could, and offer a backup + a new campaign (never a traceback)."""
@@ -1125,16 +1177,13 @@ class MainWindow(QMainWindow):
         self.new_campaign(prefill={"name": i["name"], "aircraft": i.get("aircraft"), "level": i.get("level")})
 
     def save(self):
-        if self.session.state:
-            self.session.save()
-
-    def save_as(self):
         if not self.session.state:
             return
-        f, _ = QFileDialog.getSaveFileName(self, "Save campaign as", str(self.session.campaigns_dir() / f"{self.session.state.name}{CAMPAIGN_EXT}"),
-                                           f"SQE campaign (*{CAMPAIGN_EXT})")
-        if f:
-            self.session.save(f if f.endswith(CAMPAIGN_EXT) else f + CAMPAIGN_EXT); self.refresh_all()
+        try:
+            self.session.save()
+        except OSError:
+            pass                                     # `refresh_all` says it
+        self.refresh_all()
 
     def _place_window(self, reset: bool = False):
         """Open where it was last closed (Qt keeps it on a screen that still exists), or at the default size, centered."""
@@ -1168,6 +1217,17 @@ class MainWindow(QMainWindow):
                     "A sortie is still pending. Closing SQE restores DCS's MissionScripting.lua, so DCS can no longer write the results "
                     "for this mission.\n\nClose anyway?") != QMessageBox.Yes:
             ev.ignore(); return
+        if getattr(self, "_auto_busy", False):
+            # an automatic skip saves only when it ends: end it here (no report, no ending box; its next step does nothing) and save
+            self._end_auto_run()
+            try:
+                self.session.save()
+            except OSError:
+                pass
+            self._failures_told = self.session.save_failures         # `may_leave` asks about a failure
+            self._tell_about_saving()
+        if not self.may_leave():
+            ev.ignore(); self.refresh_all(); return
         try:
             self.session.settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode()
             self.session.settings.save()
@@ -1178,7 +1238,11 @@ class MainWindow(QMainWindow):
     def settings(self):
         if SettingsDialog(self.session.settings, self, state=getattr(self.session, "state", None)).exec() == QDialog.Accepted:
             if getattr(self.session, "state", None) is not None:
-                self.session.refresh_weather(); self.session.save()      # the weather setting changes which packages fly
+                self.session.refresh_weather()                            # the weather setting changes which packages fly
+                try:
+                    self.session.save()
+                except OSError:
+                    pass                                                  # `refresh_all` says it
             self.refresh_all()
 
     # ---- flying --------------------------------------------------------------------------------------------------------
@@ -1278,15 +1342,19 @@ class MainWindow(QMainWindow):
         finally:
             del sess.save
 
+    def _end_auto_run(self):
+        """The run is over, however it ended: no further step, the cursor and the controls back."""
+        self._auto_busy = False; self._auto_goto_overview = False
+        if self._auto_cursor:
+            QApplication.restoreOverrideCursor(); self._auto_cursor = False
+        self.p_miss.set_auto_enabled(True)
+
     def _auto_stop(self, reason: str):
         """Every stop path ends here: controls and cursor back, ONE save (Session.save writes a backup each time), ONE refresh, the war's ending box, then ONE after-action report
         for the whole run (S21, XO 2026-11-11: it carries the ticker and the fade-in; the Missions page itself shows neither; the stop reason is its header line)."""
         before, turns = self._auto_before, self._auto_turns
-        goto, self._auto_goto_overview = self._auto_goto_overview, False
-        self._auto_busy = False
-        if self._auto_cursor:
-            QApplication.restoreOverrideCursor(); self._auto_cursor = False
-        self.p_miss.set_auto_enabled(True)
+        goto = self._auto_goto_overview
+        self._end_auto_run()
         try:
             self.session.save()
         except OSError:
@@ -1316,10 +1384,7 @@ class MainWindow(QMainWindow):
             self._auto_turns.extend(self._skip_nosave(sess).get("turns", []))
             QTimer.singleShot(0, self._auto_tick)                          # the next step on the next event-loop turn: the window stays responsive, no per-turn redraw
         except Exception:
-            self._auto_busy = False; self._auto_goto_overview = False
-            if self._auto_cursor:
-                QApplication.restoreOverrideCursor(); self._auto_cursor = False
-            self.p_miss.set_auto_enabled(True)
+            self._end_auto_run()
             traceback.print_exc()
             try:
                 sess.save(); self.refresh_all()
@@ -1487,6 +1552,9 @@ class MainWindow(QMainWindow):
         self._ending_popup(before)
         self._show_overview()
 
+    def show_overview_page(self):
+        self._show_overview()
+
     def _show_overview(self):
         self.stack.setCurrentIndex(0)
         self.nav_overview.setChecked(True)
@@ -1517,8 +1585,10 @@ class MainWindow(QMainWindow):
         st = self.session.state
         self._sync_drawer()
         self.p_log.set_links(self._last_debrief is not None, self._last_report is not None)
+        if self.p_campaigns.isVisible():
+            self.p_campaigns.refresh()
         if not st:
-            self.h_title.setText("No campaign loaded"); return
+            self.h_title.setText("No campaign loaded"); self._tell_about_saving(); return
         for p in (self.p_over, self.p_forces, self.p_pilot, self.p_log):
             p.refresh(st)
         self.p_miss.refresh(self.session)
@@ -1541,6 +1611,7 @@ class MainWindow(QMainWindow):
         self.intel.setVisible(bool(it))
         self.setWindowTitle(f"{APP_NAME} - {st.name}" + ("  [AI TEST: your flight is flown by the AI]" if getattr(self.session, "ai_test", False) else "") + ("  [FULL MAP: no restrictions]" if getattr(self.session, "full_map", False) else "")
                             + (f"  [LATE SEAD: +{self.session.late_sead_min} min, from the next planned day]" if getattr(self.session, "late_sead_min", 0) else ""))
+        self._tell_about_saving()
 
 
 def run():
@@ -1608,8 +1679,13 @@ def run():
             w.settings()
         last = Path(settings.last_campaign) if settings.last_campaign else None
         if last and last.exists():
-            w._open(last)
+            w.open_path(last)
         elif not settings.problems():
-            w.new_campaign()
+            if sess.list_campaigns():                     # the last one is gone, others are there: choose one
+                w.show_campaigns_page()
+                w.refresh_all()
+            else:
+                w.new_campaign()
+        w.p_campaigns.read_ahead()
     QTimer.singleShot(0, start)
     sys.exit(app.exec())

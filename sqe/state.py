@@ -1,12 +1,14 @@
 """Campaign state and the .sqe save format (human-readable JSON, versioned)."""
 from __future__ import annotations
+import hashlib
 import json
+import os
 import re
 import shutil
-import time
+import sys
 import uuid
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from . import FORMAT_VERSION, COMPAT_ERA, MIN_COMPAT_ERA, __version__, clock, war_facts
 from .models import (Base, BaseKind, Squadron, EnemyAsset, AssetKind, EnemyAirWing, wing_from_dict, PlayerProfile, OLD_TAG_NAMES)
@@ -109,10 +111,137 @@ class SaveIncompatible(Exception):
 
     def info(self) -> dict:
         d = self.d
-        pl = d.get("player") or {}
-        sq = (d.get("squadrons") or {}).get(pl.get("squadron_id", ""), {})
+        pl = d.get("player")
+        if not isinstance(pl, dict):                  # a damaged file may hold anything: the dialog must still come up
+            pl = {}
+        squadrons = d.get("squadrons")
+        sq = {}
+        if isinstance(squadrons, dict):
+            sq = squadrons.get(str(pl.get("squadron_id", "")))
+        if not isinstance(sq, dict):
+            sq = {}
         return {"name": d.get("name", ""), "day": d.get("day"), "saved_by": d.get("app_version"), "level": d.get("level"), "aircraft": sq.get("aircraft"),
                 "squadron_id": pl.get("squadron_id")}
+
+
+# ---- writing save files (CAMPAIGNPAGE) -------------------------------------------------------------------------------------------------
+def write_whole(path: str | Path, text: str, new: bool = False) -> tuple:
+    """Write a file in one piece: a temporary file beside it first, then it takes the real name. A failure leaves what was there as it was.
+    `new`: the file must not exist yet; one that does is never written over (FileExistsError). -> the written file as `file_mark` sees it."""
+    path = Path(path)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")       # a second SQE window has its own
+    content = text.replace("\n", os.linesep).encode("utf-8")           # what a file opened as text would get
+    try:
+        with open(temporary, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())                 # on the disk before the old file is replaced
+        stamp = file_stamp(temporary)                  # a rename keeps it
+        if new:
+            if path.exists():
+                raise FileExistsError(f"{path} is already there")
+            os.rename(temporary, path)                # on Windows a rename refuses to write over a file
+        else:
+            _carry_creation_time(path, temporary)
+            os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+    return stamp, hashlib.sha1(content).hexdigest()
+
+
+def file_stamp(path: str | Path) -> tuple:
+    """What the folder says about a file (time, size, file number): quick to ask, and enough to see that nothing has touched it."""
+    status = os.stat(path)
+    return status.st_mtime_ns, status.st_size, status.st_ino
+
+
+def content_mark(path: str | Path) -> str:
+    """A short mark of a file's content: the same content, the same mark, whatever its time says (sync tools touch times)."""
+    return hashlib.sha1(Path(path).read_bytes()).hexdigest()
+
+
+def file_mark(path: str | Path) -> tuple:
+    """(stamp, content mark) of a file."""
+    return file_stamp(path), content_mark(path)
+
+
+def _carry_creation_time(old: Path, new: Path) -> None:
+    """Windows: give the replacing file the creation time of the file it replaces. The Campaigns page shows that time for a save from before `created`
+    was written, and without this every save would reset it. Never fails a save."""
+    if os.name != "nt" or not old.exists():
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        born = os.stat(old).st_birthtime_ns // 100 + 116444736000000000           # Windows counts 100 ns steps from 1601
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel.SetFileTime.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.CreateFileW(str(new), 0x100, 7, None, 3, 0x80, None)          # write attributes only; open the existing file
+        if handle == wintypes.HANDLE(-1).value:
+            return
+        stamp = wintypes.FILETIME(born & 0xFFFFFFFF, born >> 32)
+        kernel.SetFileTime(handle, ctypes.byref(stamp), None, None)
+        kernel.CloseHandle(handle)
+    except (OSError, AttributeError, ValueError):
+        pass
+
+
+def backup_key(path: str | Path, backups_dir: str | Path) -> str:
+    """The name the backups of one save FILE carry: its stem. A file outside the saves folder gets a mark for its folder too, so it cannot push out
+    the backups of a file of the same name inside."""
+    path = Path(path)
+    saves_folder = os.path.normcase(os.path.abspath(Path(backups_dir).parent))
+    own_folder = os.path.normcase(os.path.abspath(path.parent))
+    if own_folder == saves_folder:
+        return path.stem
+    folder_mark = hashlib.sha1(own_folder.encode("utf-8")).hexdigest()[:6]
+    return f"{path.stem}~ext{folder_mark}"
+
+
+def back_up(path: str | Path, backups_dir: str | Path, keep: int = 6) -> None:
+    """Copy a save into the backups folder as `<key>~<date>_<time>_<microseconds>.sqe` and keep the newest `keep` of THIS file. Backups named any other
+    way (the older ones by campaign name, those of other files) are never counted and never removed."""
+    folder = Path(backups_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    key = backup_key(path, folder)
+    pattern = re.compile(re.escape(key) + r"~(\d{8}_\d{6}_\d{6})\.sqe", re.IGNORECASE)
+    own = []
+    newest = ""
+    for candidate in folder.iterdir():
+        found = pattern.fullmatch(candidate.name)
+        if found:
+            own.append(candidate)
+            newest = max(newest, found.group(1))
+    copy = folder / f"{key}~{_next_stamp(newest)}.sqe"
+    shutil.copy2(path, copy)
+    own.append(copy)
+    own.sort(key=_file_name)
+    for old in own[:-keep]:
+        old.unlink(missing_ok=True)
+
+
+def _next_stamp(newest: str) -> str:
+    """The time now as a backup's stamp, but always after the newest one there is: the names sort in the order of the saves even when the PC's clock
+    went back (else the copy just made would be the one thrown away)."""
+    form = "%Y%m%d_%H%M%S_%f"
+    moment = datetime.now()
+    if newest:
+        try:
+            moment = max(moment, datetime.strptime(newest, form) + timedelta(microseconds=1))
+        except (ValueError, OverflowError):
+            pass
+    return moment.strftime(form)
+
+
+def _file_name(path: Path) -> str:
+    return path.name.lower()
 
 
 _OLD_STAMP = re.compile(r"^\[day (\d+) (\d\d)(\d\d)\] ")     # S129: the war-log stamp before v0.41.538
@@ -190,6 +319,7 @@ class CampaignState:
     fleet: dict = field(default_factory=dict)        # v0.41.257: the carrier group's losses (fleet.py): a sunk carrier's days away, sunk escorts; {} = all afloat
     blue_sams: dict = field(default_factory=dict)    # v0.41.62: Blue's air defence sites (bsam_<field>_pat / hawk / aaa): the same record as red's SAM assets (sams.py)
     war_events: list = field(default_factory=list)   # what happened in the war in the last days, for a companion app (war_facts.py); nothing in the campaign reads it
+    created: str = ""                                # CAMPAIGNPAGE: when the campaign was created (ISO time), written once; "" in an older save, which never gets one
 
     def __post_init__(self) -> None:
         clock.use(self.start_hour)                     # S90 J5b: the clock's Day 1 starts at this campaign's hour from the moment it exists (created or loaded)
@@ -227,7 +357,7 @@ class CampaignState:
 
     # ---- serialisation ------------------------------------------------------------------
     def to_dict(self) -> dict:
-        return {
+        data = {
             "format": FORMAT_VERSION, "compat": COMPAT_ERA, "app_version": __version__, "saved": datetime.now().isoformat(timespec="seconds"),
             "name": self.name, "theatre": self.theatre, "level": self.level, "campaign_id": self.campaign_id,
             "a10_variant": self.a10_variant, "f14_variant": self.f14_variant, "link16": self.link16, "supercarrier": self.supercarrier,
@@ -251,6 +381,9 @@ class CampaignState:
             "blue_sams": {k: {**asdict(v), "kind": v.kind.value} for k, v in self.blue_sams.items()},
             "plan": self.plan, "plan_done": self.plan_done, "pending": self.pending, "history": self.history[-300:], "log": self.log[-400:],
         }
+        if self.created:                      # an older save has none: nothing is made up for it
+            data["created"] = self.created
+        return data
 
     @classmethod
     def from_dict(cls, d: dict) -> "CampaignState":
@@ -270,7 +403,7 @@ class CampaignState:
                 sortie_counter=d.get("sortie_counter", 0), status=d.get("status", "ACTIVE"),
                 start_date=d.get("start_date", "2004-06-12"), night_ops=True, pilot=d.get("pilot", {}),
                 a10_variant=d.get("a10_variant", "A-10C"), f14_variant=d.get("f14_variant", "F-14BU"), link16=bool(d.get("link16", True)), supercarrier=bool(d.get("supercarrier", False)),
-                front=d.get("front", 0), front_days=d.get("front_days", 0))
+                front=d.get("front", 0), front_days=d.get("front_days", 0), created=str(d.get("created") or ""))
         s.player = PlayerProfile(**d["player"]) if d.get("player") else None
         s.bases = {k: Base(**{**v, "kind": BaseKind(v["kind"])}) for k, v in d["bases"].items()}
         s.squadrons = {k: Squadron(**v) for k, v in d["squadrons"].items()}
@@ -308,20 +441,17 @@ class CampaignState:
                 s.note("The ground war is now simulated: the front is split into sectors held by both sides (see the Campaign page).")
         return s
 
-    def save(self, path: str | Path, backups_dir: str | Path | None = None, keep: int = 6) -> None:
+    def save(self, path: str | Path, backups_dir: str | Path | None = None, keep: int = 6, new: bool = False) -> tuple:
+        """Write the campaign to `path` (`new`: only if no file is there) and put a copy into the backups. -> its `file_mark`."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.to_dict(), indent=1), encoding="utf-8")
-        tmp.replace(path)
+        mark = write_whole(path, json.dumps(self.to_dict(), indent=1), new)
         if backups_dir:
-            b = Path(backups_dir)
-            b.mkdir(parents=True, exist_ok=True)
-            safe = re.sub(r"[^A-Za-z0-9_-]+", "_", self.name)
-            shutil.copy2(path, b / f"{safe}_{time.strftime('%Y%m%d_%H%M%S')}.sqe")
-            old = sorted(b.glob(f"{safe}_*.sqe"))
-            for f in old[:-keep]:
-                f.unlink(missing_ok=True)
+            try:
+                back_up(path, backups_dir, keep)
+            except OSError as error:                  # the save itself is written: a failed backup must not report it as lost
+                print(f"SQE: no backup of {path.name} could be made: {error}", file=sys.stderr)
+        return mark
 
     @classmethod
     def load(cls, path: str | Path) -> "CampaignState":
@@ -332,9 +462,19 @@ class CampaignState:
                 raise ValueError("not a campaign")
         except Exception as e:
             raise SaveIncompatible({}, "damaged", str(e)) from e
-        if int(d.get("format", 1)) > FORMAT_VERSION or int(d.get("compat", COMPAT_ERA)) > COMPAT_ERA:
+        return cls.from_data(d)
+
+    @classmethod
+    def from_data(cls, d: dict) -> "CampaignState":
+        """The same for a save that is already read (`d` is changed in place by the upgrades of older saves)."""
+        try:
+            file_format = int(d.get("format", 1))
+            file_era = int(d.get("compat", COMPAT_ERA))
+        except Exception as e:
+            raise SaveIncompatible(d, "damaged", str(e)) from e
+        if file_format > FORMAT_VERSION or file_era > COMPAT_ERA:
             raise SaveIncompatible(d, "newer", "saved by a newer SQE")
-        if int(d.get("compat", COMPAT_ERA)) < MIN_COMPAT_ERA:
+        if file_era < MIN_COMPAT_ERA:
             raise SaveIncompatible(d, "older", "saved before a format change this build cannot read")
         try:
             return cls.from_dict(d)
