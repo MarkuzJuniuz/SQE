@@ -66,4 +66,5 @@ QTabBar::tab {{ background: {PANEL}; padding: 8px 16px; border-top-left-radius: 
 QTabBar::tab:selected {{ background: {CARD}; color: {TEXT}; }}
 QScrollBar:vertical {{ background: {PANEL}; width: 10px; }} QScrollBar::handle:vertical {{ background: {BORDER}; border-radius: 5px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QScrollBar:horizontal {{ background: {PANEL}; height: 10px; }} QScrollBar::handle:horizontal {{ background: {BORDER}; border-radius: 5px; }}
 """

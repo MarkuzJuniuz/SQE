@@ -6,9 +6,10 @@ import math
 import re
 import random
 import time
+from datetime import datetime
 from pathlib import Path
 
-from . import CAMPAIGN_EXT, narrative
+from . import CAMPAIGN_EXT, campaign_files, narrative
 from .aircraft import AIRCRAFT, STRIKE_CONDITIONAL
 from .debrief import Manifest, apply_debrief, read_state_file, tally
 from .difficulty import get as get_difficulty
@@ -117,14 +118,31 @@ class Session(Merging, SeadTiming):
     def new(self, name: str, aircraft: str, level: int, seed: int | None = None, start_date: str | None = None, night_ops: bool = True,
             squadron: str | None = None, theatre: str = "caucasus", tactical_edge: bool = False, tactical_edge_decay: bool = False,
             a10_variant: str | None = None, f14_variant: str | None = None, link16: bool | None = None, supercarrier: bool = False) -> None:
-        theatres.use(theatre)
-        self.state = new_campaign(name, aircraft, level, theatre=theatre, seed=seed, start_date=start_date, night_ops=night_ops, player_squadron=squadron,
-                                  a10_variant=a10_variant, f14_variant=f14_variant, link16=link16, supercarrier=supercarrier)                  # S103a: Era Equipment (None = the theatre's era values)
+        previous = (self.state, self.path)
+        try:
+            theatres.use(theatre)
+            # CAMPAIGNPAGE: the file is `<safe name>_<campaign id>.sqe`; a path that is taken means another campaign (and so another id), never a write over it
+            for _attempt in range(20):
+                state = new_campaign(name, aircraft, level, theatre=theatre, seed=seed, start_date=start_date, night_ops=night_ops, player_squadron=squadron,
+                                     a10_variant=a10_variant, f14_variant=f14_variant, link16=link16, supercarrier=supercarrier)          # S103a: Era Equipment (None = the theatre's era values)
+                path = campaign_files.new_campaign_path(self.campaigns_dir(), name, state.campaign_id)
+                if not path.exists():
+                    break
+            else:
+                raise FileExistsError(f"No free file name for the campaign in {self.campaigns_dir()}")
+            state.created = datetime.now().isoformat(timespec="seconds")
+            self.state, self.path = state, path
+            self._begin_campaign(tactical_edge, tactical_edge_decay)
+        except BaseException:
+            self._put_back(previous)                  # the campaign that was open stays open
+            raise
+        companion_program.start(self.settings, companion_program.CAMPAIGN_CREATED, self.path)
+
+    def _begin_campaign(self, tactical_edge: bool, tactical_edge_decay: bool) -> None:
+        """The first planning of a new campaign and its first save."""
         self.state.ground["tactical_edge"] = bool(tactical_edge)                                          # S88 R3: the two Tactical Edge switches belong to the campaign (they were app settings copied in on every open)
         self.state.ground["tactical_edge_decay"] = bool(tactical_edge and tactical_edge_decay)            # v0.41.208: the decay needs the edge
         clock.use(self.state.start_hour)
-        safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in name).strip() or "campaign"
-        self.path = self.campaigns_dir() / f"{safe}{CAMPAIGN_EXT}"
         self.plan_day()
         if self.state.status == "ACTIVE" and not self.state.night_ops and clock.is_night_turn(self.state.turn):       # S90 J5b: a campaign that starts at night (Syria 00:00) with night ops off: the night turns are resolved without you, as they are every other night
             sim = self._sim(self._rng(46 + 1000 * self.state.turn))
@@ -133,20 +151,29 @@ class Session(Merging, SeadTiming):
                     break
                 _res, nbook = self._resolve_turn(sim)
                 self._tick(self._sorties(nbook), sim)
-        self.save()
-        companion_program.start(self.settings, companion_program.CAMPAIGN_CREATED, self.path)
+        self.save(new=True)
+
+    def _put_back(self, previous) -> None:
+        """A new campaign or an open failed: the campaign from before is the open one again, with its theatre and clock."""
+        self.state, self.path = previous
+        if self.state is not None:
+            theatres.use(self.state.theatre)
+            clock.use(self.state.start_hour)
 
     def open(self, path) -> None:
         """Open a campaign. Raises SaveIncompatible (never a raw traceback) when it cannot be read; the campaign that was open stays open."""
         prev = (self.state, getattr(self, "path", None))
         loaded = CampaignState.load(path)
+        last_campaign = self.settings.last_campaign
         try:
             self._open_loaded(loaded, path)
-        except SaveIncompatible:
-            self.state, self.path = prev
+        except (SaveIncompatible, OSError):           # a file that cannot be written is not an old format: it is shown as what it is
+            self._put_back(prev)
+            self.settings.last_campaign = last_campaign
             raise
         except Exception as e:
-            self.state, self.path = prev
+            self._put_back(prev)
+            self.settings.last_campaign = last_campaign
             raise SaveIncompatible(loaded.to_dict() if loaded is not None else {}, "older", f"{type(e).__name__}: {e}") from e
 
     def backup_incompatible(self, path) -> Path:
@@ -155,7 +182,7 @@ class Session(Merging, SeadTiming):
         src = Path(path)
         b = self.settings.backups_dir
         b.mkdir(parents=True, exist_ok=True)
-        dst = b / f"{_re.sub(r'[^A-Za-z0-9_-]+', '_', src.stem)}_old_{_t.strftime('%Y%m%d_%H%M')}{CAMPAIGN_EXT}"
+        dst = campaign_files.free_path(b, f"{_re.sub(r'[^A-Za-z0-9_-]+', '_', src.stem)}_old_{_t.strftime('%Y%m%d_%H%M')}{CAMPAIGN_EXT}")
         _sh.copy2(src, dst)
         return dst
 
@@ -165,7 +192,10 @@ class Session(Merging, SeadTiming):
         clock.use(self.state.start_hour)                 # S90 J5b: this campaign's Day 1 hour (an old save: 8)
         self.path = Path(path)
         self.settings.last_campaign = str(path)
-        self.settings.save()
+        try:
+            self.settings.save()
+        except OSError:
+            pass
         from .scenario import snap_assets_to_land
         moved = snap_assets_to_land(self.state)          # older campaigns generated some sites in the sea
         if moved:
@@ -185,10 +215,11 @@ class Session(Merging, SeadTiming):
         if moved or sams_added:
             self.save()
 
-    def save(self, path=None) -> None:
+    def save(self, path=None, new: bool = False) -> None:
+        """Save the open campaign (`new`: the first save of a new one, which never writes over a file)."""
         if path:
             self.path = Path(path)
-        self.state.save(self.path, backups_dir=self.settings.backups_dir)
+        self.state.save(self.path, backups_dir=self.settings.backups_dir, new=new)
         self.settings.last_campaign = str(self.path)
         try:
             self.settings.save()

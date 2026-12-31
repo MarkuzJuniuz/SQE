@@ -1,5 +1,8 @@
 # CHANGES.md
 
+## v0.41.876, a Campaigns page, and two campaigns of one name no longer overwrite each other
+A new **Campaigns** page lists your campaigns with map, jet, squadron, difficulty, day, sorties, state, and when each was created and last played. From it you open, start, rename, duplicate and delete them (a deleted one is moved to `SQE\deleted`, not destroyed). SQE names the files itself, so a new "Iron Tide" never replaces the old one; your existing files keep their names. File > Open, Open Recent and Save As are gone: use Campaigns, and "Open from file..." there for a save kept elsewhere.
+
 ## v0.41.874, SQE can start a program of yours
 Settings > DCS Integration has a new line: a program to start after a campaign is created or results are accepted. It gets the event and the path of the save. It is empty by default, and then nothing changes. SQE never waits for the program, and if it is missing or fails, one line in a log says so.
 For makers of companion programs: `python -m sqe.companion_facts <save file>` prints what your own side knows of a campaign, without changing the save. The guide has the details.

@@ -22,6 +22,7 @@ from ..packages import PackageBuilder, folded_n_def
 from ..settings import AppSettings
 from . import theme
 from ..textcase import title_case as _tc          # S128: table headers and tab titles read in Title Case
+from .campaigns_view import CampaignsPage
 from .dialogs import NewCampaignDialog, SettingsDialog
 from . import drawer as D
 from .warlog_view import war_log_html
@@ -923,6 +924,7 @@ class MainWindow(QMainWindow):
         sub = QLabel("Squadron Campaign Engine"); sub.setObjectName("small"); sl.addWidget(sub); sl.addSpacing(18)
         self.stack = QStackedWidget()
         self.p_over, self.p_miss, self.p_forces, self.p_pilot, self.p_log = OverviewPage(), MissionsPage(self), ForcesPage(), PilotPage(), LogPage()
+        self.p_campaigns = CampaignsPage(self)
         # The Overview page asks the window for the current session and its settings when it draws.
         def current_settings():
             return self.session.settings
@@ -933,7 +935,7 @@ class MainWindow(QMainWindow):
         self.p_over.get_settings = current_settings
         self.p_over.get_session = current_session
         grp = QButtonGroup(self); grp.setExclusive(True)
-        for i, (name, page) in enumerate((("Overview", self.p_over), ("Missions", self.p_miss), ("Forces", self.p_forces), ("Pilot", self.p_pilot), ("War Log", self.p_log))):
+        for i, (name, page) in enumerate((("Overview", self.p_over), ("Missions", self.p_miss), ("Forces", self.p_forces), ("Pilot", self.p_pilot), ("War Log", self.p_log), ("Campaigns", self.p_campaigns))):
             b = QPushButton(name); b.setObjectName("nav"); b.setCheckable(True); grp.addButton(b, i); sl.addWidget(b)
             # The default `k=i` binds THIS button's page now (a plain closure would see the last page); `_` takes the `checked` flag Qt sends.
             def show_this_page(_=0, k=i):
@@ -944,6 +946,8 @@ class MainWindow(QMainWindow):
                 self.nav_overview = b
             if i == 1:
                 self.nav_missions = b
+            if page is self.p_campaigns:
+                self.nav_campaigns = b
         # OVERVIEW-CLEAN: the tasking card's "Open the Tasking Order" button does what the left nav's Missions button does, nothing more
         def show_missions_page():
             self.stack.setCurrentIndex(1)
@@ -997,9 +1001,8 @@ class MainWindow(QMainWindow):
             a = QAction(text, self); a.triggered.connect(fn)
             if key: a.setShortcut(key)
             f.addAction(a); return a
-        act("&New Campaign...", self.new_campaign, "Ctrl+N"); act("&Open Campaign...", self.open_campaign, "Ctrl+O")
-        self.recent = f.addMenu("Open &Recent"); self.recent.aboutToShow.connect(self._recent)
-        f.addSeparator(); act("&Save", self.save, "Ctrl+S"); act("Save &As...", self.save_as, "Ctrl+Shift+S")
+        act("&New Campaign...", self.new_campaign, "Ctrl+N"); act("&Campaigns", self.show_campaigns_page, "Ctrl+O")
+        f.addSeparator(); act("&Save", self.save, "Ctrl+S")
         f.addSeparator(); act("S&ettings...", self.settings, "Ctrl+,"); act("Reset &window size and position", self.reset_window); f.addSeparator(); act("E&xit", self.close, "Alt+F4")
         h = mb.addMenu("&Help")
         a = QAction("&About SQE...", self); a.triggered.connect(self.about); h.addAction(a)
@@ -1031,17 +1034,6 @@ class MainWindow(QMainWindow):
             "</ul>"))
 
 
-    def _recent(self):
-        self.recent.clear()
-        for p in self.session.list_campaigns()[:8]:
-            # The default `q=p` binds THIS campaign file now (a plain closure would open the last one); `_` takes the `checked` flag Qt sends.
-            def open_this_campaign(_=0, q=p):
-                self._open(q)
-
-            a = QAction(p.stem, self); a.triggered.connect(open_this_campaign); self.recent.addAction(a)
-        if self.recent.isEmpty():
-            self.recent.addAction(QAction("(none found)", self)).setEnabled(False)
-
     # ---- campaign ops -------------------------------------------------------------------------------------
     def _never_had_a_campaign(self) -> bool:
         """FIRSTFLIGHT: True for a brand-new player: no campaign was ever opened and there is no campaign file."""
@@ -1056,7 +1048,20 @@ class MainWindow(QMainWindow):
         except OSError:
             pass
 
+    def skip_is_running(self) -> bool:
+        """An automatic skip holds turns that are not saved yet, so the campaign is not changed or left while it runs. Says so and -> True."""
+        if not getattr(self, "_auto_busy", False):
+            return False
+        QMessageBox.information(self, "Automatic skip", "An automatic skip is running. Try again when it has finished.")
+        return True
+
+    def show_campaigns_page(self):
+        self.stack.setCurrentWidget(self.p_campaigns)
+        self.nav_campaigns.setChecked(True)
+
     def new_campaign(self, prefill: dict | None = None):
+        if self.skip_is_running():
+            return
         if self.session.settings.problems():
             self.settings()
             if self.session.settings.problems():
@@ -1082,19 +1087,20 @@ class MainWindow(QMainWindow):
             except Exception:
                 QMessageBox.critical(self, "Could not create campaign", traceback.format_exc())
 
-    def open_campaign(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Open campaign", str(self.session.campaigns_dir()), f"SQE campaign (*{CAMPAIGN_EXT})")
-        if f:
-            self._open(f)
-
-    def _open(self, path):
+    def open_path(self, path) -> bool:
+        """Open a campaign file; -> True when it is the open one now. A file that cannot be opened is explained."""
         from ..state import SaveIncompatible
+        if self.skip_is_running():
+            return False
         try:
             self.session.open(path); self.refresh_all()
         except SaveIncompatible as e:
             self._incompatible(path, e)
+            return False
         except Exception:
             QMessageBox.critical(self, "Could not open campaign", traceback.format_exc())
+            return False
+        return True
 
     def _incompatible(self, path, e):
         """v0.41.162: a save this build cannot open: say why, say which version could, and offer a backup + a new campaign (never a traceback)."""
@@ -1127,14 +1133,6 @@ class MainWindow(QMainWindow):
     def save(self):
         if self.session.state:
             self.session.save()
-
-    def save_as(self):
-        if not self.session.state:
-            return
-        f, _ = QFileDialog.getSaveFileName(self, "Save campaign as", str(self.session.campaigns_dir() / f"{self.session.state.name}{CAMPAIGN_EXT}"),
-                                           f"SQE campaign (*{CAMPAIGN_EXT})")
-        if f:
-            self.session.save(f if f.endswith(CAMPAIGN_EXT) else f + CAMPAIGN_EXT); self.refresh_all()
 
     def _place_window(self, reset: bool = False):
         """Open where it was last closed (Qt keeps it on a screen that still exists), or at the default size, centered."""
@@ -1487,6 +1485,9 @@ class MainWindow(QMainWindow):
         self._ending_popup(before)
         self._show_overview()
 
+    def show_overview_page(self):
+        self._show_overview()
+
     def _show_overview(self):
         self.stack.setCurrentIndex(0)
         self.nav_overview.setChecked(True)
@@ -1517,6 +1518,8 @@ class MainWindow(QMainWindow):
         st = self.session.state
         self._sync_drawer()
         self.p_log.set_links(self._last_debrief is not None, self._last_report is not None)
+        if self.p_campaigns.isVisible():
+            self.p_campaigns.refresh()
         if not st:
             self.h_title.setText("No campaign loaded"); return
         for p in (self.p_over, self.p_forces, self.p_pilot, self.p_log):
@@ -1608,8 +1611,13 @@ def run():
             w.settings()
         last = Path(settings.last_campaign) if settings.last_campaign else None
         if last and last.exists():
-            w._open(last)
+            w.open_path(last)
         elif not settings.problems():
-            w.new_campaign()
+            if sess.list_campaigns():                     # the last one is gone, others are there: choose one
+                w.show_campaigns_page()
+                w.refresh_all()
+            else:
+                w.new_campaign()
+        w.p_campaigns.read_ahead()
     QTimer.singleShot(0, start)
     sys.exit(app.exec())

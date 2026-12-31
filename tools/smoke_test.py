@@ -320,6 +320,245 @@ def check_fly_debrief_advance():
     print("[fly] fake sortie -> poll -> debrief -> reload -> skip: the clock moved each time")
 
 
+def _file_hashes(folder):
+    """{path inside `folder`: hash of its content}, every file in every folder."""
+    import hashlib
+    hashes = {}
+    for path in sorted(Path(folder).rglob("*")):
+        if path.is_file():
+            hashes[str(path.relative_to(folder))] = hashlib.sha1(path.read_bytes()).hexdigest()
+    return hashes
+
+
+def check_campaign_files():
+    """The campaign files (CAMPAIGNPAGE): SQE names them, no save is ever written over, listing writes nothing, and a save this build cannot open is listed as such."""
+    import stat
+    from sqe import COMPAT_ERA, campaign_files
+    from sqe.state import SaveIncompatible
+    home = Path(tempfile.mkdtemp(dir=TMP))
+    settings = AppSettings(dcs_saves=str(home), persist=False)
+    session = Session(settings)
+    session.new("Iron Tide", "F-16C", 2, seed=7)
+    first = session.path
+    session.new("Iron Tide", "F-16C", 2, seed=7)
+    second = session.path
+    folder = settings.sqe_dir
+    assert first != second and first.is_file() and second.is_file(), "two campaigns of one name are two files"
+    assert first.name == f"Iron Tide_{campaign_files.read_row(first).campaign_id}.sqe", first.name
+    assert json.loads(second.read_text(encoding="utf-8"))["created"], "a new campaign says when it was created"
+
+    # backups belong to the file, six each; the older ones by campaign name stay, and a name that begins like another one is not its backup
+    old_backups = settings.backups_dir
+    for name in ("Iron_Tide_20250101_000000.sqe", "plain_20250101_000000.sqe", "plain 2~20250101_000000_000000.sqe"):
+        (old_backups / name).write_text("kept", encoding="utf-8")
+    plain = folder / "plain.sqe"
+    shutil.copy2(first, plain)
+    session.open(plain)
+    for _ in range(8):
+        session.save()
+    session.open(second)
+    for _ in range(8):
+        session.save()
+    names = [path.name for path in old_backups.iterdir()]
+    for stem in ("plain", second.stem):
+        own = [name for name in names if name.startswith(stem + "~")]
+        assert len(own) == 6, (stem, own)
+    for name in ("Iron_Tide_20250101_000000.sqe", "plain_20250101_000000.sqe", "plain 2~20250101_000000_000000.sqe"):
+        assert (old_backups / name).read_text(encoding="utf-8") == "kept", name
+    plain.unlink()
+
+    # old files: the same id twice, no id, damaged, newer, era 1
+    good = json.loads(first.read_text(encoding="utf-8"))
+    old = dict(good)
+    del old["created"]
+    (folder / "Iron Tide.sqe").write_text(json.dumps(old, indent=1), encoding="utf-8")
+    (folder / "Saved as.sqe").write_text(json.dumps(old, indent=1), encoding="utf-8")
+    without_id = dict(old)
+    del without_id["campaign_id"]
+    (folder / "no id.sqe").write_text(json.dumps(without_id, indent=1), encoding="utf-8")
+    (folder / "damaged.sqe").write_text("not a campaign {{", encoding="utf-8")
+    (folder / "newer.sqe").write_text(json.dumps({**old, "compat": COMPAT_ERA + 1, "app_version": "0.99.0"}), encoding="utf-8")
+    (folder / "era one.sqe").write_text(json.dumps({**old, "compat": 1, "format": 6, "app_version": "0.41.150"}), encoding="utf-8")
+    (folder / "odd.sqe").write_text(json.dumps({"format": "x", "player": [1], "day": "soon"}), encoding="utf-8")
+    before = _file_hashes(folder)
+    listing = campaign_files.CampaignList()
+    rows = {}
+    for row in listing.rows(folder):
+        rows[row.path.name] = row
+    listing.rows(folder)
+    assert _file_hashes(folder) == before, "listing writes nothing"
+    assert len(rows) == 9 and listing.reads == 9, (sorted(rows), listing.reads)
+    expected = {"damaged.sqe": "damaged", "newer.sqe": "newer", "era one.sqe": "older", "odd.sqe": "damaged", "Iron Tide.sqe": "", "no id.sqe": ""}
+    for name, problem in expected.items():
+        assert rows[name].problem == problem, (name, rows[name].problem)
+    assert rows["newer.sqe"].saved_by == "0.99.0" and rows["era one.sqe"].saved_by == "0.41.150"
+    assert rows["Iron Tide.sqe"].campaign_id == rows["Saved as.sqe"].campaign_id and rows["Iron Tide.sqe"].created > 0
+    assert rows["Iron Tide.sqe"].jet and rows["Iron Tide.sqe"].squadron and rows["Iron Tide.sqe"].state == "running"
+
+    # an old save gets no `created`; one without an id gets one at load and keeps it once saved
+    session.open(folder / "no id.sqe")
+    shown = campaign_files.read_row(folder / "no id.sqe").created
+    session.save()
+    assert abs(campaign_files.read_row(folder / "no id.sqe").created - shown) < 0.01, "an old save's shown creation date does not move when it is saved"
+    given = json.loads((folder / "no id.sqe").read_text(encoding="utf-8"))
+    assert given["campaign_id"] and "created" not in given
+    session.open(folder / "no id.sqe")
+    assert session.state.campaign_id == given["campaign_id"]
+    session.open(second)
+
+    # rename: only the name; refused for a save that cannot be opened, and nothing changes when the file cannot be written
+    target = folder / "Saved as.sqe"
+    campaign_files.rename_campaign(target, "  Second wing  ")
+    assert json.loads(target.read_text(encoding="utf-8")) == {**old, "name": "Second wing"}, "rename changes the name and nothing else"
+    before = _file_hashes(folder)
+    for name in ("damaged.sqe", "newer.sqe", "era one.sqe", "odd.sqe"):
+        try:
+            campaign_files.rename_campaign(folder / name, "x")
+        except campaign_files.CampaignFileError:
+            pass
+        else:
+            raise AssertionError(f"{name}: rename should be refused")
+        try:
+            campaign_files.duplicate_campaign(folder / name, folder)
+        except campaign_files.CampaignFileError:
+            pass
+        else:
+            raise AssertionError(f"{name}: duplicate should be refused")
+        try:
+            session.open(folder / name)
+        except SaveIncompatible as error:
+            error.info()
+        else:
+            raise AssertionError(f"{name}: should not open")
+    os.chmod(target, stat.S_IREAD)
+    try:
+        campaign_files.rename_campaign(target, "Locked")
+    except OSError:
+        pass
+    else:
+        assert os.name != "nt", "a read-only file is not written over"
+    os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
+    if os.name == "nt":
+        assert _file_hashes(folder) == before, "a refused or failed change leaves every file as it was"
+
+    # duplicate: a new file with a new id; the original is untouched
+    original = first.read_bytes()
+    copy = campaign_files.duplicate_campaign(first, folder)
+    twin = json.loads(copy.read_text(encoding="utf-8"))
+    assert first.read_bytes() == original and copy != first
+    assert twin["campaign_id"] != good["campaign_id"] and twin["name"] == "Iron Tide (copy)"
+    session.open(copy)
+    session.skip_turn()
+    assert first.read_bytes() == original, "playing the copy leaves the original alone"
+
+    # delete: into `deleted`, never over a file there, never the open campaign, never listed again
+    try:
+        campaign_files.delete_campaign(copy, folder, session.path)
+    except campaign_files.CampaignFileError:
+        pass
+    else:
+        raise AssertionError("the open campaign must not be deleted")
+    victim = folder / "twice.sqe"
+    victim.write_text("one", encoding="utf-8")
+    one = campaign_files.delete_campaign(victim, folder, session.path)
+    victim.write_text("two", encoding="utf-8")
+    two = campaign_files.delete_campaign(victim, folder, session.path)
+    assert one != two and one.read_text(encoding="utf-8") == "one" and two.read_text(encoding="utf-8") == "two" and one.parent.name == "deleted"
+    for row in campaign_files.CampaignList().rows(folder):
+        assert row.path.parent == folder, "deleted and backups are not listed"
+
+    # a new save never writes over a file, and a failed new campaign leaves the open one open
+    try:
+        session.save(second, new=True)
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("a first save must not write over a file")
+    print("[campaign files] two of one name, old files untouched by listing, same id, no id, damaged / newer / era 1, rename, duplicate, delete, backups per file")
+
+
+def check_campaign_page():
+    """The Campaigns page: 50 files listed (measured), open, rename, duplicate and delete through the page, and the open campaign stays when a new one fails."""
+    import time
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    from sqe.gui.app import MainWindow
+    from sqe import campaign_files
+    def say_nothing(*_args, **_keywords):
+        return None
+
+    def say_yes(*_args, **_keywords):
+        return QMessageBox.Yes
+
+    def type_renamed(*_args, **_keywords):
+        return "Renamed", True
+
+    QMessageBox.information = staticmethod(say_nothing)                  # a message box would wait for a click
+    QMessageBox.warning = staticmethod(say_nothing)
+    QMessageBox.question = staticmethod(say_yes)
+    home = Path(tempfile.mkdtemp(dir=TMP))
+    settings = AppSettings(dcs_saves=str(home), persist=False)
+    session = Session(settings)
+    session.new("Page test", "F-16C", 2, seed=7)
+    first = session.path
+    content = first.read_text(encoding="utf-8")
+    for number in range(49):
+        (settings.sqe_dir / f"file {number:02d}.sqe").write_text(content.replace('"Page test"', f'"Page {number:02d}"'), encoding="utf-8")
+    window = MainWindow(session)
+    page = window.p_campaigns
+    window.refresh_all()
+    window.show()
+    start = time.perf_counter()
+    window.show_campaigns_page()
+    app.processEvents()
+    first_time = time.perf_counter() - start
+    start = time.perf_counter()
+    page.refresh()
+    app.processEvents()
+    second_time = time.perf_counter() - start
+    assert page.table.rowCount() == 50 and page.library.reads == 50, (page.table.rowCount(), page.library.reads)
+    assert page.selected().path == first, "the open campaign is selected"
+
+    other = settings.sqe_dir / "file 00.sqe"
+    page.select(other)
+    QInputDialog.getText = staticmethod(type_renamed)
+    page.rename_selected()
+    assert campaign_files.read_row(other).name == "Renamed" and session.path == first
+    page.select(first)
+    page.rename_selected()
+    assert session.state.name == "Renamed" and campaign_files.read_row(first).name == "Renamed"
+    page.delete_selected()
+    assert first.is_file(), "the open campaign is not deleted"
+    page.select(other)
+    page.duplicate_selected()
+    assert page.table.rowCount() == 51 and page.selected().name == "Renamed (copy)"
+    page.delete_selected()
+    assert page.table.rowCount() == 50
+    page.select(other)
+    page.open_selected()
+    assert session.path == other and window.stack.currentIndex() == 0, "Open opens the campaign and shows the Overview"
+
+    state, path = session.state, session.path
+    real_sqe = settings.dcs_saves
+    blocked = home / "blocked"
+    blocked.write_text("a file where the folder should be", encoding="utf-8")
+    settings.dcs_saves = str(blocked)
+    try:
+        session.new("Cannot be written", "F-16C", 2, seed=7)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("a new campaign with no folder must fail")
+    assert session.state is state and session.path == path, "the open campaign stays open"
+    settings.dcs_saves = real_sqe
+    window._auto_busy = True
+    assert not window.open_path(first) and session.path == path, "no other campaign while an automatic skip runs"
+    window._auto_busy = False
+    window.hide()
+    print(f"[campaign page] 50 files listed in {first_time:.2f} s the first time, {second_time:.3f} s again; open, rename, duplicate, delete")
+
+
 # ---- 2. the dialogs build -----------------------------------------------------------------------------------------------------------------------
 def check_dialogs():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -1695,6 +1934,8 @@ OPT_IN = []                                                   # checks that run 
 CHECKS = [
     check_saves_round_trip,
     check_incompatible_saves,
+    check_campaign_files,
+    check_campaign_page,
     check_syria_theatre,
     check_ecm_install,
     check_fly_debrief_advance,
@@ -1718,7 +1959,7 @@ CHECKS = [
 
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
-GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
+GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_campaign_files"], ["check_campaign_page"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
           ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
