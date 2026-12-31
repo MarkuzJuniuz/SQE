@@ -340,6 +340,55 @@ def check_dialogs():
     print("[gui] settings and new-campaign dialogs build; save and values run")
 
 
+def check_crew_writing():
+    """The card for a companion app that writes crew stories: what it says for every state of the file, "stopped" for a writer that went quiet, and nothing for a missing or broken
+    file. SQE never touches the file."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from sqe import crew_writing
+    from sqe.gui import theme
+    from sqe.gui.app import CrewWritingCard
+    app.setStyleSheet(theme.QSS)
+    beat = 1700000000.0
+    good = {"format": 1, "state": "writing", "what": "Stories for the crew", "now": "Viper 2", "done": 14, "total": 40, "seconds_left": 360, "beat": beat}
+    path = TMP / "crew_writing.json"
+
+    def look(changes, seconds_later=0.0):
+        """A fresh reader looks at the file with these changes, so many seconds after its beat."""
+        path.write_text(json.dumps({**good, **changes}), encoding="utf-8")
+        return crew_writing.CrewWriting(path).look(beat + seconds_later)
+
+    assert crew_writing.CrewWriting(TMP / "no_such_file.json").look(beat) is None, "no file, no card"
+    shown = look({})
+    assert (shown.status, shown.count, shown.percent, shown.note) == ("writing", "14 of 40", 35, "about 6 min left"), shown
+    assert look({"seconds_left": None}).note == "" and look({"seconds_left": 20}).note == "under a minute", "the time left"
+    assert look({"state": "paused"}).status == "paused" and look({"state": "failed"}).status == "stopped" and look({"state": "done"}) is None, "the states"
+    assert look({}, 25).status == "writing" and look({}, 40).status == "stopped" and look({}, 700) is None, "a writer that went quiet"
+    for wrong in ({"format": 2}, {"state": "?"}, {"done": 41}, {"total": 0}, {"done": True}, {"now": None}, {"beat": "now"}, {"beat": float("nan")}):
+        assert look(wrong) is None, wrong
+    for text in ("", "[]", json.dumps(good)[:40]):
+        path.write_text(text, encoding="utf-8")
+        assert crew_writing.CrewWriting(path).look(beat) is None and path.read_text(encoding="utf-8") == text, text
+
+    # one reader over a whole run: it sees each change, says "stopped" for a minute and then leaves the player alone
+    path.write_text(json.dumps(good), encoding="utf-8")
+    reader = crew_writing.CrewWriting(path)
+    assert reader.look(beat).count == "14 of 40"
+    path.write_text(json.dumps({**good, "done": 15, "now": "a much longer name", "beat": beat + 5}), encoding="utf-8")
+    assert reader.look(beat + 5).count == "15 of 40", "the next piece"
+    assert reader.look(beat + 50).status == "stopped" and reader.look(beat + 105).status == "stopped" and reader.look(beat + 115) is None, "stopped, then gone"
+
+    card = CrewWritingCard()
+    height = card.height()
+    assert card.isHidden(), "no card before there is something to show"
+    card.show_state(look({"what": "<b>Stories</b>", "now": "a name that is far too long for the sidebar"}))
+    assert not card.isHidden() and card.piece.text().endswith(", 14 of 40") and card.bar.value() == 35 and card.height() == height, card.piece.text()
+    assert card.head.text().startswith("<b>") and "&lt;b&gt;" in card.toolTip(), "texts of the file are never read as HTML"
+    card.show_state(None)
+    assert card.isHidden(), "the card goes away"
+
+
 def check_main_window():
     """The main window builds on a fresh campaign, refreshes and shows every page of its stack without an exception. No labels, tabs or row counts."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -1699,6 +1748,7 @@ CHECKS = [
     check_ecm_install,
     check_fly_debrief_advance,
     check_dialogs,
+    check_crew_writing,
     check_main_window,
     check_missions_build,
     check_required_flights,
@@ -1718,7 +1768,7 @@ CHECKS = [
 
 # ---- parallel run (S124) ----------------------------------------------------------------------------------------------------------------------------
 # Checks that share the five-jet build (`builds()`) stay together in one process (it is built once there); the rest run on their own, and the soak is one task per campaign.
-GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_main_window"],
+GROUPS = [["check_saves_round_trip"], ["check_incompatible_saves"], ["check_syria_theatre"], ["check_ecm_install"], ["check_war_facts"], ["check_companion_program"], ["check_companion_facts"], ["check_dialogs", "check_crew_writing", "check_main_window"],
           ["check_fly_debrief_advance", "check_missions_build", "check_required_flights", "check_miz_parses", "check_radio_facts", "check_hook_lua", "check_kneeboard_notes", "check_mission_lua"]]
 LOCK_PARTS = [None] + list(range(len(LOCK_CASES)))              # check_waypoint_locks: one task per part
 SPLIT_CHECKS = ("check_waypoint_locks", "check_strike_targets", "check_soak")      # checks cut into parts: they go over the workers even when `--only` names one alone
