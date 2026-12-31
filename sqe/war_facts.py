@@ -23,6 +23,7 @@ EVENT_KEYS = ("strike_done", "sortie_other_won", "sortie_other_lost", "jet_lost"
               "front_moved_forward", "front_moved_back", "tanker_lost", "awacs_lost")
 SORTIE_KEYS = ("strike_done", "sortie_other_won", "sortie_other_lost", "jet_lost")
 LIMITED_KEYS = SORTIE_KEYS + ("tanker_lost", "awacs_lost")
+RESULTS = ("destroyed", "damaged", "missed")
 FRONT_MOVES = ("front_moved_forward", "front_moved_back")
 AWACS_CLASSES = ("E_3A", "E_2C")
 
@@ -49,11 +50,15 @@ def clean(saved) -> list:
             continue
         if not _is_number(entry.get("day")) or not _is_number(entry.get("turn")):
             continue
+        if entry["turn"] < 0 or entry["day"] != clock.day_of(entry["turn"]):
+            continue
         event = {"key": entry["key"], "ref": entry["ref"], "day": entry["day"], "turn": entry["turn"], "slot": 0}
         for name in ("place", "who", "result", "group"):
             event[name] = None
             if isinstance(entry.get(name), str) and entry[name]:
                 event[name] = entry[name]
+        if event["result"] not in RESULTS:
+            event["result"] = None
         if _is_number(entry.get("slot")):
             event["slot"] = entry["slot"]
         events.append(event)
@@ -66,6 +71,8 @@ def record(state, key: str, ref: str, place=None, who=None, result=None, slot: i
     day = clock.day_of(state.turn)
     kept = []
     for event in state.war_events:
+        if key.startswith("base_") and event["key"].startswith("base_") and event["ref"] == ref:
+            continue                                         # only the last change of a field counts, also when both fall in one turn
         if day - event["day"] < FACT_DAYS or _is_lost_field(state, event):
             kept.append(event)
     kept.append({"key": key, "ref": ref, "day": day, "turn": state.turn, "place": place, "who": who, "result": result, "slot": slot, "group": group})
@@ -211,9 +218,18 @@ def flown(state, pending: dict, manifest, data: dict, out: dict, flown_numbers: 
             if not _is_strike(package["objective"]):
                 continue
             hits = int((data.get("rwy") or {}).get(package["objective"].get("target_id", ""), 0) or 0)
+            if package["objective"].get("aim") == "RUNWAY" and hits < runways.HITS_TO_CLOSE:
+                continue                                     # a few holes do not shut a runway: that raid did not do its job
             if _strike_result(state, package["objective"], row["damage"], hits, _blinded_now(out)) != "missed":
                 record(state, "sortie_other_won", f"{state.turn}:{row['number']}", place=_package_place(state, package), who=_lead_striker(package) or None)
     _flown_losses(state, manifest, data, packages)
+
+
+def _is_in_mission(manifest, target_id: str) -> bool:
+    for group in manifest.groups:
+        if group["kind"] == "asset" and group["ref"] == target_id and group["units"]:
+            return True
+    return False
 
 
 def _flown_strike(state, pending: dict, manifest, data: dict, out: dict) -> None:
@@ -221,6 +237,8 @@ def _flown_strike(state, pending: dict, manifest, data: dict, out: dict) -> None
     objective = package.get("objective") or {}
     if not _is_strike(objective):
         return
+    if objective.get("aim") != "RUNWAY" and not _is_in_mission(manifest, objective.get("target_id", "")):
+        return                                               # the target was not on the map: nobody can say it was missed
     hits = int((data.get("rwy") or {}).get(objective.get("target_id", ""), 0) or 0)
     result = _strike_result(state, objective, float(out.get("target_damage") or 0.0), hits, _blinded_now(out))
     if result == "missed":
@@ -324,6 +342,8 @@ def _written_facts(state) -> list:
         if subject in told:
             continue
         told.add(subject)
+        if event["day"] > state.day:
+            continue                                         # a damaged save: nothing has happened tomorrow
         if state.day - event["day"] >= FACT_DAYS and not _is_lost_field(state, event):
             continue
         if not _is_still_true(state, event):

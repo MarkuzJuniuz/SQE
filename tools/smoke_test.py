@@ -546,6 +546,31 @@ def _check_flown_strike():
         assert results == wanted, (seconds, results, wanted)
 
 
+def _check_unseen_raid():
+    """A raid blue did not see: a jet lost to it is told, where it was is not. A few holes in a runway are no raid that did its job; enough to close it are."""
+    from types import SimpleNamespace
+    from sqe import war_facts
+    from sqe.packages import Package
+    s = fresh_session(2, 11, "FA-18C")
+    state = s.state
+    package = first_flyable(s)
+    data = package.to_dict()
+    data["objective"]["type"] = "FLEET_DEFENSE"
+    data["extra"]["unseen_raid"] = True
+    state.war_events = []
+    war_facts.sortie_by_dice(state, Package.from_dict(data), {"success": True, "lost_by": {package.flights[0].id: 1}})
+    assert [(event["key"], event["place"]) for event in state.war_events] == [("jet_lost", None)], state.war_events
+
+    field_id = state.ground["rbases"][0]["id"]
+    raid = {"id": "p-runway", "number": 77, "objective": {"type": "STRIKE", "aim": "RUNWAY", "target_id": field_id}, "flights": [], "extra": {}}
+    state.plan = [raid]
+    manifest = SimpleNamespace(merged=[{"id": "p-runway", "number": 77}], groups=[], player_unit="")
+    for hits, wanted in ((1, []), (3, ["sortie_other_won"])):
+        state.war_events = []
+        war_facts.flown(state, {}, manifest, {"rwy": {field_id: hits}}, {"packages": [{"number": 77, "damage": 0.0}]}, {77})
+        assert [event["key"] for event in state.war_events] == wanted, (hits, state.war_events)
+
+
 def check_war_facts():
     """WARBLOCK: a day-3 save with one lost field and one ejected wingman gives the field and nothing about the man; a wingman who went down with his jet gives a lost jet; a fact that
     is no longer true leaves; a save from before the notebook, or with a damaged one, opens and still tells what the campaign shows."""
@@ -573,8 +598,9 @@ def check_war_facts():
         broken = mk()
         broken.open(path)
         assert _war_events(broken.state) == [("base_lost", None, place, None, 0, None)], (notebook, _war_events(broken.state))
-    odd = war_facts.clean([{**whole_event, "place": 5, "slot": "two"}])
-    assert (odd[0]["place"], odd[0]["slot"]) == (None, 0), "a wrong value inside an event is left out"
+    odd = war_facts.clean([{**whole_event, "place": 5, "slot": "two", "result": "boom"}])
+    assert (odd[0]["place"], odd[0]["slot"], odd[0]["result"]) == (None, 0, None), "a wrong value inside an event is left out"
+    assert war_facts.clean([{**whole_event, "day": whole_event["day"] + 1}]) == [], "a day that does not belong to its turn is no event"
 
     # a wingman who did not eject: a lost jet, with his place in the flight
     s, place, field_id = _quiet_day_three()
@@ -593,6 +619,9 @@ def check_war_facts():
             state.ground["blue"][int(zone)] = 60.0
     ground.check_falls(state)
     assert [event[:3] for event in _war_events(state)] == [("base_back", state.day, place)], _war_events(state)
+    for key, wanted in (("base_lost", []), ("base_back", ["base_back"])):
+        war_facts.field_changed(state, key, field_id)             # lost and back again in one turn: only the last change counts (the state here says: ours)
+        assert [event[0] for event in _war_events(state)] == wanted, (key, _war_events(state))
 
     # a cut runway of ours, then open again; the enemy's runways are not told
     enemy_field = state.ground["rbases"][0]["id"]
@@ -615,6 +644,7 @@ def check_war_facts():
     keys = [fact["key"] for fact in busy["facts"]]
     assert len(keys) == 12 and "next_objective" in keys and "base_back" in keys and "strike_done" in keys and keys.count("jet_lost") <= 3, keys
     _check_flown_strike()
+    _check_unseen_raid()
     print("[war facts] day-3 save: the lost field, nothing about the ejected man; lost jet; old and damaged notebooks; facts leave when they are no longer true; at most 12; own strike destroyed, missed or not flown")
 
 
