@@ -693,8 +693,26 @@ def check_held_save():
         except OSError:
             errors += 1
     assert errors == 1 and path.read_text(encoding="utf-8") == "second", (errors, path.read_text(encoding="utf-8"))
+
+    # the one that holds it puts a newer version there: that one stays
+    writer = open(path, "r+b")
+
+    def write_and_let_go():
+        time.sleep(0.15)
+        writer.write(b"newer version")
+        writer.close()
+
+    thread = threading.Thread(target=write_and_let_go)
+    thread.start()
+    errors = 0
+    try:
+        write_whole(path, "fourth")
+    except OSError:
+        errors += 1
+    thread.join()
+    assert errors == 1 and path.read_text(encoding="utf-8") == "newer version", (errors, path.read_text(encoding="utf-8"))
     assert [item.name for item in folder.iterdir()] == ["campaign.sqe"], list(folder.iterdir())
-    print("[held save] a save waits out a reader of 200 ms; one that stays gives one error, the old file is whole and no temporary file is left")
+    print("[held save] a save waits out a reader of 200 ms; one that stays gives one error, the old file is whole and no temporary file is left; a newer version put there meanwhile stays")
 
 
 def check_kept_copies():

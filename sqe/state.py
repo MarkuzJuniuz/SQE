@@ -131,7 +131,9 @@ RETRY_WAITS = (0.1, 0.15, 0.25)           # seconds between the four tries to gi
 
 def _take_name(temporary: Path, path: Path, new: bool) -> None:
     """The temporary file gets the real name. A virus scanner, a sync tool or another program that reads the file refuses that for a moment, so it is
-    tried again. A read-only file stays refused: no waiting for that one."""
+    tried again. A read-only file stays refused: no waiting for that one. Nor is a file written over that changed during the wait (a sync tool put a newer
+    version there): that is a failed save, and the next one sees the change and goes beside it."""
+    before = _stamp_or_none(path)
     for wait in RETRY_WAITS + (None,):
         try:
             if new:
@@ -144,6 +146,15 @@ def _take_name(temporary: Path, path: Path, new: bool) -> None:
             if wait is None or is_read_only:
                 raise
             time.sleep(wait)
+            if _stamp_or_none(path) != before:
+                raise
+
+
+def _stamp_or_none(path: Path):
+    try:
+        return file_stamp(path)
+    except OSError:
+        return None
 
 
 def write_whole(path: str | Path, text: str, new: bool = False) -> tuple:
