@@ -1,5 +1,9 @@
 # CHANGES.md
 
+## v0.41.879, a progress bar for crew stories
+When a companion app writes stories for your crew, a small bar in the sidebar shows whose story it is on, how many are done and about how long the rest takes.
+You never have to wait for it: FLY and everything else work as always. Without a companion app you see no bar.
+
 ## v0.41.878, a held save never goes over a newer file
 When another program holds a save for a moment and puts a newer version there meanwhile (a sync tool), SQE no longer writes over it: it says the save failed, and the next one goes into a file of its own.
 
